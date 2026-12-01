@@ -1,0 +1,416 @@
+"""Builds the Fogtown protagonist in Blender from code and exports models/hero/hero.glb.
+
+Low-poly (PS1-era) rigid-skinned character, 1.75 m tall, one 128x128 atlas texture.
+Every body part is a small loft weighted 100% to one bone, the way late-90s
+characters were built, so there is no weight painting to maintain.
+
+Run with Blender's Python (the `bpy` module or `blender -b -P`):
+    python build_hero.py <repo_root> [--render <out_dir>]
+    blender -b -P build_hero.py -- <repo_root> [--render <out_dir>]
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Vector
+
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+ROOT = os.path.abspath(ARGS[0] if ARGS and not ARGS[0].startswith("--") else ".")
+sys.path.insert(0, os.path.join(ROOT, "tools", "hero"))
+from palette import swatch_uv, HEAD_Z0, HEAD_Z1  # noqa: E402
+
+ATLAS_PATH = os.path.join(ROOT, "models", "hero", "hero_atlas.png")
+OUT_PATH = os.path.join(ROOT, "models", "hero", "hero.glb")
+FPS = 30
+
+# Character faces -Y (Blender "front"); character's left is +X.
+# ---------------------------------------------------------------- skeleton
+BONES = [
+    # name, head, tail, parent
+    ("hips", (0, 0, 0.92), (0, 0, 1.02), None),
+    ("spine", (0, 0, 1.02), (0, 0, 1.20), "hips"),
+    ("chest", (0, 0, 1.20), (0, 0, 1.44), "spine"),
+    ("neck", (0, 0, 1.44), (0, 0, 1.54), "chest"),
+    ("head", (0, 0, 1.54), (0, 0, 1.77), "neck"),
+]
+for side, s in (("L", 1), ("R", -1)):
+    BONES += [
+        (f"upper_arm.{side}", (0.205 * s, 0, 1.42), (0.225 * s, 0, 1.16), "chest"),
+        (f"forearm.{side}", (0.225 * s, 0, 1.16), (0.235 * s, -0.005, 0.93), f"upper_arm.{side}"),
+        (f"hand.{side}", (0.235 * s, -0.005, 0.93), (0.235 * s, -0.01, 0.83), f"forearm.{side}"),
+        (f"thigh.{side}", (0.095 * s, 0, 0.90), (0.10 * s, 0, 0.49), "hips"),
+        (f"shin.{side}", (0.10 * s, 0, 0.49), (0.10 * s, 0, 0.09), f"thigh.{side}"),
+        (f"foot.{side}", (0.10 * s, 0, 0.09), (0.10 * s, -0.13, 0.09), f"shin.{side}"),
+    ]
+BONE_POS = {b[0]: (Vector(b[1]), Vector(b[2])) for b in BONES}
+
+# ---------------------------------------------------------------- geometry
+verts, vbone, faces, fuv, fsmooth = [], [], [], [], []
+
+
+def _frame(p0, p1):
+    d = (p1 - p0).normalized()
+    ex = Vector((1, 0, 0))
+    if abs(d.dot(ex)) > 0.9:
+        ex = Vector((0, 1, 0))
+    ex = (ex - d * ex.dot(d)).normalized()
+    ey = d.cross(ex)
+    return d, ex, ey
+
+
+def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
+         phase=0.0, uv=None, smooth=True, zfun=None):
+    """Lofts rings along p0->p1.
+
+    rings: list of (t, rx, ry[, cx, cy]) with t along the segment (0..1) and
+           rx/ry radii on the local side/front axes. cx/cy offset the ring.
+    bands: swatch name per ring interval (len(rings)-1), or None with uv=...
+    cap0/cap1: swatch name for the end caps (None leaves the end open).
+    uv: (u0, v0, u1, v1) atlas rect for a cylindrical unwrap instead of swatches;
+        u runs around (front of the part at the middle), v along the rings.
+    zfun: optional f(phi, ring_index) -> extra offset along the axis.
+    """
+    p0, p1 = Vector(p0), Vector(p1)
+    d, ex, ey = _frame(p0, p1)
+    length = (p1 - p0).length
+    base = len(verts)
+    for ri, ring in enumerate(rings):
+        t, rx, ry = ring[:3]
+        cx, cy = (ring[3], ring[4]) if len(ring) > 3 else (0.0, 0.0)
+        for s in range(sides):
+            phi = 2 * math.pi * s / sides + phase
+            off = zfun(phi, ri) if zfun else 0.0
+            # phi = 0 points to +ey (the back for upright parts)
+            pos = p0 + d * (t * length + off) + ex * (cx + rx * math.sin(phi)) + ey * (cy + ry * math.cos(phi))
+            verts.append(pos)
+            vbone.append(bone)
+
+    def vid(ri, s):
+        return base + ri * sides + (s % sides)
+
+    for ri in range(len(rings) - 1):
+        for s in range(sides):
+            faces.append([vid(ri, s), vid(ri + 1, s), vid(ri + 1, s + 1), vid(ri, s + 1)])
+            if uv:
+                u0, v0, u1, v1 = uv
+                us = lambda k: u0 + (u1 - u0) * (k / sides)  # noqa: E731
+                vr = lambda r: v0 + (v1 - v0) * rings[r][0]  # noqa: E731
+                fuv.append([(us(s), vr(ri)), (us(s), vr(ri + 1)), (us(s + 1), vr(ri + 1)), (us(s + 1), vr(ri))])
+            else:
+                fuv.append([swatch_uv(bands[ri])] * 4)
+            fsmooth.append(smooth)
+    if cap0:
+        faces.append([vid(0, s) for s in range(sides)])
+        fuv.append([swatch_uv(cap0)] * sides)
+        fsmooth.append(False)
+    if cap1:
+        last = len(rings) - 1
+        faces.append([vid(last, s) for s in reversed(range(sides))])
+        fuv.append([swatch_uv(cap1)] * sides)
+        fsmooth.append(False)
+
+
+def box(bone, p0, p1, rings, bands, cap0=None, cap1=None):
+    """A loft with 4 sides: ring entries give half-width and half-depth."""
+    r = [(t, hw * math.sqrt(2), hd * math.sqrt(2)) + tuple(rest) for (t, hw, hd, *rest) in rings]
+    loft(bone, p0, p1, r, sides=4, bands=bands, cap0=cap0, cap1=cap1, phase=math.pi / 4, smooth=False)
+
+
+def atlas_rect(px0, py0, px1, py1):
+    """Pixel rect (top-left origin) -> Blender UV rect (u0, v0, u1, v1)."""
+    return (px0 / 128, 1 - py0 / 128, px1 / 128, 1 - py1 / 128)
+
+
+def build_body():
+    # --- head (cylindrical unwrap so the face lives in the texture)
+    hz = lambda z: (z - HEAD_Z0) / (HEAD_Z1 - HEAD_Z0)  # noqa: E731
+    head_rings = [
+        (hz(1.545), 0.040, 0.040, 0, -0.050),
+        (hz(1.565), 0.062, 0.074, 0, -0.026),
+        (hz(1.60), 0.076, 0.092, 0, -0.008),
+        (hz(1.63), 0.080, 0.100, 0, 0.0),
+        (hz(1.68), 0.081, 0.101, 0, 0.0),
+        (hz(1.72), 0.077, 0.097, 0, 0.0),
+        (hz(1.755), 0.060, 0.080, 0, 0.002),
+        (1.0, 0.030, 0.040, 0, 0.004),
+    ]
+    # u: back of head at both edges, face in the middle (phi=pi is the front)
+    loft("head", (0, 0, HEAD_Z0), (0, 0, HEAD_Z1), head_rings, sides=10,
+         uv=atlas_rect(0, 64, 128, 0), cap1="hair", cap0="beard")
+
+    # hair shell: hangs lower at the back, peaks at the middle part in front
+    def hair_z(phi, ri):
+        if ri != 0:
+            return 0.0
+        c = math.cos(phi)  # 1 = back, -1 = front
+        if c > 0:
+            return -0.10 * c                       # nape
+        z = -0.05 * math.sqrt(1 + c)               # curtains fall lower toward the sides
+        if abs(phi - math.pi) < 1e-3:
+            z += 0.012                             # the parting
+        return z
+
+    loft("head", (0, 0, 1.715), (0, 0, 1.79), [
+        (0.0, 0.090, 0.110, 0, 0.0),
+        (0.40, 0.092, 0.110, 0, 0.0),
+        (0.78, 0.072, 0.090, 0, 0.003),
+        (1.0, 0.032, 0.042, 0, 0.004),
+    ], sides=10, uv=atlas_rect(0, 96, 128, 64), cap1="hair", zfun=hair_z)
+
+    # ears and nose
+    for s in (1, -1):
+        box("head", (0.081 * s, 0.005, 1.635), (0.081 * s, 0.005, 1.685),
+            [(0, 0.012, 0.018), (1, 0.012, 0.022)], ["skin_shadow"], "skin_shadow", "skin_shadow")
+    box("head", (0, -0.100, 1.641), (0, -0.098, 1.675),
+        [(0, 0.012, 0.012, 0, -0.012), (1, 0.007, 0.006, 0, -0.002)], ["skin"], "skin_shadow", "skin")
+
+    # --- neck and funnel collar
+    loft("neck", (0, 0.005, 1.43), (0, 0.005, 1.56), [(0, 0.05, 0.05), (1, 0.047, 0.05)],
+         sides=6, bands=["skin_shadow"])
+    loft("chest", (0, 0.005, 1.43), (0, 0.005, 1.545), [
+        (0.0, 0.10, 0.088), (0.55, 0.092, 0.082), (1.0, 0.098, 0.088), (1.0, 0.070, 0.064), (0.5, 0.066, 0.060),
+    ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark"])
+
+    # --- torso: jacket over the jeans
+    loft("hips", (0, 0, 0.80), (0, 0, 1.0), [
+        (0.0, 0.125, 0.082), (0.5, 0.165, 0.100), (0.5, 0.180, 0.116), (1.0, 0.174, 0.112),
+    ], sides=8, bands=["denim", "jacket_dark", "jacket_dark"], cap0="denim_dark")
+    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.174, 0.112), (1, 0.182, 0.117)],
+         sides=8, bands=["jacket"])
+    loft("chest", (0, 0, 1.20), (0, 0, 1.49), [
+        (0.0, 0.182, 0.117), (0.42, 0.192, 0.122), (0.62, 0.202, 0.118),
+        (0.86, 0.180, 0.104), (1.0, 0.100, 0.082),
+    ], sides=8, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel")
+    # zipper down the front, orange pull at the top, chest pocket on the left
+    box("chest", (0, -0.122, 1.20), (0, -0.112, 1.49),
+        [(0, 0.007, 0.006), (0.62, 0.007, 0.010), (1, 0.007, 0.006, 0, 0.03)], ["zipper", "zipper"])
+    box("spine", (0, -0.119, 1.00), (0, -0.121, 1.20), [(0, 0.007, 0.006), (1, 0.007, 0.006)], ["zipper"])
+    box("chest", (0, -0.128, 1.37), (0, -0.128, 1.42), [(0, 0.008, 0.008), (1, 0.008, 0.006)],
+        ["accent"], "accent", "accent")
+    box("chest", (0.085, -0.124, 1.28), (0.085, -0.126, 1.36), [(0, 0.040, 0.008), (1, 0.040, 0.008)],
+        ["jacket_panel"], "jacket_panel", "accent")
+
+    for side, s in (("L", 1), ("R", -1)):
+        sh, el = BONE_POS[f"upper_arm.{side}"]
+        _, wr = BONE_POS[f"forearm.{side}"]
+        _, hn = BONE_POS[f"hand.{side}"]
+        # sleeve: slate shoulder yoke, orange piping, then charcoal
+        loft(f"upper_arm.{side}", sh + Vector((0, 0, 0.035)), el, [
+            (0.0, 0.040, 0.045), (0.12, 0.064, 0.066), (0.30, 0.062, 0.064),
+            (0.34, 0.061, 0.063), (1.0, 0.052, 0.054),
+        ], sides=6, bands=["jacket_panel", "jacket_panel", "accent", "jacket"], cap0="jacket_panel")
+        loft(f"forearm.{side}", el + (el - wr) * 0.06, wr, [
+            (0.0, 0.052, 0.054), (0.80, 0.047, 0.049), (0.80, 0.050, 0.052), (0.90, 0.050, 0.052),
+            (0.90, 0.030, 0.030),
+        ], sides=6, bands=["jacket", "jacket_dark", "jacket_dark", "jacket_dark"])
+        # bare wrist
+        loft(f"forearm.{side}", el + (wr - el) * 0.85, wr + (wr - el) * 0.02,
+             [(0, 0.032, 0.034), (1, 0.030, 0.032)], sides=6, bands=["skin"])
+        if side == "L":  # the watch
+            wa, wb = el + (wr - el) * 0.915, el + (wr - el) * 0.975
+            loft("forearm.L", wa, wb, [(0, 0.037, 0.039), (1, 0.037, 0.039)], sides=6,
+                 bands=["watch_band"], cap0="watch_band", cap1="watch_band")
+            mid = (wa + wb) / 2
+            box("forearm.L", mid + Vector((0.034, 0, 0)), mid + Vector((0.046, 0, 0)),
+                [(0, 0.014, 0.014), (1, 0.013, 0.013)], ["watch_band"], None, "watch_face")
+        # hand (thin box, palm facing the leg) and thumb
+        box(f"hand.{side}", wr + Vector((0, 0, 0.01)), hn, [
+            (0.0, 0.020, 0.040), (0.45, 0.022, 0.046), (1.0, 0.016, 0.036, 0, -0.004),
+        ], ["skin", "skin"], None, "skin_shadow")
+        tb = wr + Vector((-0.012 * s, -0.035, -0.015))
+        loft(f"hand.{side}", tb, tb + Vector((-0.008 * s, -0.012, -0.05)),
+             [(0, 0.012, 0.012), (1, 0.010, 0.010)], sides=4, bands=["skin"], cap1="skin_shadow")
+
+        # legs: straight blue jeans, slightly wider hem
+        hp, kn = BONE_POS[f"thigh.{side}"]
+        _, an = BONE_POS[f"shin.{side}"]
+        loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
+            (0.0, 0.088, 0.088), (0.35, 0.082, 0.084), (1.0, 0.064, 0.066),
+        ], sides=6, bands=["denim", "denim"])
+        loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [
+            (0.0, 0.062, 0.064), (0.6, 0.055, 0.058), (0.93, 0.060, 0.062), (1.0, 0.063, 0.066),
+        ], sides=6, bands=["denim", "denim", "denim_dark"], cap1="denim_dark")
+        # black shoes with a dark grey sole; toe points -Y
+        x = an.x
+        box(f"foot.{side}", (x, 0, 0.0), (x, 0, 0.105), [
+            (0.00, 0.050, 0.130, 0, -0.050), (0.24, 0.052, 0.132, 0, -0.050),
+            (0.60, 0.050, 0.120, 0, -0.045), (1.00, 0.043, 0.065, 0, 0.002),
+        ], ["sole", "shoe", "shoe"], "sole", "shoe")
+
+
+def make_mesh():
+    me = bpy.data.meshes.new("hero_mesh")
+    me.from_pydata([tuple(v) for v in verts], [], faces)
+    me.update()
+    uvl = me.uv_layers.new(name="UVMap")
+    for poly, uvs, sm in zip(me.polygons, fuv, fsmooth):
+        poly.use_smooth = sm
+        for li, uv in zip(poly.loop_indices, uvs):
+            uvl.data[li].uv = uv
+    obj = bpy.data.objects.new("hero_body", me)
+    bpy.context.scene.collection.objects.link(obj)
+    for b in BONES:
+        obj.vertex_groups.new(name=b[0])
+    for i, bn in enumerate(vbone):
+        obj.vertex_groups[bn].add([i], 1.0, "REPLACE")
+
+    # sanity check: normals should point away from the bone they ride on
+    inward = 0
+    for poly in me.polygons:
+        h, t = BONE_POS[vbone[poly.vertices[0]]]
+        axis = (t - h)
+        c = poly.center
+        rel = c - h
+        radial = rel - axis.normalized() * rel.dot(axis.normalized())
+        if radial.length > 0.02 and poly.normal.dot(radial) < -0.2:
+            inward += 1
+    print(f"hero mesh: {len(me.vertices)} verts, {sum(len(p.vertices) - 2 for p in me.polygons)} tris, "
+          f"{inward} faces pointing inward")
+
+    mat = bpy.data.materials.new("hero_mat")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(ATLAS_PATH)
+    tex.interpolation = "Closest"
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 1.0
+    me.materials.append(mat)
+    return obj
+
+
+def make_armature():
+    arm = bpy.data.armatures.new("hero_rig")
+    rig = bpy.data.objects.new("hero", arm)
+    bpy.context.scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name, h, t, parent in BONES:
+        eb = arm.edit_bones.new(name)
+        eb.head, eb.tail = h, t
+        # Z axis toward the front (or up, for the feet) so +X rotation = swing forward
+        eb.align_roll(Vector((0, 0, 1)) if name.startswith("foot") else Vector((0, -1, 0)))
+        if parent:
+            eb.parent = arm.edit_bones[parent]
+            eb.use_connect = False
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return rig
+
+
+# ---------------------------------------------------------------- animation
+def pose_idle(p):
+    s = math.sin(p)
+    return {
+        "hips": {"loc": (0, 0.003 * s, 0)},
+        "chest": {"rot": (0.025 * s, 0, 0)},
+        "head": {"rot": (-0.03 * s, 0.04 * math.sin(p * 0.5), 0)},
+        "upper_arm.L": {"rot": (0.03 * s, 0, -0.06)},
+        "upper_arm.R": {"rot": (0.03 * s, 0, 0.06)},
+        "forearm.L": {"rot": (0.14 + 0.03 * s, 0, 0)},
+        "forearm.R": {"rot": (0.14 + 0.03 * s, 0, 0)},
+    }
+
+
+def _gait(p, thigh, knee, arm, elbow, lean, bob, twist):
+    sp, cp = math.sin(p), math.cos(p)
+    out = {
+        "hips": {"loc": (0, bob * math.cos(2 * p) - bob, 0), "rot": (0, twist * sp, 0)},
+        "spine": {"rot": (lean, 0, 0)},
+        "chest": {"rot": (0.02, -twist * 1.4 * sp, 0)},
+        "head": {"rot": (-lean * 0.8, twist * 0.6 * sp, 0)},
+    }
+    for side, k in (("L", 1), ("R", -1)):
+        ph = sp * k
+        swing_fwd = max(0.0, cp * k)  # leg travelling forward -> bend the knee
+        out[f"thigh.{side}"] = {"rot": (thigh * ph + 0.05, 0, 0)}
+        out[f"shin.{side}"] = {"rot": (-(0.08 + knee * swing_fwd), 0, 0)}
+        out[f"foot.{side}"] = {"rot": (0.25 * thigh * ph * 0.6, 0, 0)}
+        out[f"upper_arm.{side}"] = {"rot": (-arm * ph, 0, -0.07 * k)}
+        out[f"forearm.{side}"] = {"rot": (elbow + 0.25 * max(0.0, -ph), 0, 0)}
+    return out
+
+
+def pose_walk(p):
+    return _gait(p, thigh=0.50, knee=0.80, arm=0.38, elbow=0.28, lean=0.05, bob=0.018, twist=0.08)
+
+
+def pose_run(p):
+    return _gait(p, thigh=0.85, knee=1.40, arm=0.65, elbow=1.25, lean=0.20, bob=0.035, twist=0.12)
+
+
+def pose_jump(p):
+    return {
+        "spine": {"rot": (0.06, 0, 0)},
+        "thigh.L": {"rot": (0.75, 0, 0)}, "shin.L": {"rot": (-1.1, 0, 0)},
+        "thigh.R": {"rot": (0.05, 0, 0)}, "shin.R": {"rot": (-0.45, 0, 0)},
+        "upper_arm.L": {"rot": (0.35, 0, -0.35)}, "upper_arm.R": {"rot": (-0.25, 0, 0.35)},
+        "forearm.L": {"rot": (0.6, 0, 0)}, "forearm.R": {"rot": (0.5, 0, 0)},
+    }
+
+
+ANIMS = [("idle", pose_idle, 2.4), ("walk", pose_walk, 0.8), ("run", pose_run, 0.62), ("jump", pose_jump, 0.5)]
+
+
+def make_actions(rig):
+    rig.animation_data_create()
+    for pb in rig.pose.bones:
+        pb.rotation_mode = "XYZ"
+    for name, fn, seconds in ANIMS:
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        rig.animation_data.action = act
+        frames = int(round(seconds * FPS))
+        step = 3 if frames > 30 else 2
+        keys = list(range(0, frames, step)) + [frames]
+        for f in keys:
+            pose = fn(2 * math.pi * f / frames)
+            for pb in rig.pose.bones:
+                spec = pose.get(pb.name, {})
+                pb.rotation_euler = spec.get("rot", (0, 0, 0))
+                pb.location = spec.get("loc", (0, 0, 0))
+                pb.keyframe_insert("rotation_euler", frame=f)
+                pb.keyframe_insert("location", frame=f)
+        track = rig.animation_data.nla_tracks.new()
+        track.name = name
+        track.strips.new(name, 0, act)
+        rig.animation_data.action = None
+
+
+def export():
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.export_scene.gltf(
+        filepath=OUT_PATH,
+        export_format="GLB",
+        export_yup=True,
+        export_skins=True,
+        export_animations=True,
+        export_animation_mode="NLA_TRACKS",
+        export_force_sampling=True,
+        export_frame_step=1,
+        export_image_format="NONE",
+        export_def_bones=False,
+        export_apply=False,
+    )
+    print("exported", OUT_PATH)
+
+
+def main():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.scene.render.fps = FPS
+    build_body()
+    body = make_mesh()
+    rig = make_armature()
+    body.parent = rig
+    mod = body.modifiers.new("rig", "ARMATURE")
+    mod.object = rig
+    make_actions(rig)
+    export()
+    if "--render" in ARGS:
+        import render_sheet
+        render_sheet.render(rig, body, ARGS[ARGS.index("--render") + 1])
+
+
+if __name__ == "__main__":
+    main()

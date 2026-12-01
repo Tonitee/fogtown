@@ -1,18 +1,27 @@
 extends CharacterBody3D
-## Capsule player with a third-person orbit camera.
+## The protagonist with a third-person orbit camera.
 ## WASD / arrows to move, Shift to run, Space to jump.
 ## Click the game to capture the mouse and look around; Esc releases it.
+## Model, rig and animations come from tools/hero/build_hero.py.
 
-const WALK_SPEED := 4.5
-const RUN_SPEED := 8.0
+const WALK_SPEED := 3.0
+const RUN_SPEED := 6.5
 const JUMP_VELOCITY := 5.0
 const MOUSE_SENSITIVITY := 0.003
+# Ground speed (m/s) at which each animation plays at 1x, so feet don't skate.
+const WALK_ANIM_SPEED := 2.2
+const RUN_ANIM_SPEED := 5.0
+
+const HERO_SCENE := preload("res://models/hero/hero.glb")
+const HERO_ATLAS := preload("res://models/hero/hero_atlas.png")
+const PSX_TEXTURED := preload("res://shaders/psx_textured.gdshader")
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 
 var _pivot: Node3D
 var _spring: SpringArm3D
-var _body_mesh: MeshInstance3D
+var _visual: Node3D
+var _anim: AnimationPlayer
 
 
 func _ready() -> void:
@@ -24,19 +33,17 @@ func _ready() -> void:
 	shape.position.y = 0.9
 	add_child(shape)
 
-	_body_mesh = MeshInstance3D.new()
-	var mesh := CapsuleMesh.new()
-	mesh.radius = 0.4
-	mesh.height = 1.8
-	mesh.radial_segments = 8  # low-poly on purpose
-	mesh.rings = 2
-	var mat := ShaderMaterial.new()
-	mat.shader = preload("res://shaders/psx.gdshader")
-	mat.set_shader_parameter("albedo", Color(0.75, 0.3, 0.2))
-	mesh.material = mat
-	_body_mesh.mesh = mesh
-	_body_mesh.position.y = 0.9
-	add_child(_body_mesh)
+	_visual = Node3D.new()
+	add_child(_visual)
+	var hero := HERO_SCENE.instantiate()
+	hero.rotation.y = PI  # modelled facing +Z; the player moves along -Z
+	_visual.add_child(hero)
+	_apply_psx_material(hero)
+	_anim = hero.find_child("AnimationPlayer", true, false)
+	for anim_name in ["idle", "walk", "run"]:
+		if _anim.has_animation(anim_name):
+			_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
+	_anim.play("idle")
 
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.5
@@ -84,10 +91,36 @@ func _physics_process(delta: float) -> void:
 		velocity.x = dir.x * speed
 		velocity.z = dir.z * speed
 		var target_yaw := atan2(-dir.x, -dir.z)
-		_body_mesh.rotation.y = lerp_angle(_body_mesh.rotation.y, target_yaw, 10.0 * delta)
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, target_yaw, 10.0 * delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0, speed)
 		velocity.z = move_toward(velocity.z, 0, speed)
 
 	move_and_slide()
 	_pivot.global_position = global_position + Vector3(0, 1.5, 0)
+	_update_animation()
+
+
+func _apply_psx_material(node: Node) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = PSX_TEXTURED
+	mat.set_shader_parameter("albedo_texture", HERO_ATLAS)
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).material_override = mat
+
+
+func _update_animation() -> void:
+	var ground_speed := Vector2(velocity.x, velocity.z).length()
+	var anim := "idle"
+	var anim_speed := 1.0
+	if not is_on_floor():
+		anim = "jump"
+	elif ground_speed > (WALK_SPEED + RUN_SPEED) * 0.5:
+		anim = "run"
+		anim_speed = ground_speed / RUN_ANIM_SPEED
+	elif ground_speed > 0.3:
+		anim = "walk"
+		anim_speed = ground_speed / WALK_ANIM_SPEED
+	if _anim.current_animation != anim:
+		_anim.play(anim, 0.15)
+	_anim.speed_scale = anim_speed
