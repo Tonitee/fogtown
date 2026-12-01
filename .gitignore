@@ -1,0 +1,13 @@
+# Godot 4 cache and generated data
+.godot/
+/android/
+
+# Local export output
+/build/
+
+# Editor / OS clutter
+.DS_Store
+Thumbs.db
+*.tmp
+.vscode/
+.idea/
