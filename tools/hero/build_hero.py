@@ -36,9 +36,9 @@ BONES = [
 ]
 for side, s in (("L", 1), ("R", -1)):
     BONES += [
-        (f"upper_arm.{side}", (0.205 * s, 0, 1.42), (0.225 * s, 0, 1.16), "chest"),
-        (f"forearm.{side}", (0.225 * s, 0, 1.16), (0.235 * s, -0.005, 0.93), f"upper_arm.{side}"),
-        (f"hand.{side}", (0.235 * s, -0.005, 0.93), (0.235 * s, -0.01, 0.83), f"forearm.{side}"),
+        (f"upper_arm.{side}", (0.200 * s, 0, 1.40), (0.232 * s, 0, 1.15), "chest"),
+        (f"forearm.{side}", (0.232 * s, 0, 1.15), (0.245 * s, -0.005, 0.93), f"upper_arm.{side}"),
+        (f"hand.{side}", (0.245 * s, -0.005, 0.93), (0.247 * s, -0.01, 0.83), f"forearm.{side}"),
         (f"thigh.{side}", (0.095 * s, 0, 0.90), (0.10 * s, 0, 0.49), "hips"),
         (f"shin.{side}", (0.10 * s, 0, 0.49), (0.10 * s, 0, 0.09), f"thigh.{side}"),
         (f"foot.{side}", (0.10 * s, 0, 0.09), (0.10 * s, -0.13, 0.09), f"shin.{side}"),
@@ -60,7 +60,7 @@ def _frame(p0, p1):
 
 
 def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
-         phase=0.0, uv=None, smooth=True, zfun=None):
+         phase=0.0, uv=None, smooth=True, zfun=None, rfun=None):
     """Lofts rings along p0->p1.
 
     rings: list of (t, rx, ry[, cx, cy]) with t along the segment (0..1) and
@@ -81,8 +81,9 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
         for s in range(sides):
             phi = 2 * math.pi * s / sides + phase
             off = zfun(phi, ri) if zfun else 0.0
+            k = rfun(phi, ri) if rfun else 1.0
             # phi = 0 points to +ey (the back for upright parts)
-            pos = p0 + d * (t * length + off) + ex * (cx + rx * math.sin(phi)) + ey * (cy + ry * math.cos(phi))
+            pos = p0 + d * (t * length + off) + ex * (cx + k * rx * math.sin(phi)) + ey * (cy + k * ry * math.cos(phi))
             verts.append(pos)
             vbone.append(bone)
 
@@ -126,8 +127,8 @@ def build_body():
     # --- head (cylindrical unwrap so the face lives in the texture)
     hz = lambda z: (z - HEAD_Z0) / (HEAD_Z1 - HEAD_Z0)  # noqa: E731
     head_rings = [
-        (hz(1.545), 0.040, 0.040, 0, -0.050),
-        (hz(1.565), 0.062, 0.074, 0, -0.026),
+        (hz(1.545), 0.020, 0.022, 0, -0.064),   # pointed chin
+        (hz(1.565), 0.052, 0.068, 0, -0.034),
         (hz(1.60), 0.076, 0.092, 0, -0.008),
         (hz(1.63), 0.080, 0.100, 0, 0.0),
         (hz(1.68), 0.081, 0.101, 0, 0.0),
@@ -139,24 +140,50 @@ def build_body():
     loft("head", (0, 0, HEAD_Z0), (0, 0, HEAD_Z1), head_rings, sides=10,
          uv=atlas_rect(0, 64, 128, 0), cap1="hair", cap0="beard")
 
-    # hair shell: hangs lower at the back, peaks at the middle part in front
-    def hair_z(phi, ri):
-        if ri != 0:
-            return 0.0
+    # hair shell: medium-length brushed hair with a middle part. The bottom
+    # edge is cut into clumps (alternate points hang lower and flick out),
+    # falling to the brow at the front, past the ears at the sides and to the
+    # collar at the back.
+    hair_sides = 14
+
+    def hair_drop(phi):
         c = math.cos(phi)  # 1 = back, -1 = front
-        if c > 0:
-            return -0.10 * c                       # nape
-        z = -0.05 * math.sqrt(1 + c)               # curtains fall lower toward the sides
-        if abs(phi - math.pi) < 1e-3:
+        if c >= 0:
+            return -0.070 - 0.085 * c
+        return -0.070 * (1 + c) ** 1.3
+
+    def hair_z(phi, ri):
+        weight = (1.0, 0.55, 0.15, 0.0, 0.0)[ri]
+        z = hair_drop(phi) * weight
+        s0 = round(phi / (2 * math.pi / hair_sides))
+        if ri == 3 and s0 % 3 == 0 and s0 != hair_sides // 2:
+            z += 0.018                             # tufts stick up a little
+        s = round(phi / (2 * math.pi / hair_sides))
+        if ri == 0 and s % 2 == 1:
+            z -= 0.028                             # clump tips
+        if ri == 0 and s == hair_sides // 2:
             z += 0.012                             # the parting
         return z
 
-    loft("head", (0, 0, 1.715), (0, 0, 1.79), [
-        (0.0, 0.090, 0.110, 0, 0.0),
-        (0.40, 0.092, 0.110, 0, 0.0),
-        (0.78, 0.072, 0.090, 0, 0.003),
-        (1.0, 0.032, 0.042, 0, 0.004),
-    ], sides=10, uv=atlas_rect(0, 96, 128, 64), cap1="hair", zfun=hair_z)
+    def hair_r(phi, ri):
+        s = round(phi / (2 * math.pi / hair_sides))
+        if ri == 0:
+            return 1.0 + (0.10 if s % 2 == 1 else -0.02)
+        if ri in (1, 2):
+            return 1.0 + 0.035 * math.sin(3 * phi + ri)  # uneven, brushed volume
+        if ri == 3 and s == hair_sides // 2:
+            return 0.93                            # groove at the part
+        if ri == 3:
+            return 1.0 + (0.14 if s % 3 == 0 else -0.03)   # tufts
+        return 1.0
+
+    loft("head", (0, 0, 1.70), (0, 0, 1.815), [
+        (0.00, 0.102, 0.114, 0, 0.004),
+        (0.15, 0.099, 0.113, 0, 0.004),
+        (0.42, 0.097, 0.113, 0, 0.002),
+        (0.75, 0.088, 0.104, 0, 0.003),
+        (1.00, 0.048, 0.058, 0, 0.004),
+    ], sides=hair_sides, uv=atlas_rect(0, 96, 128, 64), cap1="hair", zfun=hair_z, rfun=hair_r)
 
     # ears and nose
     for s in (1, -1):
@@ -174,21 +201,23 @@ def build_body():
 
     # --- torso: jacket over the jeans
     loft("hips", (0, 0, 0.80), (0, 0, 1.0), [
-        (0.0, 0.125, 0.082), (0.5, 0.165, 0.100), (0.5, 0.180, 0.116), (1.0, 0.174, 0.112),
-    ], sides=8, bands=["denim", "jacket_dark", "jacket_dark"], cap0="denim_dark")
-    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.174, 0.112), (1, 0.182, 0.117)],
+        (0.0, 0.150, 0.096), (0.2, 0.165, 0.104), (0.2, 0.202, 0.142), (0.55, 0.198, 0.140),
+        (1.0, 0.198, 0.140),
+    ], sides=8, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark")
+    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (1, 0.200, 0.142)],
          sides=8, bands=["jacket"])
     loft("chest", (0, 0, 1.20), (0, 0, 1.49), [
-        (0.0, 0.182, 0.117), (0.42, 0.192, 0.122), (0.62, 0.202, 0.118),
-        (0.86, 0.180, 0.104), (1.0, 0.100, 0.082),
-    ], sides=8, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel")
+        (0.0, 0.200, 0.142), (0.42, 0.205, 0.142), (0.66, 0.228, 0.134),
+        (0.80, 0.215, 0.122), (0.92, 0.150, 0.100), (1.0, 0.100, 0.082),
+    ], sides=8, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel")
     # zipper down the front, orange pull at the top, chest pocket on the left
-    box("chest", (0, -0.122, 1.20), (0, -0.112, 1.49),
-        [(0, 0.007, 0.006), (0.62, 0.007, 0.010), (1, 0.007, 0.006, 0, 0.03)], ["zipper", "zipper"])
-    box("spine", (0, -0.119, 1.00), (0, -0.121, 1.20), [(0, 0.007, 0.006), (1, 0.007, 0.006)], ["zipper"])
-    box("chest", (0, -0.128, 1.37), (0, -0.128, 1.42), [(0, 0.008, 0.008), (1, 0.008, 0.006)],
+    box("chest", (0, -0.146, 1.20), (0, -0.146, 1.49),
+        [(0, 0.007, 0.006), (0.62, 0.007, 0.006, 0, 0.008), (0.86, 0.007, 0.006, 0, 0.026),
+         (1, 0.007, 0.006, 0, 0.06)], ["zipper", "zipper", "zipper"])
+    box("spine", (0, -0.146, 0.84), (0, -0.146, 1.20), [(0, 0.007, 0.006), (1, 0.007, 0.006)], ["zipper"])
+    box("chest", (0, -0.150, 1.36), (0, -0.150, 1.41), [(0, 0.008, 0.008), (1, 0.008, 0.006)],
         ["accent"], "accent", "accent")
-    box("chest", (0.085, -0.124, 1.28), (0.085, -0.126, 1.36), [(0, 0.040, 0.008), (1, 0.040, 0.008)],
+    box("chest", (0.09, -0.147, 1.27), (0.09, -0.147, 1.35), [(0, 0.040, 0.008), (1, 0.040, 0.008)],
         ["jacket_panel"], "jacket_panel", "accent")
 
     for side, s in (("L", 1), ("R", -1)):
@@ -196,12 +225,12 @@ def build_body():
         _, wr = BONE_POS[f"forearm.{side}"]
         _, hn = BONE_POS[f"hand.{side}"]
         # sleeve: slate shoulder yoke, orange piping, then charcoal
-        loft(f"upper_arm.{side}", sh + Vector((0, 0, 0.035)), el, [
-            (0.0, 0.040, 0.045), (0.12, 0.064, 0.066), (0.30, 0.062, 0.064),
-            (0.34, 0.061, 0.063), (1.0, 0.052, 0.054),
-        ], sides=6, bands=["jacket_panel", "jacket_panel", "accent", "jacket"], cap0="jacket_panel")
+        loft(f"upper_arm.{side}", sh, el, [
+            (0.0, 0.060, 0.064), (0.30, 0.066, 0.068),
+            (0.34, 0.066, 0.068), (1.0, 0.062, 0.064),
+        ], sides=6, bands=["jacket_panel", "accent", "jacket"], cap0="jacket_panel")
         loft(f"forearm.{side}", el + (el - wr) * 0.06, wr, [
-            (0.0, 0.052, 0.054), (0.80, 0.047, 0.049), (0.80, 0.050, 0.052), (0.90, 0.050, 0.052),
+            (0.0, 0.063, 0.065), (0.80, 0.056, 0.058), (0.80, 0.058, 0.060), (0.90, 0.057, 0.059),
             (0.90, 0.030, 0.030),
         ], sides=6, bands=["jacket", "jacket_dark", "jacket_dark", "jacket_dark"])
         # bare wrist
@@ -226,10 +255,10 @@ def build_body():
         hp, kn = BONE_POS[f"thigh.{side}"]
         _, an = BONE_POS[f"shin.{side}"]
         loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
-            (0.0, 0.088, 0.088), (0.35, 0.082, 0.084), (1.0, 0.064, 0.066),
+            (0.0, 0.100, 0.098), (0.35, 0.094, 0.094), (1.0, 0.082, 0.084),
         ], sides=6, bands=["denim", "denim"])
         loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [
-            (0.0, 0.062, 0.064), (0.6, 0.055, 0.058), (0.93, 0.060, 0.062), (1.0, 0.063, 0.066),
+            (0.0, 0.082, 0.084), (0.6, 0.078, 0.080), (0.93, 0.084, 0.086), (1.0, 0.087, 0.090),
         ], sides=6, bands=["denim", "denim", "denim_dark"], cap1="denim_dark")
         # black shoes with a dark grey sole; toe points -Y
         x = an.x

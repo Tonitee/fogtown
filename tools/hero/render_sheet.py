@@ -48,7 +48,7 @@ def render(rig, body, out_dir):
         a = math.radians(yaw)
         if name == "face":
             cam.data.ortho_scale = 0.42
-            target = Vector((0, 0, 1.62))
+            target = Vector((0, 0, 1.66))
             sc.render.resolution_x, sc.render.resolution_y = 300, 300
         else:
             cam.data.ortho_scale = 1.95

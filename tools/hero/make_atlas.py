@@ -77,21 +77,29 @@ for x in range(58, 71):                # moustache sits just above the mouth
     put(x, ym - 2, mix(C["beard"], C["hair"], 0.15))
 
 # --- hair shell band (rows 64-95) -----------------------------------------
+# Brushed look: strands run along the hair (vertically here), lighter
+# highlights on top, darker toward the tips, swept away from the middle part.
+HL = (78, 62, 50)
 for x in range(128):
-    dx = x - 64
     for y in range(64, 96):
-        col = C["hair"]
-        r = rnd.random()
-        if r < 0.05:
-            col = mix(C["hair"], (90, 70, 55), 0.5)
-        put(x, y, col)
-# swept strands running away from the middle part
-for k in range(1, 30, 3):
-    for side in (-1, 1):
-        for i in range(18):
-            put(64 + side * (k + i // 2), 64 + i, mix(C["hair"], (90, 70, 55), 0.45))
-for y in range(64, 82):                # the parting line itself
-    put(64, y, mix(C["skin"], C["hair"], 0.35))
+        put(x, y, C["hair"])
+for x in range(128):
+    if rnd.random() < 0.55:
+        length = rnd.randint(8, 26)
+        start = rnd.randint(64, 80)
+        lean = -1 if x > 64 else 1        # strands fan out from the part
+        for i in range(length):
+            yy = start + i
+            if yy >= 96:
+                break
+            xx = x - lean * (i // 7)
+            put(xx, yy, mix(C["hair"], HL, 0.25 + 0.35 * rnd.random()))
+for x in range(128):                     # shadowed tips
+    for y in range(90, 96):
+        if rnd.random() < 0.6:
+            put(x, y, mix(C["hair"], (0, 0, 0), 0.35))
+for y in range(64, 80):                  # the parting line itself
+    put(64, y, mix(C["skin"], C["hair"], 0.4))
 
 # --- swatches -------------------------------------------------------------
 for i, (name, _) in enumerate(SWATCHES):

@@ -2,7 +2,7 @@
 // texture, flat lambert lighting, and the same screen-grid vertex snapping
 // as psx.gdshader. Works on skinned meshes (skinning runs before vertex()).
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
 uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
