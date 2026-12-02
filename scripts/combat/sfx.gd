@@ -132,6 +132,8 @@ static func _samples(sound: String) -> PackedFloat32Array:
 					_silence(0.2), _shot(rng, 0.25, 0.1, 35.0, 0.35)])
 		"fuel":           # nozzle clunk, then gas glugging into the tank
 			return _concat([_click(rng, 0.03), _glug(rng, 1.3), _click(rng, 0.03)])
+		"explosion":      # bang, then a long low rumble
+			return _concat([_shot(rng, 1.4, 0.55, 38.0, 1.5), _shot(rng, 0.6, 0.12, 30.0, 0.5)])
 		"metal_hit":
 			return _concat([_click(rng, 0.02), _tone(1450.0, 0.09, 0.25, false)])
 	return _silence(0.05)

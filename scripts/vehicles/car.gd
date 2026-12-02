@@ -14,7 +14,8 @@ extends CharacterBody3D
 ## Fuel and damage: the tank drains while the engine runs (more when you
 ## floor it) and the engine dies when it's empty. Crashes and bullets wear
 ## the car down: it smokes below 60%, splutters and loses power below 30%,
-## and at 0 the engine is blown. Fill up and fix it at a gas pump
+## and at 0 the engine catches fire and the car blows up a moment later,
+## hurting anyone close and setting off cars parked next to it. Fill up and fix it at a gas pump
 ## (scripts/world/gas_pump.gd). A wreck or an empty car you walk away from
 ## gets towed back to where it was parked, ready to drive again.
 ## All tuning numbers are first guesses.
@@ -50,6 +51,9 @@ const LIMP_AT := 0.3             # below this: black smoke, splutters, less powe
 const FUEL_IDLE := 1.0 / 900.0   # tank per second ticking over (15 min to empty)
 const FUEL_PER_M := 1.0 / 4500.0 # tank per metre at cruise (about 4.5 km a tank)
 const LOW_FUEL := 0.15
+const FUSE_TIME := 2.5           # s from catching fire to the bang (time to bail out)
+const BLAST_RADIUS := 6.5
+const BLAST_DAMAGE := 120.0      # at the centre, fading to 0 at the radius
 const TOW_DISTANCE := 70.0       # walk this far from a dead car (inside the fog)...
 const TOW_TIME := 15.0           # ...for this long and it's towed home
 
@@ -76,6 +80,7 @@ var engine_on := false
 var health := MAX_HEALTH
 var fuel := 1.0                          # 0..1 of a tank
 var wrecked := false                     # engine blown: won't start until repaired
+var exploded := false
 
 var _visual: Node3D
 var _mesh: MeshInstance3D
@@ -96,6 +101,8 @@ var _parts: Array[MeshInstance3D] = []   # every mesh, for the burnt look
 var _smoke: CPUParticles3D
 var _smoke_stage := 0                    # 0 none, 1 grey, 2 black, 3 wreck
 var _fire: OmniLight3D
+var _flames: CPUParticles3D
+var _fuse: SceneTreeTimer
 var _sputter := 0.0                      # > 0 while the engine cuts out
 var _home := Transform3D()               # where it was parked, for the tow truck
 var _tow_t := 0.0
@@ -412,7 +419,7 @@ func _process(delta: float) -> void:
 	if _cam:
 		_update_camera(delta)
 	if _fire:
-		_fire.light_energy = 1.2 + randf() * 0.9
+		_fire.light_energy = (1.2 + randf() * 0.9) * (1.6 if not exploded else 1.0)
 	_tow_check(delta)
 
 
@@ -575,22 +582,73 @@ func _wreck() -> void:
 	if not engine_on and driver == null:
 		broke_down.emit("wrecked")
 	Sfx.play(self, "crash", global_position, 0.0, 0.05)
-	_set_burnt(true)
 	_fire = OmniLight3D.new()
 	_fire.light_color = Color(1.0, 0.5, 0.2)
 	_fire.omni_range = 4.0
 	_fire.position = Vector3(0, 1.1, 1.6)
 	_visual.add_child(_fire)
+	_flames = Fx.flames(_visual, Vector3(0, 0.95, 1.45))
+	_tell("GET OUT!")
+	_fuse = get_tree().create_timer(FUSE_TIME, false)
+	_fuse.timeout.connect(_explode)
+
+
+## The bang: fireball, the car jumps, everything close gets hurt and
+## nearby cars take blast damage (enough to set off a chain).
+func _explode() -> void:
+	if not wrecked or exploded:
+		return
+	exploded = true
+	_set_burnt(true)
+	var at := global_position + Vector3(0, 0.8, 0)
+	Fx.explosion(self, at)
+	Sfx.play(self, "explosion", at, 6.0, 0.05)
+	_fire.omni_range = 6.0
+	var hop := create_tween()
+	hop.tween_property(_visual, "position:y", 0.9, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	hop.parallel().tween_property(_visual, "rotation:z", randf_range(-0.12, 0.12), 0.18)
+	hop.tween_property(_visual, "position:y", 0.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	hop.tween_callback(func(): Sfx.play(self, "crash", global_position, -2.0, 0.1))
+	# whoever's still inside is thrown out at the door
+	var hit := {}
+	if driver and driver.has_method("_leave_vehicle_now"):
+		var p: Node3D = driver
+		hit[p] = true
+		p._leave_vehicle_now()
+		p.apply_damage(BLAST_DAMAGE * 0.6, {"source": self, "kind": "explosion"})
+	for group in ["player", "enemies", "cars"]:
+		for n in get_tree().get_nodes_in_group(group):
+			if n == self or hit.has(n) or not (n is Node3D):
+				continue
+			hit[n] = true
+			var d := (n as Node3D).global_position.distance_to(global_position)
+			if d > BLAST_RADIUS:
+				continue
+			var dmg := BLAST_DAMAGE * (1.0 - d / BLAST_RADIUS)
+			if n is Car:
+				(n as Car).take_damage(dmg * 0.8)
+			elif n.has_method("apply_damage") and not n.get("dead"):
+				var dir: Vector3 = ((n as Node3D).global_position - global_position).normalized()
+				n.apply_damage(dmg, {"position": (n as Node3D).global_position + Vector3(0, 1.0, 0),
+						"normal": -dir, "direction": dir, "source": self, "kind": "explosion"})
 
 
 ## Back to new: health, paint, smoke (the gas pump's repair and the tow).
 func repair() -> void:
 	health = MAX_HEALTH
 	wrecked = false
+	exploded = false
+	_visual.position = Vector3.ZERO
 	_set_burnt(false)
+	if _fuse and _fuse.timeout.is_connected(_explode):
+		_fuse.timeout.disconnect(_explode)
+	_fuse = null
 	if _fire:
 		_fire.queue_free()
 		_fire = null
+	if _flames:
+		_flames.queue_free()
+		_flames = null
 	_update_smoke()
 
 
