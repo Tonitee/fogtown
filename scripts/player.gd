@@ -136,6 +136,7 @@ var _lean := Vector2.ZERO        # (pitch, roll) of the body from speed and turn
 
 
 func _ready() -> void:
+	add_to_group("player")
 	collision_layer = Layers.PLAYER
 	collision_mask = Layers.WORLD | Layers.ENEMY
 	_spawn = global_position

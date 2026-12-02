@@ -13,6 +13,7 @@ const PickupScript := preload("res://scripts/combat/pickup.gd")
 
 const RESPAWN_DELAY := 3.0
 const CONTRACTOR_SPOT := Vector3(6.1, 0.0, 8.7)
+const GAS_LOT := Vector2i(2, -1)          # city block (16 m grid) with the gas station
 
 const GROUND_SIZE := 200.0
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
@@ -178,6 +179,9 @@ func _add_buildings() -> void:
 			var pos := Vector3(gx * 16.0 - signf(gx) * 4.0, 0, gz * 16.0 - signf(gz) * 4.0)
 			var deli := gx == -1 and gz == 1  # the deli on the corner by spawn
 			var home := gx == 1 and gz == 1   # the player's apartment block, across from the deli
+			if gx == GAS_LOT.x and gz == GAS_LOT.y:
+				_add_gas_station(pos, rng)
+				continue
 			if rng.randf() < 0.25 and not deli and not home:
 				_add_vacant_lot(pos, rng)
 				continue
@@ -206,17 +210,36 @@ func _add_buildings() -> void:
 				EnvProps.add(self, "plants", "pot_plant", pos + front * 5.4 + side * k, rng.randf() * TAU)
 
 
-func _add_vacant_lot(pos: Vector3, rng: RandomNumberGenerator) -> void:
+## The gas station, across the avenue from your block. It still draws the
+## same random numbers the lot used to, so the rest of the city doesn't move.
+func _add_gas_station(pos: Vector3, rng: RandomNumberGenerator) -> void:
+	if rng.randf() < 0.25:
+		var scratch := Node3D.new()
+		_add_vacant_lot(pos, rng, scratch)
+		scratch.free()
+	else:
+		rng.randi()
+		rng.randf()
+		rng.randf()
+	var station := GasStation.new()
+	station.position = pos
+	station.rotation.y = 0.0 if GAS_LOT.y < 0 else PI   # forecourt toward the east-west street
+	add_child(station)
+
+
+func _add_vacant_lot(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D = null) -> void:
+	if parent == null:
+		parent = self
 	var kind := "tree_dead" if rng.randf() < 0.6 else "tree_pine"
-	EnvProps.tree(self, kind, pos + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)),
+	EnvProps.tree(parent, kind, pos + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)),
 			rng.randf() * TAU, rng.randf_range(0.85, 1.15))
 	for i in 3:
 		var p := pos + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
-		EnvProps.add(self, "plants", "bush", p, rng.randf() * TAU,
+		EnvProps.add(parent, "plants", "bush", p, rng.randf() * TAU,
 				EnvProps.material("plants", true, Color.WHITE, Color(0.85, 0.9, 0.8)), rng.randf_range(0.7, 1.2))
 	for i in 6:
 		var p := pos + Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5))
-		EnvProps.add(self, "plants", "weeds", p, rng.randf() * TAU, null, rng.randf_range(0.8, 1.5))
+		EnvProps.add(parent, "plants", "weeds", p, rng.randf() * TAU, null, rng.randf_range(0.8, 1.5))
 
 
 ## Sidewalks along both streets, lined with street trees in iron grates,
@@ -237,37 +260,49 @@ func _add_street_life() -> void:
 			_add_surface(Vector3(run, 0.08, 0.25), Vector3(e * mid, 0.04, s * 4.1), _ground_mat("kerb", Vector2(1, 1)))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
+	var scratch := Node3D.new()
 	for along in range(-84, 85, 12):
 		if absi(along) < 10:
 			continue  # keep the crossing open
 		for s in [-1.0, 1.0]:
 			for axis in 2:
 				var p := Vector3(s * 5.6, 0, along + 3.0) if axis == 0 else Vector3(along + 3.0, 0, s * 5.6)
+				# Keep the gas station's driveway clear: same random draws, but
+				# whatever would stand in front of it goes into a scratch node.
+				var into: Node3D = scratch if _blocks_gas_station(p) else self
 				var r := rng.randf()
 				if r < 0.08:
 					continue
 				if r < 0.15:
-					EnvProps.tree(self, "tree_dead", p, rng.randf() * TAU, rng.randf_range(0.8, 1.0))
+					EnvProps.tree(into, "tree_dead", p, rng.randf() * TAU, rng.randf_range(0.8, 1.0))
 				else:
 					# tall street trees, crowns leaning out over the road
 					var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
 					var yaw := atan2(to_road.x, to_road.z) + rng.randf_range(-0.5, 0.5)
 					var kind: String = TALL_TREES[rng.randi() % TALL_TREES.size()]
 					var tint := Color(1, 1, 1).lerp(Color(0.82, 0.95, 0.72), rng.randf())
-					EnvProps.tree(self, kind, p, yaw, rng.randf_range(0.85, 1.15), tint)
-				EnvProps.add(self, "plants", "tree_pit", p + Vector3(0, 0.065, 0))
+					EnvProps.tree(into, kind, p, yaw, rng.randf_range(0.85, 1.15), tint)
+				EnvProps.add(into, "plants", "tree_pit", p + Vector3(0, 0.065, 0))
 				# a planter halfway to the next tree, now and then
 				var q := p + (Vector3(0, 0, 6) if axis == 0 else Vector3(6, 0, 0))
 				# (not out in the crossing: one used to sit on the zebra stripes)
 				if rng.randf() < 0.25 and absf(q.x if axis == 1 else q.z) > 8.0:
-					EnvProps.add(self, "plants", "planter", q, 0.0 if axis == 1 else PI / 2)
-					EnvProps.add_collider(self, q, 0.0 if axis == 1 else PI / 2,
+					var at: Node3D = scratch if _blocks_gas_station(q) else self
+					EnvProps.add(at, "plants", "planter", q, 0.0 if axis == 1 else PI / 2)
+					EnvProps.add_collider(at, q, 0.0 if axis == 1 else PI / 2,
 							[[Vector3(1.4, 0.5, 0.6), Vector3(0, 0.25, 0)]])
 				# weeds in the gutter
 				for i in rng.randi_range(0, 2):
 					var w := Vector3(s * 4.0, 0, along + rng.randf_range(0, 12)) if axis == 0 \
 							else Vector3(along + rng.randf_range(0, 12), 0, s * 4.0)
-					EnvProps.add(self, "plants", "weeds", w, rng.randf() * TAU, null, rng.randf_range(0.6, 1.0))
+					EnvProps.add(into, "plants", "weeds", w, rng.randf() * TAU, null, rng.randf_range(0.6, 1.0))
+	scratch.free()
+
+
+## True for sidewalk spots in front of the gas station's forecourt.
+func _blocks_gas_station(p: Vector3) -> bool:
+	var lot := Vector3(GAS_LOT.x * 16.0 - signf(GAS_LOT.x) * 4.0, 0, GAS_LOT.y * 16.0 - signf(GAS_LOT.y) * 4.0)
+	return absf(p.x - lot.x) < 9.5 and absf(p.z - lot.z) < 9.5
 
 
 ## Splits long boxes into cells of at most 4 m, like PS1 games tessellated

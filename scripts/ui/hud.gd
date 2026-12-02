@@ -244,6 +244,27 @@ func _draw_speed(size: Vector2) -> void:
 	var t := clampf(absf(car.speed) / Car.MAX_SPEED, 0.0, 1.0)
 	_px(Rect2(right - 60, y + 14, 60, 2), Color(0.2, 0.2, 0.2, 0.8))
 	_px(Rect2(right - 60, y + 14, 60 * t, 2), COL_WARN.lerp(COL_RED, t * t))
+	_draw_car_gauges(car, right, y - 20)
+
+
+## Gas and engine condition, in a small panel over the speedo. Each bar
+## blinks red when it's nearly gone.
+func _draw_car_gauges(car: Car, right: float, y: float) -> void:
+	_px(Rect2(right - 64, y, 67, 15), COL_PANEL)
+	var blink := 0.5 + 0.5 * sin(_t * 8.0)
+	var rows := [
+		["GAS", car.fuel, COL_WARN, car.fuel < Car.LOW_FUEL],
+		["CAR", car.health / Car.MAX_HEALTH, COL_GREEN, car.health / Car.MAX_HEALTH < Car.LIMP_AT],
+	]
+	for i in rows.size():
+		var r: Array = rows[i]
+		var ry := y + 3 + i * 6
+		var low: bool = r[3]
+		var col: Color = (r[2] as Color).lerp(COL_RED, blink) if low else r[2]
+		PixelFont.draw(self, r[0], Vector2(right - 60, ry - 1), COL_RED if low and blink > 0.5 else COL_DIM)
+		var bar := Rect2(right - 44, ry, 44, 3)
+		_px(bar, Color(0.2, 0.2, 0.2, 0.8))
+		_px(Rect2(bar.position, Vector2(roundf(bar.size.x * clampf(r[1], 0.0, 1.0)), bar.size.y)), col)
 
 
 # --- ammo --------------------------------------------------------------------

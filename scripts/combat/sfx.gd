@@ -125,7 +125,30 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _concat([_starter(rng, 0.5), _shot(rng, 0.2, 0.1, 50.0, 0.6)])
 		"crash":
 			return _concat([_shot(rng, 0.35, 0.6, 60.0, 1.0), _click(rng, 0.05), _click(rng, 0.04)])
+		"crank_fail":     # starter turns over and over, the engine never catches
+			return _concat([_starter(rng, 0.45), _silence(0.08), _starter(rng, 0.45), _click(rng, 0.03)])
+		"engine_die":     # cough, cough, silence
+			return _concat([_shot(rng, 0.12, 0.2, 45.0, 0.6), _silence(0.12), _shot(rng, 0.1, 0.15, 40.0, 0.45),
+					_silence(0.2), _shot(rng, 0.25, 0.1, 35.0, 0.35)])
+		"fuel":           # nozzle clunk, then gas glugging into the tank
+			return _concat([_click(rng, 0.03), _glug(rng, 1.3), _click(rng, 0.03)])
+		"metal_hit":
+			return _concat([_click(rng, 0.02), _tone(1450.0, 0.09, 0.25, false)])
 	return _silence(0.05)
+
+
+## Liquid pouring: low noise with a bubbly wobble.
+static func _glug(rng: RandomNumberGenerator, length: float) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.08
+		var bub := 0.55 + 0.45 * sin(TAU * 7.0 * t + sin(TAU * 1.3 * t) * 2.0)
+		out[i] = (lp * 2.2 * bub + sin(TAU * (180.0 + 60.0 * bub) * t) * 0.05) * minf(1.0, t * 8.0) * minf(1.0, (length - t) * 8.0)
+	return out
 
 
 static func _shot(rng: RandomNumberGenerator, length: float, brightness: float, thump_hz: float, vol: float) -> PackedFloat32Array:

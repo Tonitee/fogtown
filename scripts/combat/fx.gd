@@ -65,7 +65,8 @@ static func muzzle_flash(from_node: Node, pos: Vector3, dir: Vector3, big := fal
 	_expire(root, 0.05)
 
 
-## kind: "dust" (walls/ground), "blood" (people), "ecto" (paranormal)
+## kind: "dust" (walls/ground), "blood" (people), "ecto" (paranormal),
+## "spark" (bullets on car bodywork)
 static func impact(from_node: Node, pos: Vector3, normal: Vector3, kind := "dust") -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
@@ -78,6 +79,7 @@ static func impact(from_node: Node, pos: Vector3, normal: Vector3, kind := "dust
 		"dust": Color(0.55, 0.53, 0.5),
 		"blood": Color(0.45, 0.04, 0.04),
 		"ecto": Color(0.55, 1.0, 0.85),
+		"spark": Color(1.0, 0.82, 0.45),
 	}[kind]
 	cube.material = _unshaded(col)
 	p.mesh = cube

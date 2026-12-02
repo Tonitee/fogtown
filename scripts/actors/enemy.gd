@@ -95,11 +95,18 @@ func reset() -> void:
 
 
 func _chest(node: Node3D) -> Vector3:
-	return node.global_position + Vector3(0, 1.3, 0)
+	# Sat in a car, the player's chest is down at window height.
+	var seated: bool = node.get("vehicle") != null
+	return node.global_position + Vector3(0, 0.55 if seated else 1.3, 0)
 
 
+## Line of sight. The car the player is driving doesn't block it, so gangsters
+## open fire on a car with you in it (the bodywork takes the bullets).
 func _can_see(target: Node3D, eye_height := 1.6) -> bool:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, eye_height, 0), _chest(target), Layers.WORLD)
+	var car: Node = target.get("vehicle")
+	if car is CollisionObject3D:
+		q.exclude = [(car as CollisionObject3D).get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
