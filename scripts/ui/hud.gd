@@ -128,6 +128,7 @@ func _draw() -> void:
 	else:
 		_draw_ammo(size)
 	_draw_feed(size)
+	_draw_jobs(size)
 	_draw_life(size)
 	if show_debug:
 		_px(Rect2(0, 0, size.x, 9), Color(0, 0, 0, 0.6))
@@ -322,24 +323,92 @@ func _draw_life(size: Vector2) -> void:
 		PixelFont.draw(self, _sub_text, Vector2(cx - w / 2.0 + 5 + PixelFont.width(_sub_speaker + ": "), size.y - 43), c)
 
 
-## The deli's order board: one line per item, greyed out when you can't pay.
+## A shop or job board: one line per entry, greyed out when you can't take it.
+## Menus may add menu_title(), menu_footer() and per-entry "detail"/"status".
 func _draw_menu(size: Vector2) -> void:
-	var entries: Array = player.menu.menu_entries()
+	var m: Node = player.menu
+	var entries: Array = m.menu_entries()
+	var title: String = m.menu_title() if m.has_method("menu_title") else "DELI"
+	var footer: String = m.menu_footer() if m.has_method("menu_footer") else ""
+	var col_title := COL_FOOD if title == "DELI" else COL_CASH
 	var w := 120.0
-	var h := 30.0 + entries.size() * 10.0
+	var rows := 0
+	for e in entries:
+		rows += 2 if e.has("detail") else 1
+		w = maxf(w, PixelFont.width("%s  %s" % [e.key, e.name]) + 40.0)
+	var h := 30.0 + rows * 10.0 + (10.0 if footer != "" else 0.0)
 	var pos := Vector2(size.x / 2.0 + 40, size.y / 2.0 - h / 2.0 - 10)
 	_px(Rect2(pos, Vector2(w, h)), Color(0.07, 0.05, 0.04, 0.85))
-	_px(Rect2(pos, Vector2(w, 1)), COL_FOOD)
-	_px(Rect2(pos + Vector2(0, h - 1), Vector2(w, 1)), COL_FOOD)
-	PixelFont.draw(self, "DELI", pos + Vector2(6, 5), COL_FOOD, 2)
+	_px(Rect2(pos, Vector2(w, 1)), col_title)
+	_px(Rect2(pos + Vector2(0, h - 1), Vector2(w, 1)), col_title)
+	PixelFont.draw(self, title, pos + Vector2(6, 5), col_title, 2)
 	var y := pos.y + 19
 	for e in entries:
 		var c := COL_TEXT if e.affordable else COL_DIM
 		PixelFont.draw(self, "%s  %s" % [e.key, e.name], Vector2(pos.x + 6, y), c)
-		var price := "$%d" % e.price
-		PixelFont.draw(self, price, Vector2(pos.x + w - 6 - PixelFont.width(price), y), c if e.affordable else COL_RED)
+		var price: String = e.get("status", "")
+		if price == "":
+			price = "$%d" % e.price
+		var pc := c if e.affordable or e.has("status") else COL_RED
+		if e.get("status", "") != "":
+			pc = COL_WARN if e.status == "ON IT" else COL_DIM
+		elif e.has("detail"):
+			pc = COL_CASH
+		PixelFont.draw(self, price, Vector2(pos.x + w - 6 - PixelFont.width(price), y), pc)
+		y += 10
+		if e.has("detail"):
+			PixelFont.draw(self, e.detail, Vector2(pos.x + 18, y - 2), COL_DIM)
+			y += 10
+	if footer != "":
+		PixelFont.draw(self, footer, Vector2(pos.x + 6, y + 1), COL_DIM)
 		y += 10
 	PixelFont.draw(self, "E  LEAVE", Vector2(pos.x + 6, y + 1), COL_DIM)
+
+
+# --- contractor jobs: tracker and waypoints --------------------------------------
+func _draw_jobs(size: Vector2) -> void:
+	var jobs := get_tree().get_first_node_in_group("daily_jobs") as DailyJobs
+	if jobs == null or player.dead:
+		return
+	var active := jobs.active_jobs()
+	var y := 8.0
+	for j in active:
+		var line := jobs.tracker_line(j)
+		_px(Rect2(6, y - 2, PixelFont.width(line) + 14, 9), COL_PANEL)
+		_px(Rect2(8, y, 3, 5), COL_CASH)
+		PixelFont.draw(self, line, Vector2(14, y), COL_TEXT)
+		y += 10.0
+	var cam: Camera3D = player.camera()
+	for wp in jobs.waypoints():
+		_draw_waypoint(size, cam, wp.pos, wp.label)
+
+
+## A diamond over the target, clamped to the screen edge when it's off-screen.
+func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String) -> void:
+	var behind := cam.is_position_behind(pos)
+	var p := cam.unproject_position(pos) * size / get_viewport().get_visible_rect().size
+	var margin := 14.0
+	var inside := not behind and Rect2(Vector2(margin, margin), size - Vector2(margin, margin) * 2).has_point(p)
+	if not inside:
+		var c := size / 2.0
+		var d := p - c
+		if behind:
+			d = -d
+			if d.length() < 1.0:
+				d = Vector2(0, 1)
+		var s := minf((c.x - margin) / maxf(absf(d.x), 0.001), (c.y - margin) / maxf(absf(d.y), 0.001))
+		p = c + d * s
+	p = p.round()
+	var dist := roundi(player.global_position.distance_to(pos))
+	var col := COL_CASH
+	col.a = 0.75 + 0.25 * sin(_t * 4.0)
+	for i in 4:   # stepped diamond
+		_px(Rect2(p.x - i, p.y - 3 + i, 1 + i * 2, 1), col)
+		_px(Rect2(p.x - i, p.y + 3 - i, 1 + i * 2, 1), col)
+	_px(Rect2(p.x - 1, p.y - 1, 3, 3), Color(0.05, 0.08, 0.04, 0.8))
+	var text := "%s %dM" % [label, dist]
+	var half := PixelFont.width(text) / 2.0 + 2.0
+	PixelFont.draw_centered(self, text, clampf(p.x, half, size.x - half), p.y + 6, Color(COL_TEXT, col.a))
 
 
 # --- kill feed / messages ------------------------------------------------------
@@ -400,6 +469,7 @@ func _draw_start(size: Vector2) -> void:
 		"LEFT MOUSE SHOOT",
 		"R RELOAD   1 2 OR WHEEL SWITCH GUN",
 		"E TALK   F EAT   G DROP",
+		"THE CONTRACTOR ON THE CORNER HAS JOBS",
 		"ESC PAUSE AND SETTINGS",
 	]
 	for i in lines.size():

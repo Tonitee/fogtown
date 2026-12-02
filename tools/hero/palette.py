@@ -39,6 +39,28 @@ VARIANTS = {
         "watch_face":   (0.78, 0.58, 0.46),
         "shoe":         (0.10, 0.09, 0.08),
     },
+    # The contractor (job giver on the corner): waxed olive work coat with
+    # brass zip and poppers, brown canvas work trousers, tan leather boots,
+    # salt-and-pepper hair and stubble, weathered skin. His tweed flat cap and
+    # clipboard are props (scripts/world/contractor.gd).
+    "contractor": {
+        "jacket":       (0.29, 0.30, 0.21),
+        "jacket_panel": (0.36, 0.37, 0.27),
+        "jacket_dark":  (0.20, 0.21, 0.15),
+        "accent":       (0.62, 0.50, 0.26),
+        "zipper":       (0.66, 0.56, 0.32),
+        "denim":        (0.33, 0.26, 0.19),
+        "denim_dark":   (0.24, 0.19, 0.14),
+        "hair":         (0.30, 0.29, 0.28),
+        "beard":        (0.50, 0.48, 0.45),
+        "skin":         (0.76, 0.56, 0.43),
+        "skin_shadow":  (0.62, 0.44, 0.34),
+        "lip":          (0.58, 0.38, 0.32),
+        "watch_band":   (0.30, 0.20, 0.12),
+        "watch_face":   (0.70, 0.62, 0.42),
+        "shoe":         (0.36, 0.24, 0.13),
+        "sole":         (0.14, 0.12, 0.10),
+    },
 }
 INDEX = {name: i for i, (name, _) in enumerate(SWATCHES)}
 
