@@ -386,6 +386,15 @@ func _add_hud() -> void:
 	_pause.player = _player
 	_pause.started.connect(func(): _hud.show_start = false)
 
+	# Phones and tablets: on-screen stick and buttons, between HUD and pause.
+	var touch_layer := CanvasLayer.new()
+	touch_layer.layer = 5
+	add_child(touch_layer)
+	var touch := TouchControls.new()
+	touch.player = _player
+	touch.pause_menu = _pause
+	touch_layer.add_child(touch)
+
 
 func _on_enemy_killed(enemy: Node) -> void:
 	_hud.enemy_killed(enemy)

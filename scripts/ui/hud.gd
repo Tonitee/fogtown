@@ -273,8 +273,8 @@ func _draw_ammo(size: Vector2) -> void:
 		_px(Rect2(cx - 20, size.y / 2.0 + 25, 40 * t, 2), COL_WARN)
 	elif slot.mag == 0 and slot.reserve == 0:
 		PixelFont.draw_centered(self, "NO AMMO", size.x / 2.0, size.y / 2.0 + 18, COL_RED)
-	# Weapon slots
-	for i in player.weapons.size():
+	# Weapon slots (touch screens have a GUN button there instead)
+	for i in ([] if TouchControls.active else range(player.weapons.size())):
 		var sel: bool = i == player.current
 		var label := "%d %s" % [i + 1, player.weapons[i].data.name]
 		PixelFont.draw(self, label, Vector2(right - PixelFont.width(label), y - 22 + i * 7), COL_TEXT if sel else Color(COL_DIM, 0.6))
@@ -461,8 +461,16 @@ func _draw_start(size: Vector2) -> void:
 	var y := size.y / 2.0 - 54
 	PixelFont.draw_centered(self, "FOGTOWN", cx, y, COL_WARN, 3)
 	PixelFont.draw_centered(self, "COMBAT TEST", cx, y + 20, COL_DIM)
-	PixelFont.draw_centered(self, "CLICK TO PLAY", cx, y + 34, COL_TEXT, 2)
+	var touch := TouchControls.active
+	PixelFont.draw_centered(self, "TAP TO PLAY" if touch else "CLICK TO PLAY", cx, y + 34, COL_TEXT, 2)
 	var lines := [
+		"LEFT THUMB MOVE   PUSH FAR TO RUN",
+		"SWIPE RIGHT SIDE TO LOOK",
+		"AIM  HOLD OR TAP    FIRE  SLIDE TO AIM",
+		"E TALK AND CARS   EAT AND DROP WHEN HOLDING FOOD",
+		"THE CONTRACTOR ON THE CORNER HAS JOBS",
+		"II PAUSE AND SETTINGS",
+	] if touch else [
 		"WASD MOVE   SHIFT RUN   SPACE JUMP",
 		"CTRL OR C CROUCH",
 		"RIGHT MOUSE AIM  HOLD OR TAP",

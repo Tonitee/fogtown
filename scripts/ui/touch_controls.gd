@@ -1,0 +1,350 @@
+class_name TouchControls
+extends Control
+## On-screen controls for phones and tablets, drawn in the HUD's retro style.
+## Left side: a floating move stick (touch anywhere there; push it all the way
+## to run). Right side: swipe to look, plus buttons that change with what you
+## are doing (on foot, holding food, in a shop menu, driving, dead).
+## Shown only on touch devices: on from the start in mobile browsers, switched
+## on by the first touch anywhere else, and off again when a keyboard key or
+## a real mouse click comes in.
+## Buttons mostly send the same key presses the keyboard would, so the game
+## code doesn't need a second path for them.
+
+## Synthetic key events carry this tag so they don't count as a keyboard.
+## (They keep device 0: actions made in code only match that device.)
+const TAG := &"touch_button"
+const STICK_RANGE := 26.0        # HUD pixels from centre to full tilt
+const RUN_TILT := 0.92           # stick pushed this far = run
+const COL_TEXT := Color(0.92, 0.89, 0.8)
+const COL_DIM := Color(0.6, 0.58, 0.52)
+const COL_WARN := Color(0.95, 0.75, 0.25)
+const COL_FOOD := Color(0.86, 0.6, 0.22)
+const COL_FILL := Color(0.05, 0.05, 0.06, 0.45)
+const COL_FILL_DOWN := Color(0.45, 0.33, 0.08, 0.6)
+
+static var active := false
+## A finger has touched the screen at least once (starts the game on the title).
+static var touched := false
+
+var player: Node3D
+var pause_menu: Control
+
+var _buttons: Array = []         # this frame's layout: [{id, pos, r, label, scale, col}]
+var _held := {}                  # finger index -> button id
+var _stick_finger := -1
+var _stick_origin := Vector2.ZERO
+var _stick_vec := Vector2.ZERO
+var _look_fingers := {}          # finger index -> true
+var _crouch_on := false
+var _last_touch_ms := -100000
+
+
+## True when the game should take input: mouse captured, or playing by touch.
+static func playing() -> bool:
+	return active or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var mobile := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	if OS.get_environment("FOG_TOUCH") == "1":
+		mobile = true
+	active = mobile and (DisplayServer.is_touchscreen_available() or OS.get_environment("FOG_TOUCH") == "1")
+
+
+func _process(_delta: float) -> void:
+	var paused := get_tree().paused
+	visible = active and not paused
+	if paused or not active:
+		_release_all()
+	elif player:
+		_buttons = _layout(get_viewport_rect().size)
+		if player.get("vehicle") != null or player.dead:
+			_set_crouch(false)
+	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_release_all()
+
+
+# --- switching between touch and keyboard/mouse -------------------------------------
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_last_touch_ms = Time.get_ticks_msec()
+		if not active:
+			active = true
+			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if event is InputEventScreenTouch and event.pressed:
+			touched = true
+		if get_tree().paused:
+			return                      # the pause menu reads the taps as clicks
+		if pause_menu and not pause_menu.is_started:
+			return                      # this tap only leaves the title screen
+		_touch(event)
+		get_viewport().set_input_as_handled()
+		return
+	if not active:
+		return
+	if event is InputEventKey and event.pressed and not event.has_meta(TAG):
+		active = false
+	elif event is InputEventMouseButton and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION \
+			and Time.get_ticks_msec() - _last_touch_ms > 800:
+		active = false
+
+
+# --- fingers ---------------------------------------------------------------------------
+func _touch(event: InputEvent) -> void:
+	var i: int = event.index
+	var pos: Vector2 = event.position
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_finger_down(i, pos)
+		else:
+			_finger_up(i)
+		return
+	# Drag
+	if i == _stick_finger:
+		_stick_vec = ((pos - _stick_origin) / STICK_RANGE).limit_length(1.0)
+		# The stick follows a finger that slides past its edge.
+		var over := (pos - _stick_origin).length() - STICK_RANGE
+		if over > 0.0:
+			_stick_origin += (pos - _stick_origin).normalized() * over
+		_apply_stick()
+	elif _look_fingers.has(i) or _held.get(i, "") == "fire":
+		# Sliding the thumb on FIRE aims while shooting, like a look swipe.
+		if player and player.has_method("touch_look"):
+			player.touch_look(event.relative)
+
+
+func _finger_down(i: int, pos: Vector2) -> void:
+	var b := _button_at(pos)
+	if not b.is_empty():
+		_held[i] = b.id
+		_press(b.id, true)
+		return
+	var size := get_viewport_rect().size
+	if pos.x < size.x * 0.42 and _stick_finger < 0 and not player.dead:
+		_stick_finger = i
+		_stick_origin = pos
+		_stick_vec = Vector2.ZERO
+		_apply_stick()
+	else:
+		_look_fingers[i] = true
+
+
+func _finger_up(i: int) -> void:
+	if _held.has(i):
+		_press(_held[i], false)
+		_held.erase(i)
+	if i == _stick_finger:
+		_stick_finger = -1
+		_stick_vec = Vector2.ZERO
+		_apply_stick()
+	_look_fingers.erase(i)
+
+
+func _release_all() -> void:
+	for i in _held.keys():
+		_press(_held[i], false)
+	_held.clear()
+	_look_fingers.clear()
+	if _stick_finger >= 0 or _stick_vec != Vector2.ZERO:
+		_stick_finger = -1
+		_stick_vec = Vector2.ZERO
+		_apply_stick()
+
+
+func _apply_stick() -> void:
+	var v := _stick_vec
+	_axis("move_right", maxf(v.x, 0.0))
+	_axis("move_left", maxf(-v.x, 0.0))
+	_axis("move_back", maxf(v.y, 0.0))
+	_axis("move_forward", maxf(-v.y, 0.0))
+	_axis("run", 1.0 if v.length() >= RUN_TILT else 0.0)
+
+
+func _axis(action: String, strength: float) -> void:
+	if strength > 0.01:
+		Input.action_press(action, strength)
+	else:
+		Input.action_release(action)
+
+
+func _button_at(pos: Vector2) -> Dictionary:
+	for b in _buttons:
+		# A little extra reach around each button: thumbs are blunt.
+		if pos.distance_to(b.pos) <= b.r + 4.0:
+			return b
+	return {}
+
+
+# --- what each button does ---------------------------------------------------------------
+func _press(id: String, down: bool) -> void:
+	match id:
+		"fire":
+			player.touch_fire(down)
+		"aim":
+			player.touch_aim(down)
+		"jump", "brake":
+			_key(KEY_SPACE, down)
+		"crouch":
+			if down:
+				_set_crouch(not _crouch_on)
+		"reload":
+			_tap(KEY_R, down)
+		"swap":
+			_tap(KEY_2 if player.current == 0 else KEY_1, down)
+		"interact", "back", "exit":
+			_tap(KEY_E, down)
+		"eat":
+			_tap(KEY_F, down)
+		"drop":
+			_tap(KEY_G, down)
+		"menu1":
+			_tap(KEY_1, down)
+		"menu2":
+			_tap(KEY_2, down)
+		"pause":
+			_tap(KEY_ESCAPE, down)
+
+
+func _set_crouch(on: bool) -> void:
+	if on == _crouch_on:
+		return
+	_crouch_on = on
+	if on:
+		Input.action_press("crouch")
+	else:
+		Input.action_release("crouch")
+
+
+## One-shot keys fire on touch down, so they feel instant.
+func _tap(key: Key, down: bool) -> void:
+	if down:
+		_key(key, true)
+		_key(key, false)
+
+
+func _key(key: Key, down: bool) -> void:
+	var ev := InputEventKey.new()
+	ev.set_meta(TAG, true)
+	ev.keycode = key
+	ev.physical_keycode = key
+	ev.pressed = down
+	Input.parse_input_event(ev)
+
+
+# --- layout --------------------------------------------------------------------------------
+## Buttons for the current situation, in HUD pixels. Positions hug the bottom
+## right corner and stay clear of the ammo box, health and cash.
+func _layout(size: Vector2) -> Array:
+	var out: Array = []
+	var w := size.x
+	var h := size.y
+	out.append(_btn("pause", Vector2(w - 16, 30), 9, "", 1, COL_DIM))
+	if player.dead or pause_menu == null or not pause_menu.is_started:
+		return out
+	var fire := Vector2(w - 34, h - 60)
+	var aim := Vector2(w - 80, h - 46)
+	var jump := Vector2(w - 74, h - 92)
+	var crouch := Vector2(w - 122, h - 50)
+	var reload := Vector2(w - 30, h - 106)
+	var swap := Vector2(w - 26, h - 140)
+	var interact := Vector2(w - 116, h - 94)
+	if player.menu:
+		var entries: Array = player.menu.menu_entries()
+		var y := h * 0.5 - 30
+		for n in mini(entries.size(), 2):
+			out.append(_btn("menu%d" % (n + 1), Vector2(w - 26, y + n * 34), 14, str(entries[n].key), 2, COL_TEXT))
+		out.append(_btn("back", Vector2(w - 26, y + 68), 12, "BACK", 1, COL_DIM))
+		return out
+	if player.vehicle != null:
+		if player.is_seated():
+			out.append(_btn("brake", fire, 19, "BRAKE", 1, COL_TEXT))
+			if player.interact_text != "":
+				out.append(_btn("exit", aim, 14, "E", 2, COL_WARN))
+		return out
+	if player.get("_transition"):
+		return out
+	if player.hands.holding():
+		out.append(_btn("eat", fire, 19, "EAT", 2, COL_FOOD))
+		out.append(_btn("drop", aim, 14, "DROP", 1, COL_FOOD))
+	else:
+		out.append(_btn("fire", fire, 19, "FIRE", 2, COL_TEXT))
+		out.append(_btn("aim", aim, 14, "AIM", 2, COL_TEXT))
+		out.append(_btn("reload", reload, 12, "RELOAD", 1, COL_TEXT))
+		out.append(_btn("swap", swap, 10, "GUN", 1, COL_DIM))
+	out.append(_btn("jump", jump, 13, "JUMP", 1, COL_TEXT))
+	out.append(_btn("crouch", crouch, 13, "CROUCH", 1, COL_TEXT))
+	if player.interact_text != "" and player.interact_target != null:
+		out.append(_btn("interact", interact, 14, "E", 2, COL_WARN))
+	return out
+
+
+func _btn(id: String, pos: Vector2, r: float, label: String, scale: int, col: Color) -> Dictionary:
+	return {"id": id, "pos": pos.round(), "r": r, "label": label, "scale": scale, "col": col}
+
+
+func _is_down(id: String) -> bool:
+	if id == "crouch":
+		return _crouch_on
+	if id == "aim" and player and player.is_aiming():
+		return true
+	return _held.values().has(id)
+
+
+# --- drawing -------------------------------------------------------------------------------
+func _draw() -> void:
+	if not active or player == null:
+		return
+	var size := get_viewport_rect().size
+	if size.y > size.x:
+		_draw_rotate_hint(size)
+		return
+	if pause_menu and pause_menu.is_started and not player.dead:
+		_draw_stick(size)
+	for b in _buttons:
+		_draw_button(b)
+
+
+func _draw_button(b: Dictionary) -> void:
+	var down := _is_down(b.id)
+	var c: Vector2 = b.pos
+	var r: float = b.r
+	draw_circle(c, r, COL_FILL_DOWN if down else COL_FILL, true, -1.0, false)
+	var ring: Color = COL_WARN if down else Color(b.col, 0.7)
+	draw_arc(c, r, 0.0, TAU, maxi(16, int(r * 2.0)), ring, 1.0, false)
+	if b.id == "pause":
+		draw_rect(Rect2(c + Vector2(-3, -3), Vector2(2, 7)), COL_TEXT)
+		draw_rect(Rect2(c + Vector2(1, -3), Vector2(2, 7)), COL_TEXT)
+		return
+	var s: int = b.scale
+	var col: Color = COL_TEXT if down else b.col
+	PixelFont.draw_centered(self, b.label, c.x, roundf(c.y - PixelFont.H * s / 2.0), col, s)
+
+
+func _draw_stick(size: Vector2) -> void:
+	var moving := _stick_finger >= 0
+	var origin := _stick_origin if moving else Vector2(52, size.y - 78)
+	var a := 0.9 if moving else 0.45
+	draw_circle(origin, STICK_RANGE + 2, Color(COL_FILL, COL_FILL.a * a), true, -1.0, false)
+	draw_arc(origin, STICK_RANGE + 2, 0.0, TAU, 48, Color(COL_TEXT, 0.5 * a), 1.0, false)
+	var knob := origin + _stick_vec * STICK_RANGE
+	var running := _stick_vec.length() >= RUN_TILT
+	draw_circle(knob, 10, Color(COL_WARN if running else COL_TEXT, 0.35 * a + 0.1), true, -1.0, false)
+	draw_arc(knob, 10, 0.0, TAU, 24, Color(COL_WARN if running else COL_TEXT, a), 1.0, false)
+	if not moving:
+		PixelFont.draw_centered(self, "MOVE", origin.x, origin.y - 2, Color(COL_DIM, 0.8))
+	elif running:
+		PixelFont.draw_centered(self, "RUN", origin.x, origin.y - STICK_RANGE - 10, COL_WARN)
+
+
+func _draw_rotate_hint(size: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.75))
+	PixelFont.draw_centered(self, "TURN YOUR PHONE", size.x / 2.0, size.y / 2.0 - 12, COL_WARN, 3)
+	PixelFont.draw_centered(self, "SIDEWAYS TO PLAY", size.x / 2.0, size.y / 2.0 + 10, COL_TEXT, 2)

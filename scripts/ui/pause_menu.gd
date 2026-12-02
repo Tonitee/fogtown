@@ -12,6 +12,13 @@ const COL_DIM := Color(0.6, 0.58, 0.52)
 const COL_WARN := Color(0.95, 0.75, 0.25)
 const COL_PANEL := Color(0.04, 0.04, 0.05, 0.85)
 const ROW_H := 16.0
+const TOUCH_CONTROLS := [
+	["LEFT THUMB", "MOVE (PUSH FAR TO RUN)"], ["RIGHT SWIPE", "LOOK AROUND"],
+	["FIRE", "SHOOT (SLIDE TO AIM)"], ["AIM", "AIM (HOLD OR TAP)"], ["RELOAD / GUN", "RELOAD / SWITCH"],
+	["JUMP", "JUMP"], ["CROUCH", "CROUCH ON / OFF"], ["E", "TALK / ORDER / CAR"],
+	["EAT / DROP", "WHEN HOLDING FOOD"], ["1 2 BACK", "SHOP AND JOB MENUS"], ["BRAKE", "HANDBRAKE IN A CAR"],
+	["II", "PAUSE"],
+]
 
 var player: Node3D
 var is_started := false          # past the title screen
@@ -34,7 +41,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if not is_started:
-		if captured:
+		if captured or (TouchControls.active and TouchControls.touched):
 			is_started = true
 			started.emit()
 		return
@@ -46,7 +53,7 @@ func _process(delta: float) -> void:
 			_hint = "CLICK RESUME AGAIN"
 			_open()
 		return
-	if not is_open and not captured and not _player_dead():
+	if not is_open and not TouchControls.playing() and not _player_dead():
 		_open()
 	if is_open:
 		queue_redraw()
@@ -74,6 +81,8 @@ func _resume() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_tree().paused = false
 	_hint = ""
+	if TouchControls.active:
+		return
 	# Must happen inside the click/key handler: browsers only hand the mouse
 	# back during a user gesture (and refuse for about a second after Esc).
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -90,12 +99,12 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	if event is InputEventMouseMotion:
-		var i := _row_at(get_local_mouse_position())
+		var i := _row_at(event.position)
 		if i >= 0 and i != _sel:
 			_sel = i
 			queue_redraw()
 	elif event is InputEventMouseButton and event.pressed:
-		var pos := get_local_mouse_position()
+		var pos: Vector2 = event.position   # taps on phones move no mouse first
 		var i := _row_at(pos)
 		if i < 0:
 			return
@@ -152,7 +161,8 @@ func _activate(id: String) -> void:
 			_sel = 0
 		"restart":
 			get_tree().paused = false
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			if not TouchControls.active:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_tree().reload_current_scene()
 		"back":
 			_back()
@@ -210,18 +220,18 @@ func _draw() -> void:
 			if _hint != "":
 				PixelFont.draw_centered(self, _hint, cx, panel.end.y - 12, COL_WARN)
 			else:
-				PixelFont.draw_centered(self, "ESC TO RESUME", cx, panel.end.y - 12, COL_DIM)
+				PixelFont.draw_centered(self, "TAP RESUME TO PLAY" if TouchControls.active else "ESC TO RESUME", cx, panel.end.y - 12, COL_DIM)
 		"settings":
-			_value("sens", "MOUSE SPEED", "%d%%" % roundi(GameSettings.mouse_sensitivity * 100), panel, y)
+			_value("sens", "LOOK SPEED" if TouchControls.active else "MOUSE SPEED", "%d%%" % roundi(GameSettings.mouse_sensitivity * 100), panel, y)
 			y += ROW_H
 			_value("invert", "INVERT Y", "ON" if GameSettings.invert_y else "OFF", panel, y)
 			y += ROW_H
 			_value("volume", "VOLUME", "%d%%" % roundi(GameSettings.volume * 100), panel, y)
 			y += ROW_H + 8
 			_button("back", "BACK", cx, y)
-			PixelFont.draw_centered(self, "CLICK OR LEFT/RIGHT TO CHANGE", cx, panel.end.y - 12, COL_DIM)
+			PixelFont.draw_centered(self, "TAP < OR > TO CHANGE" if TouchControls.active else "CLICK OR LEFT/RIGHT TO CHANGE", cx, panel.end.y - 12, COL_DIM)
 		"controls":
-			var lines := [
+			var lines := TOUCH_CONTROLS if TouchControls.active else [
 				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP / HANDBRAKE"], ["C / CTRL", "CROUCH"],
 				["RIGHT MOUSE", "AIM (HOLD OR TAP)"], ["LEFT MOUSE", "SHOOT"], ["R", "RELOAD"],
 				["1 2 / WHEEL", "SWITCH GUN"], ["E", "TALK / ORDER / PICK UP / CAR"], ["F / G", "EAT / DROP FOOD"],

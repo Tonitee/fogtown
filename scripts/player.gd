@@ -201,7 +201,7 @@ func weapon() -> Dictionary:
 
 
 func is_aiming() -> bool:
-	return not dead and vehicle == null and not _transition and not hands.holding() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (_aim_held or _aim_toggled)
+	return not dead and vehicle == null and not _transition and not hands.holding() and TouchControls.playing() and (_aim_held or _aim_toggled)
 
 
 func _notification(what: int) -> void:
@@ -215,6 +215,8 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if TouchControls.active and event is InputEventMouse:
+		return                   # taps turned into clicks; touch has its own controls
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# The first click only grabs the mouse, so it never fires a shot.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -324,7 +326,7 @@ func _physics_process(delta: float) -> void:
 	_update_arms(delta)
 
 	_find_interactable()
-	if not dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not hands.holding():
+	if not dead and TouchControls.playing() and not hands.holding():
 		var w: Dictionary = weapon().data
 		if _fire_queued > 0.0 or (w.automatic and _fire_held):
 			if _try_fire():
@@ -450,7 +452,7 @@ func _on_shell_in() -> void:
 
 
 func _poll_web_mouse() -> void:
-	if not _web_mouse:
+	if not _web_mouse or TouchControls.active:
 		return
 	var st := WebMouse.poll()
 	if st.is_empty():
@@ -474,6 +476,35 @@ func debug_text() -> String:
 		t += "  PAGE CLICKS L%d R%d HELD %d" % [_web_last.left_presses, _web_last.right_presses, _web_last.buttons]
 	t += "  AIM %s  MAG %d" % ["ON" if is_aiming() else "OFF", weapon().mag]
 	return t
+
+
+# --- touch screen (scripts/ui/touch_controls.gd) -------------------------------------
+const TOUCH_LOOK := 0.0075       # radians per HUD pixel swiped (guess)
+const TOUCH_AIM_LOOK := 0.0045
+
+
+func touch_look(rel: Vector2) -> void:
+	if dead or _transition:
+		return
+	if GameSettings.invert_y:
+		rel.y = -rel.y
+	if vehicle:
+		vehicle.look(rel, TOUCH_LOOK * GameSettings.mouse_sensitivity)
+		return
+	var sens := lerpf(TOUCH_LOOK, TOUCH_AIM_LOOK, aim_t) * GameSettings.mouse_sensitivity
+	_pivot.rotate_y(-rel.x * sens)
+	_spring.rotation.x = clamp(_spring.rotation.x - rel.y * sens, deg_to_rad(-70), deg_to_rad(40))
+
+
+func touch_fire(pressed: bool) -> void:
+	_fire_held = pressed
+	if pressed:
+		_fire_queued = FIRE_BUFFER
+
+
+## Same as the right mouse button: hold to aim, tap to toggle.
+func touch_aim(pressed: bool) -> void:
+	_on_aim_button(pressed)
 
 
 ## Hold right mouse to aim, or tap it to toggle aim on and off (handy on
