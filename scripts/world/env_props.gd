@@ -17,18 +17,28 @@ const DELI_CLERK_SPOT := Vector3(-2.9, 0, -0.1)
 const VIEW_DISTANCE := 75.0
 
 static var _meshes := {}
+static var _origins := {}
 static var _materials := {}
 
 
 static func mesh(kit: String, part: String) -> Mesh:
 	if not _meshes.has(kit):
 		var found := {}
+		var origins := {}
 		var scene: Node = KITS[kit][0].instantiate()
 		for mi in scene.find_children("*", "MeshInstance3D", true, false):
 			found[String(mi.name)] = (mi as MeshInstance3D).mesh
+			origins[String(mi.name)] = (mi as MeshInstance3D).position
 		scene.free()
 		_meshes[kit] = found
+		_origins[kit] = origins
 	return _meshes[kit][part]
+
+
+## Where a part's pivot sits in its kit (the car's door hinges and wheel hubs).
+static func part_origin(kit: String, part: String) -> Vector3:
+	mesh(kit, part)
+	return _origins[kit][part]
 
 
 static func material(kit: String, cutout := false, paint := Color.WHITE, tint := Color.WHITE) -> ShaderMaterial:

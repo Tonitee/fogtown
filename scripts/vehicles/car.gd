@@ -24,6 +24,7 @@ const ROLL_DRAG := 1.2           # m/s^2 coasting
 const AIR_DRAG := 0.008          # * v^2
 const HANDBRAKE_DECEL := 7.0
 const WHEELBASE := 2.62
+const WHEEL_RADIUS := 0.32
 const MAX_STEER := 0.55          # rad at walking pace
 const HIGH_SPEED_STEER := 0.18   # rad at top speed (keeps it twitch-free)
 const STEER_RATE := 3.5          # how fast the wheel turns (rad/s)
@@ -36,6 +37,8 @@ const SIZE := Vector3(1.76, 1.36, 4.4)
 const SEAT := Vector3(0.38, 0.35, -0.1)
 const DOOR := Vector3(1.35, 0.0, -0.1)
 const PASSENGER_DOOR := Vector3(-1.35, 0.0, -0.1)
+const DOOR_OPEN := 1.15                  # rad (about 65 degrees)
+const DOOR_TIME := 0.3
 const LAMPS := [Vector3(0.58, 0.68, 2.25), Vector3(-0.58, 0.68, 2.25)]
 
 # --- chase camera ---------------------------------------------------------------
@@ -52,6 +55,10 @@ var engine_on := false
 
 var _visual: Node3D
 var _mesh: MeshInstance3D
+var _doors := {}                         # false = driver's door, true = passenger's -> pivot
+var _door_tweens := {}
+var _wheels: Array[Node3D] = []          # fl, fr, rl, rr (hub pivots)
+var _spin := 0.0                         # wheel roll angle (rad)
 var _steer := 0.0
 var _lights: Array[SpotLight3D] = []
 var _engine: AudioStreamPlayer3D
@@ -87,7 +94,14 @@ func _ready() -> void:
 
 	_visual = Node3D.new()
 	add_child(_visual)
-	_mesh = EnvProps.add(_visual, "car", "car", Vector3.ZERO, 0.0, EnvProps.material("car", false, paint))
+	var mat := EnvProps.material("car", false, paint)
+	_mesh = EnvProps.add(_visual, "car", "car", Vector3.ZERO, 0.0, mat)
+	# Doors and wheels are separate parts, each modelled around its pivot
+	# (door hinge, wheel hub) so they can swing and turn.
+	for d in [[false, "door_l"], [true, "door_r"]]:
+		_doors[d[0]] = _pivot_part(d[1], mat)
+	for w in ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]:
+		_wheels.append(_pivot_part(w, mat))
 
 	# Body + cabin, the same footprint the parked props always had. The body
 	# box starts 0.3 m up so the car rolls over kerbs and road edges.
@@ -113,6 +127,34 @@ func _ready() -> void:
 		l.visible = false
 		_visual.add_child(l)
 		_lights.append(l)
+
+
+func _pivot_part(part: String, mat: Material) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.position = EnvProps.part_origin("car", part)
+	_visual.add_child(pivot)
+	EnvProps.add(pivot, "car", part, Vector3.ZERO, 0.0, mat)
+	return pivot
+
+
+## Swings a front door open or shut. Returns the time it takes.
+func swing_door(open: bool, passenger := false) -> float:
+	var door: Node3D = _doors[passenger]
+	var target := (DOOR_OPEN if passenger else -DOOR_OPEN) if open else 0.0
+	if is_equal_approx(door.rotation.y, target):
+		return 0.0
+	if _door_tweens.has(passenger) and _door_tweens[passenger].is_valid():
+		_door_tweens[passenger].kill()
+	var t := DOOR_TIME if open else DOOR_TIME * 0.8
+	var tw := create_tween()
+	_door_tweens[passenger] = tw
+	if open:
+		Sfx.play(self, "door_open", door.global_position, -6.0, 0.05)
+		tw.tween_property(door, "rotation:y", target, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else:
+		tw.tween_property(door, "rotation:y", target, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func(): Sfx.play(self, "car_door", door.global_position, -4.0, 0.05))
+	return t
 
 
 func is_driven() -> bool:
@@ -186,14 +228,14 @@ func start_driving(p: Node3D, from: Transform3D, view: Vector2) -> void:
 	_cam_blend = 0.0
 	_cam.make_current()
 	_update_camera(0.0)
-	Sfx.play(self, "car_door", global_position, -4.0, 0.05)
+	swing_door(false)
 	get_tree().create_timer(0.5, false).timeout.connect(_start_engine)
 
 
+## The driver's door (or the passenger's) is opened by the player on the way out.
 func stop_driving() -> void:
 	driver = null
 	_set_engine(false)
-	Sfx.play(self, "car_door", global_position, -4.0, 0.05)
 	if _pivot:
 		_pivot.queue_free()
 		_pivot = null
@@ -316,6 +358,7 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3.ZERO
 	_stick_to_ground(delta)
 	_update_body(delta, v_s)
+	_update_wheels(delta)
 	_update_sound(delta, input.y, absf(v_s))
 
 
@@ -371,6 +414,15 @@ func _update_body(delta: float, v_s: float) -> void:
 	_visual.rotation.x = _lean.x
 	_visual.rotation.z = _lean.y
 	_shake = maxf(_shake - delta * 2.5, 0.0)
+
+
+## Front wheels follow the steering; all four roll with the road speed.
+func _update_wheels(delta: float) -> void:
+	_spin = wrapf(_spin + speed / WHEEL_RADIUS * delta, -PI, PI)
+	var roll := Basis(Vector3.RIGHT, _spin)
+	for i in _wheels.size():
+		var steer := _steer if i < 2 else 0.0
+		_wheels[i].basis = Basis(Vector3.UP, steer) * roll
 
 
 ## Three fake gears so the engine note climbs and drops while accelerating.

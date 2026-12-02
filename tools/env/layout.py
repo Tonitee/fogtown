@@ -36,6 +36,13 @@ CAR = {
     "under":   (80, 72, 16, 16),
     "chrome":  (96, 72, 16, 16),
     "bumper":  (80, 88, 32, 16),
+    # interior, seen through an open door
+    "carpet":  (112, 72, 16, 16),
+    "steering": (112, 88, 16, 16),  # wheel rim + hub, cut to an octagon
+    "seat":    (0, 104, 32, 24),    # vinyl bench: piping and tufts
+    "dash":    (32, 104, 32, 24),   # dials, radio, glovebox
+    "door_in": (64, 104, 48, 24),   # door card: armrest, handle, window crank
+    "cabin":   (112, 104, 16, 24),  # headliner / side walls
 }
 
 BUILDING_SIZE = 256

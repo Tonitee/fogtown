@@ -294,7 +294,73 @@ def paint_car():
     for y in range(h):
         for x in range(w):
             cv.put(x0 + x, y0 + y, mix((210, 212, 216), (70, 70, 74), y / h))
+    paint_car_interior(cv, rnd)
     return cv
+
+
+VINYL = (104, 66, 44)      # tan-brown vinyl, a late-70s favourite
+VINYL_LO = (62, 38, 26)
+
+
+def paint_car_interior(cv, rnd):
+    """Seats, dash, door cards and trim, seen when a door swings open."""
+    cv.noise_rect(*CAR["carpet"], (46, 34, 28), 0.25, rnd)
+    cv.noise_rect(*CAR["cabin"], (78, 70, 60), 0.08, rnd)
+    x0, y0, w, h = CAR["cabin"]
+    for x in range(w):
+        cv.put(x0 + x, y0 + h - 1, (40, 36, 32))
+    # bench seat: piping round the edge, vertical tuck-and-roll pleats
+    x0, y0, w, h = CAR["seat"]
+    for y in range(h):
+        for x in range(w):
+            c = shade(VINYL, 0.92 + 0.12 * math.sin(x / w * math.pi) + (rnd.random() - 0.5) * 0.05)
+            if x % 6 == 0:
+                c = shade(VINYL, 0.7)
+            if y < 2 or y >= h - 2 or x < 1 or x >= w - 1:
+                c = VINYL_LO
+            cv.put(x0 + x, y0 + y, c)
+    # dash: dark top pad, chrome-ringed dials, radio, glovebox
+    x0, y0, w, h = CAR["dash"]
+    cv.noise_rect(x0, y0, w, h, (44, 40, 38), 0.1, rnd)
+    cv.rect(x0, y0, w, 5, (28, 26, 26))
+    for dx in (5, 13):
+        for y in range(8):
+            for x in range(8):
+                d = math.hypot(x - 3.5, y - 3.5)
+                if d < 4:
+                    cv.put(x0 + dx + x, y0 + 7 + y, (150, 152, 156) if d > 3 else (20, 22, 22))
+        cv.put(x0 + dx + 4, y0 + 9, (220, 120, 60))
+        cv.put(x0 + dx + 4, y0 + 10, (220, 120, 60))
+    cv.rect(x0 + 22, y0 + 9, 8, 4, (24, 24, 26))       # radio
+    cv.rect(x0 + 23, y0 + 10, 5, 1, (200, 160, 80))
+    cv.rect(x0 + 2, y0 + 17, w - 4, 1, (90, 92, 96))    # trim strip
+    # door card: body-colour top rail (tinted), vinyl panel, armrest, handle, crank
+    x0, y0, w, h = CAR["door_in"]
+    for y in range(h):
+        for x in range(w):
+            if y < 4:
+                cv.put(x0 + x, y0 + y, shade(PAINT, 0.8), 0)
+            else:
+                c = shade(VINYL, 0.95 + (rnd.random() - 0.5) * 0.06)
+                if y in (4, h - 1) or (y - 4) % 7 == 0:
+                    c = VINYL_LO
+                cv.put(x0 + x, y0 + y, c)
+    cv.rect(x0 + 10, y0 + 11, 26, 3, VINYL_LO)           # armrest
+    cv.rect(x0 + 10, y0 + 10, 26, 1, shade(VINYL, 1.15))
+    cv.rect(x0 + 4, y0 + 7, 4, 2, (190, 192, 196))       # chrome handle
+    cv.rect(x0 + 38, y0 + 15, 5, 1, (170, 172, 176))     # window crank
+    cv.put(x0 + 42, y0 + 16, (170, 172, 176))
+    # steering wheel: dark rim and spokes, chrome hub (the octagon is cut by geometry)
+    x0, y0, w, h = CAR["steering"]
+    for y in range(h):
+        for x in range(w):
+            d = math.hypot(x - 7.5, y - 7.5) / 8
+            c = (30, 30, 32) if d > 0.72 else (40, 40, 42)
+            if d < 0.25:
+                c = (170, 172, 176)
+            elif d <= 0.72 and (abs(x - 7.5) < 1 or (y > 7 and abs(y - 7.5) < 1)):
+                c = (26, 26, 28)
+            cv.put(x0 + x, y0 + y, c)
 
 
 # ===================================================================== building

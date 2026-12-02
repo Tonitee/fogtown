@@ -5,7 +5,17 @@ and exports models/env/car.glb.
 
 4.4 m long, 1.76 m wide, 1.36 m tall. Front of the car faces -Y in Blender
 (+Z in Godot). Body panels use the atlas paint mask, so the game picks the
-colour per car. Objects: car (body, glass, bumpers, mirrors, wheels).
+colour per car. The driver sits on +X (left-hand drive).
+
+Objects (the game animates the moving ones about their origins):
+  car                 body, glass, bumpers, mirrors and the cabin interior
+                      (seats, dash, steering wheel) seen through an open door
+  door_l / door_r     front doors, origin on the front hinge line (+X / -X)
+  wheel_fl, wheel_fr,
+  wheel_rl, wheel_rr  wheels, origin at the hub (l = +X, f = front)
+
+Runs in Blender's Python (bpy) or plain Python 3 (meshkit then writes the
+.glb itself through glbkit.py).
 """
 import math
 import os
@@ -15,8 +25,11 @@ ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 ROOT = os.path.abspath(ARGS[0] if ARGS else ".")
 sys.path.insert(0, os.path.join(ROOT, "tools", "env"))
 
-import bpy  # noqa: E402,F401  (registers mathutils)
-from mathutils import Vector  # noqa: E402
+try:
+    import bpy  # noqa: E402,F401  (registers mathutils)
+    from mathutils import Vector  # noqa: E402
+except ImportError:  # plain Python: meshkit writes the .glb itself
+    from glbkit import Vector  # noqa: E402
 
 from layout import CAR, CAR_SIZE  # noqa: E402
 from meshkit import Part, reset_scene, atlas_material, export  # noqa: E402
@@ -58,61 +71,205 @@ def section(y, hw, zt, zb):
         (-hw * 0.97, y, zt - 0.03), (-hw, y, Z_LINE))]
 
 
-def build():
+DOOR_Y = (-0.69, 0.21)   # front door, front (hinge) and rear edge; matches the seams painted on "side"
+DOOR_IN = 0.06           # door skin thickness
+GLASS = ("glass_s", (1, CABIN[0][0], CABIN[3][0]), (2, 0.94, 1.36))
+
+
+def lerp_station(a, b, y):
+    t = (y - a[0]) / (b[0] - a[0])
+    return tuple(a[k] + (b[k] - a[k]) * t for k in range(4))
+
+
+def stations():
+    """Body stations with two extra rings at the front door's edges."""
+    out = list(STATIONS[:3])
+    a, b = STATIONS[2], STATIONS[3]
+    out += [lerp_station(a, b, DOOR_Y[0]), lerp_station(a, b, DOOR_Y[1])]
+    return out + list(STATIONS[3:])
+
+
+def cabin_x(y):
+    """Half width of the glass line (z ~0.94) at y, between CABIN[0] and [3]."""
+    a, b = CABIN[0], CABIN[3]
+    return a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0])
+
+
+def roof_x(y):
+    return CABIN[1][1]
+
+
+def glass_z(y):
+    a, b = CABIN[0], CABIN[3]
+    return a[2] + (b[2] - a[2]) * (y - a[0]) / (b[0] - a[0])
+
+
+def build_body():
     p = Part("car", CAR, CAR_SIZE)
-    rings = [section(*s) for s in STATIONS]
+    st = stations()
+    rings = [section(*s) for s in st]
     n = len(rings[0])
-    for a, b in zip(rings, rings[1:]):
+    door_seg = st.index(lerp_station(STATIONS[2], STATIONS[3], DOOR_Y[0]))
+    for k, (a, b) in enumerate(zip(rings, rings[1:])):
         for i in range(n):
             j = (i + 1) % n
+            if k == door_seg and i in (1, 2, 6, 7):
+                continue                    # the front doors fill these
             p.projected([a[j], a[i], b[i], b[j]], BODY_MAP)
     p.projected(rings[0], BODY_MAP)                    # nose
     p.projected(list(reversed(rings[-1])), BODY_MAP)   # tail
 
-    # greenhouse: windscreen, roof, rear window, side glass
+    # greenhouse: windscreen, roof, rear window, rear side glass
     c = [(Vector((-hw, y, z)), Vector((hw, y, z))) for y, hw, z in CABIN]
     p.quad(c[0][0], c[0][1], c[1][1], c[1][0], "glass_f")
     p.quad(c[1][0], c[1][1], c[2][1], c[2][0], "paint")
     p.quad(c[3][1], c[3][0], c[2][0], c[2][1], "glass_r")
-    glass = ("glass_s", (1, CABIN[0][0], CABIN[3][0]), (2, 0.94, 1.36))
-    p.projected([c[3][1], c[2][1], c[1][1], c[0][1]], {"+x": glass})
-    p.projected([c[0][0], c[1][0], c[2][0], c[3][0]], {"-x": glass})
+    y1 = DOOR_Y[1]
+    for s in (1, -1):
+        top = Vector((s * roof_x(y1), y1, 1.36))
+        bot = Vector((s * cabin_x(y1), y1, glass_z(y1)))
+        pts = [c[3][s > 0], c[2][s > 0], top, bot]
+        pts = pts if s > 0 else list(reversed(pts))
+        p.projected(pts, {"+x": GLASS, "-x": GLASS})
+        p.projected(list(reversed(pts)), {"+x": GLASS, "-x": GLASS})   # inside
+    # the greenhouse seen from inside, through an open door
+    p.quad(c[1][0], c[1][1], c[0][1], c[0][0], "glass_f", flip_u=True)
+    p.quad(c[2][0], c[2][1], c[1][1], c[1][0], "cabin")
+    p.quad(c[2][1], c[2][0], c[3][0], c[3][1], "glass_r", flip_u=True)
 
     # chrome bumpers that stick out a little past the body
     chrome = {s: "bumper" for s in ("-y", "+y", "+x", "-x", "+z")}
     p.box((-0.9, -L - 0.07, 0.30), (0.9, -L + 0.08, 0.44), chrome)
     p.box((-0.9, L - 0.08, 0.31), (0.9, L + 0.07, 0.45), chrome)
-    # door mirrors
-    for s in (-1, 1):
-        x0, x1 = sorted((s * 0.86, s * 1.0))
-        p.box((x0, -0.62, 0.98), (x1, -0.54, 1.06), {k: "chrome" for k in ("-y", "+y", "+x", "-x", "+z")})
-
-    # wheels: 8-sided, axis along X, tyre face + tread
-    for wy in (-AXLE_Y, AXLE_Y):
-        for s in (-1, 1):
-            xo, xi = s * 0.92, s * 0.72
-            k = 8
-            pts = lambda x: [Vector((x, wy + math.cos(2 * math.pi * (i + 0.5) / k) * WHEEL_R,  # noqa: E731
-                                     WHEEL_Z + math.sin(2 * math.pi * (i + 0.5) / k) * WHEEL_R)) for i in range(k)]
-            outer, inner = pts(xo), pts(xi)
-            u0, v0, u1, v1 = p.rect("tyre")
-            cu, cv = (u0 + u1) / 2, (v0 + v1) / 2
-            face = outer if s > 0 else list(reversed(outer))
-            p.face(face, [(cu + (q.y - wy) / WHEEL_R * (u1 - u0) / 2 * (1 if s > 0 else -1) * -1,
-                           cv + (q.z - WHEEL_Z) / WHEEL_R * (v1 - v0) / 2) for q in face])
-            for i in range(k):
-                j = (i + 1) % k
-                quad = [outer[i], outer[j], inner[j], inner[i]]
-                if s > 0:
-                    quad.reverse()
-                p.quad(*quad, "tread")
+    interior(p)
     return p
+
+
+def interior(p):
+    """Inward-facing cabin shell, benches, dash and wheel. Only ever seen
+    through an open door (the glass is opaque)."""
+    # Walls stop at the beltline: above it the glass and roof close the
+    # cabin (the prop shader draws both sides of every face, so anything
+    # poking out above the body would show from outside).
+    X, YF, YR, ZF, ZR = 0.8, -0.72, 1.2, 0.3, 0.92
+    P = Vector
+
+    def inward(a, b, c, d, tile):
+        p.quad(b, a, d, c, tile)       # listed as seen from outside, so flip
+
+    inward(P((-X, YR, ZF)), P((X, YR, ZF)), P((X, YF, ZF)), P((-X, YF, ZF)), "carpet")        # floor
+    inward(P((X, YF, ZF)), P((X, YR, ZF)), P((X, YR, ZR)), P((X, YF, ZR)), "cabin")          # side walls
+    inward(P((-X, YR, ZF)), P((-X, YF, ZF)), P((-X, YF, ZR)), P((-X, YR, ZR)), "cabin")
+    inward(P((X, YR, ZF)), P((-X, YR, ZF)), P((-X, YR, ZR)), P((X, YR, ZR)), "cabin")        # rear
+    inward(P((-X, YF, ZF)), P((X, YF, ZF)), P((X, YF, 0.62)), P((-X, YF, 0.62)), "under")   # footwell
+    # dash: a slab across the front, face toward the seats and its top
+    p.box((-X, YF, 0.62), (X, -0.48, 0.95), {"+y": "dash", "+z": "under", "+x": "under", "-x": "under"})
+    # benches: cushion + backrest, front (driver at y 0.1) and rear
+    for yc, yb in ((-0.12, 0.30), (0.72, 1.08)):
+        p.box((-0.74, yc, ZF), (0.74, yb, 0.55), {"-y": "seat", "+z": "seat", "+x": "seat", "-x": "seat"})
+        p.box((-0.74, yb - 0.14, 0.55), (0.74, yb, 1.02), {"-y": "seat", "+z": "seat", "+x": "seat", "-x": "seat", "+y": "seat"})
+    # steering wheel: an octagon facing the driver, column into the dash
+    cx, cy, cz, r = 0.38, -0.36, 0.86, 0.19
+    tilt = 0.45                                  # leans back toward the driver
+    pts = []
+    for i in range(8):
+        a = 2 * math.pi * (i + 0.5) / 8
+        dx, dz = math.cos(a) * r, math.sin(a) * r
+        pts.append(P((cx + dx, cy + dz * math.sin(tilt), cz + dz * math.cos(tilt))))
+    u0, v0, u1, v1 = p.rect("steering")
+    uv = lambda q: (u0 + (u1 - u0) * (0.5 + (q.x - cx) / r / 2), v0 + (v1 - v0) * (0.5 + (q.z - cz) / r / 2))  # noqa: E731
+    p.face(list(reversed(pts)), [uv(q) for q in reversed(pts)])   # seen from the seat (+y)
+    p.face(pts, [uv(q) for q in pts])
+    p.box((cx - 0.03, cy - 0.12, cz - 0.03), (cx + 0.03, cy, cz + 0.03), {k: "under" for k in ("+x", "-x", "+z", "-z")})
+
+
+def build_door(s):
+    """Front door on side s (+1 = driver, +X). Outer skin reuses the body's
+    side projection so the paint, chrome strip and handle line up exactly."""
+    name = "door_l" if s > 0 else "door_r"
+    p = Part(name, CAR, CAR_SIZE)
+    a = section(*lerp_station(STATIONS[2], STATIONS[3], DOOR_Y[0]))
+    b = section(*lerp_station(STATIONS[2], STATIONS[3], DOOR_Y[1]))
+    idx = (1, 2, 3) if s > 0 else (0, 7, 6)          # bottom, chrome line, shoulder
+    fa = [a[i] for i in idx]
+    fb = [b[i] for i in idx]
+    inset = Vector((-s * DOOR_IN, 0, 0))
+    for k in range(2):
+        q = [fa[k + 1], fa[k], fb[k], fb[k + 1]] if s > 0 else [fa[k], fa[k + 1], fb[k + 1], fb[k]]
+        p.projected(q, BODY_MAP)
+    # inner door card, facing into the car
+    y0, y1 = DOOR_Y
+    zb, zt = fa[0].z, fa[2].z
+    xi = fa[1].x + inset.x
+    corners = [Vector((xi, y0, zb)), Vector((xi, y1, zb)), Vector((xi, y1, zt)), Vector((xi, y0, zt))]
+    if s > 0:
+        p.quad(corners[1], corners[0], corners[3], corners[2], "door_in", flip_u=True)  # handle at the front
+    else:
+        p.quad(corners[0], corners[1], corners[2], corners[3], "door_in")
+    # edges: bottom, rear (shut face) and front, plus the window sill on top
+    for e0, e1, tile in ((fa[0], fb[0], "under"), (fb[0], fb[2], "paint"), (fa[2], fa[0], "paint"), (fb[2], fa[2], "paint")):
+        i0, i1 = Vector((xi, e0.y, e0.z)), Vector((xi, e1.y, e1.z))
+        q = [e0, e1, i1, i0]
+        if s > 0:
+            q.reverse()
+        u0, v0, u1, v1 = p.rect(tile)
+        p.face(q, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+    # window: from the A-pillar back to the B-pillar, glass both sides
+    yb = y1
+    w = [Vector((s * cabin_x(CABIN[0][0]), CABIN[0][0], CABIN[0][2])),
+         Vector((s * CABIN[1][1], CABIN[1][0], CABIN[1][2])),
+         Vector((s * roof_x(yb), yb, 1.36)),
+         Vector((s * cabin_x(yb), yb, glass_z(yb)))]
+    outer = list(reversed(w)) if s > 0 else w
+    p.projected(outer, {"+x": GLASS, "-x": GLASS})
+    inner = [q + inset * 0.5 for q in reversed(outer)]
+    p.projected(inner, {"+x": GLASS, "-x": GLASS})
+    # door mirror, on the front corner of the door
+    x0, x1 = sorted((s * 0.86, s * 1.0))
+    p.box((x0, -0.62, 0.98), (x1, -0.54, 1.06), {k: "chrome" for k in ("-y", "+y", "+x", "-x", "+z")})
+    # pivot on the hinge line: front edge, at the outer skin
+    hinge = Vector((s * 0.88, y0, 0.0))
+    p.verts = [v - hinge for v in p.verts]
+    p.origin = hinge
+    return p
+
+
+def build_wheel(front, s):
+    name = "wheel_%s%s" % ("f" if front else "r", "l" if s > 0 else "r")
+    p = Part(name, CAR, CAR_SIZE)
+    wy = -AXLE_Y if front else AXLE_Y
+    k = 8
+    xo, xi = s * 0.92, s * 0.72
+    pts = lambda x: [Vector((x, wy + math.cos(2 * math.pi * (i + 0.5) / k) * WHEEL_R,  # noqa: E731
+                             WHEEL_Z + math.sin(2 * math.pi * (i + 0.5) / k) * WHEEL_R)) for i in range(k)]
+    outer, inner = pts(xo), pts(xi)
+    u0, v0, u1, v1 = p.rect("tyre")
+    cu, cv = (u0 + u1) / 2, (v0 + v1) / 2
+    face = outer if s > 0 else list(reversed(outer))
+    p.face(face, [(cu + (q.y - wy) / WHEEL_R * (u1 - u0) / 2 * (1 if s > 0 else -1) * -1,
+                   cv + (q.z - WHEEL_Z) / WHEEL_R * (v1 - v0) / 2) for q in face])
+    for i in range(k):
+        j = (i + 1) % k
+        quad = [outer[i], outer[j], inner[j], inner[i]]
+        if s > 0:
+            quad.reverse()
+        p.quad(*quad, "tread")
+    hub = Vector((s * 0.82, wy, WHEEL_Z))
+    p.verts = [v - hub for v in p.verts]
+    p.origin = hub
+    return p
+
+
+def build():
+    parts = [build_body(), build_door(1), build_door(-1)]
+    parts += [build_wheel(f, s) for f in (True, False) for s in (1, -1)]
+    return parts
 
 
 def main():
     reset_scene()
     mat = atlas_material("car", os.path.join(ROOT, "models", "env", "car_atlas.png"))
-    export([build()], mat, os.path.join(ROOT, "models", "env", "car.glb"))
+    export(build(), mat, os.path.join(ROOT, "models", "env", "car.glb"))
 
 
 main()

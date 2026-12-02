@@ -849,8 +849,10 @@ func enter_vehicle(car: Car) -> void:
 	var tw := create_tween()
 	_car_tween = tw
 	tw.tween_property(self, "global_position", door, clampf(to_door.length() / 3.0, 0.1, 0.45))
+	tw.tween_property(_visual, "rotation:y", face_in, 0.12)
+	tw.tween_callback(func(): car.swing_door(true))
+	tw.tween_interval(Car.DOOR_TIME * 0.8)
 	tw.tween_callback(func(): _anim.play("crouch_idle", 0.15))
-	tw.parallel().tween_property(_visual, "rotation:y", face_in, 0.15)
 	tw.tween_property(self, "global_position", inside, 0.25).set_trans(Tween.TRANS_QUAD)
 	tw.tween_callback(func():
 		_visual.visible = false
@@ -876,16 +878,20 @@ func exit_vehicle() -> void:
 	_spring.rotation.x = clampf(angles.y, deg_to_rad(-70), deg_to_rad(40))
 	_cam.make_current()
 	var door: Vector3 = spot
+	var passenger := car.to_local(door).x < 0.0
 	global_position = door.lerp(Vector3(seat.x, door.y, seat.z), 0.55)
-	_visual.visible = true
 	var out: Vector3 = spot - global_position
 	_visual.rotation.y = atan2(-out.x, -out.z)
 	_anim.play("crouch_idle", 0.0)
 	var tw := create_tween()
 	_car_tween = tw
+	tw.tween_interval(car.swing_door(true, passenger) * 0.7)
+	tw.tween_callback(func(): _visual.visible = true)
 	tw.tween_property(self, "global_position", spot, 0.35).set_trans(Tween.TRANS_QUAD)
 	tw.tween_callback(func(): _anim.play("idle", 0.2))
 	tw.tween_callback(_restore_on_foot)
+	tw.tween_interval(0.25)
+	tw.tween_callback(func(): car.swing_door(false, passenger))
 
 
 func _restore_on_foot() -> void:
