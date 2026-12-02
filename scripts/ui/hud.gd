@@ -33,6 +33,10 @@ var _sub_speaker := ""
 var _sub_text := ""
 var _sub_t := 0.0
 var _cash_flash := 0.0
+## Rounds shown in the magazine: counts up a round at a time after a
+## reload instead of jumping, so you see the bullets go in.
+var _shown_mag := 0.0
+var _shown_slot := -1
 
 
 func setup(p: Node3D) -> void:
@@ -55,6 +59,10 @@ func subtitle(speaker: String, text: String) -> void:
 func _on_picked_up(kind: String) -> void:
 	if kind == "ammo":
 		message("+AMMO", COL_TEXT)
+	elif kind == "medkit":
+		message("PATCHED UP", COL_GREEN)
+	elif Weapons.BY_ID.has(kind):
+		message("GOT " + Weapons.BY_ID[kind].name, COL_TEXT)
 
 
 func _on_cash(amount: int) -> void:
@@ -109,6 +117,13 @@ func _process(delta: float) -> void:
 	_cash_flash = maxf(_cash_flash - delta * 1.5, 0.0)
 	if player:
 		_shown_health = move_toward(_shown_health, player.health, delta * 60.0)
+		var slot: Dictionary = player.weapon()
+		var mag: float = slot.get("mag", 0)
+		if player.current != _shown_slot or mag < _shown_mag:
+			_shown_mag = mag             # switching guns or firing: no lag
+			_shown_slot = player.current
+		else:
+			_shown_mag = move_toward(_shown_mag, mag, delta * 40.0)
 	queue_redraw()
 
 
@@ -119,7 +134,9 @@ func _draw() -> void:
 	_draw_vignette(size)
 	_draw_enemy_bars()
 	if not player.dead:
-		if player.vehicle == null:
+		if player.scoped():
+			_draw_scope(size)
+		elif player.vehicle == null:
 			_draw_crosshair(size / 2.0)
 		_draw_arrows(size / 2.0)
 	_draw_health(size)
@@ -137,6 +154,35 @@ func _draw() -> void:
 		_draw_death(size)
 	elif show_start and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_draw_start(size)
+
+
+## Sniper scope: black all round a circle, thin cross hairs with a gap,
+## the shot cone shown as a small ring when it isn't steady.
+func _draw_scope(size: Vector2) -> void:
+	var c := (size / 2.0).round()
+	var r := roundf(size.y * 0.46)
+	var black := Color(0.01, 0.01, 0.01)
+	_px(Rect2(0, 0, c.x - r, size.y), black)
+	_px(Rect2(c.x + r, 0, size.x - c.x - r, size.y), black)
+	for y in int(size.y):
+		var dy := absf(y + 0.5 - c.y)
+		var half := sqrt(maxf(r * r - dy * dy, 0.0)) if dy < r else 0.0
+		_px(Rect2(c.x - r, y, r - half, 1), black)
+		_px(Rect2(c.x + half, y, r - half, 1), black)
+	draw_arc(c, r, 0.0, TAU, 96, Color(0.2, 0.2, 0.2), 2.0, false)
+	var line := Color(0.02, 0.02, 0.02, 0.9)
+	_px(Rect2(c.x - r, c.y, r - 4, 1), line)
+	_px(Rect2(c.x + 5, c.y, r - 5, 1), line)
+	_px(Rect2(c.x, c.y - r, 1, r - 4), line)
+	_px(Rect2(c.x, c.y + 5, 1, r - 5), line)
+	_px(Rect2(c.x - r, c.y - 1, r * 0.55, 3), line)        # thick outer posts
+	_px(Rect2(c.x + r * 0.45, c.y - 1, r * 0.55, 3), line)
+	_px(Rect2(c.x - 1, c.y + r * 0.45, 3, r * 0.55), line)
+	_px(Rect2(c.x, c.y, 1, 1), COL_RED)
+	if _hit > 0.0:
+		var hc := COL_RED if _hit_kill else COL_TEXT
+		for d in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			_px(Rect2(c + d * 6 - Vector2(1, 1), Vector2(2, 2)), hc)
 
 
 func _px(r: Rect2, c: Color) -> void:
@@ -254,30 +300,37 @@ func _draw_ammo(size: Vector2) -> void:
 	var y := size.y - 22.0
 	_px(Rect2(right - 104, y - 4, 107, 20), COL_PANEL)
 	PixelFont.draw(self, w.name, Vector2(right - 100, y), COL_DIM)
-	var mag_col := COL_TEXT if slot.mag > 0 else COL_RED
-	var mag_text := "%d" % slot.mag
-	var res_text := "/%d" % slot.reserve
-	var mx := right - PixelFont.width(res_text) - PixelFont.width(mag_text, 2) - 2
-	PixelFont.draw(self, mag_text, Vector2(mx, y + 2), mag_col, 2)
-	PixelFont.draw(self, res_text, Vector2(right - PixelFont.width(res_text), y + 6), COL_DIM)
-	# One pip per round in the magazine.
-	var pip_w := 2.0 if w.mag_size > 8 else 4.0
-	for i in w.mag_size:
-		var c := COL_WARN if i < slot.mag else Color(0.2, 0.2, 0.2, 0.8)
-		_px(Rect2(right - 100 + i * (pip_w + 1), y + 8, pip_w, 4), c)
-	if player.reload_left > 0.0:
-		var t: float = 1.0 - player.reload_left / maxf(player.reload_total, 0.01)
-		var cx := size.x / 2.0
-		PixelFont.draw_centered(self, "RELOADING", cx, size.y / 2.0 + 18, COL_WARN)
-		_px(Rect2(cx - 20, size.y / 2.0 + 25, 40, 2), Color(0, 0, 0, 0.6))
-		_px(Rect2(cx - 20, size.y / 2.0 + 25, 40 * t, 2), COL_WARN)
-	elif slot.mag == 0 and slot.reserve == 0:
-		PixelFont.draw_centered(self, "NO AMMO", size.x / 2.0, size.y / 2.0 + 18, COL_RED)
-	# Weapon slots (touch screens have a GUN button there instead)
-	for i in ([] if TouchControls.active else range(player.weapons.size())):
+	if Weapons.is_gun(w):
+		# No reload indicator: the count and the pips just fill back up.
+		var shown := int(_shown_mag)
+		var mag_col := COL_TEXT if shown > 0 else COL_RED
+		var mag_text := "%d" % shown
+		var res_text := "/%d" % slot.reserve
+		var mx := right - PixelFont.width(res_text) - PixelFont.width(mag_text, 2) - 2
+		PixelFont.draw(self, mag_text, Vector2(mx, y + 2), mag_col, 2)
+		PixelFont.draw(self, res_text, Vector2(right - PixelFont.width(res_text), y + 6), COL_DIM)
+		# One pip per round in the magazine (thin ones for big magazines).
+		var pip_w := 4.0 if w.mag_size <= 8 else (2.0 if w.mag_size <= 15 else 1.0)
+		for i in w.mag_size:
+			var c := COL_WARN if i < shown else Color(0.2, 0.2, 0.2, 0.8)
+			_px(Rect2(right - 100 + i * (pip_w + 1), y + 8, pip_w, 4), c)
+		if slot.mag == 0 and slot.reserve == 0 and player.reload_left <= 0.0:
+			PixelFont.draw_centered(self, "NO AMMO", size.x / 2.0, size.y / 2.0 + 18, COL_RED)
+	elif w.id == "medkit":
+		var n_text := "X%d" % slot.count
+		PixelFont.draw(self, n_text, Vector2(right - PixelFont.width(n_text, 2), y + 2), COL_TEXT if slot.count > 0 else COL_RED, 2)
+		for i in w.max_count:
+			_px(Rect2(right - 100 + i * 6, y + 8, 5, 4), COL_GREEN if i < slot.count else Color(0.2, 0.2, 0.2, 0.8))
+	# Wheel slots, keys 1-4 (touch screens have a GUN button instead).
+	if TouchControls.active:
+		return
+	for i in player.weapons.size():
 		var sel: bool = i == player.current
-		var label := "%d %s" % [i + 1, player.weapons[i].data.name]
-		PixelFont.draw(self, label, Vector2(right - PixelFont.width(label), y - 22 + i * 7), COL_TEXT if sel else Color(COL_DIM, 0.6))
+		var d: Dictionary = player.weapons[i].data
+		var label := "%d %s" % [i + 1, "-" if d.is_empty() else d.name]
+		var col := COL_TEXT if sel else Color(COL_DIM, 0.6 if not d.is_empty() else 0.3)
+		PixelFont.draw(self, label, Vector2(right - PixelFont.width(label), y - 36 + i * 7), col)
+	PixelFont.draw(self, "TAB WHEEL", Vector2(right - PixelFont.width("TAB WHEEL"), y - 43), Color(COL_DIM, 0.4))
 
 
 # --- life sim: cash, fullness, hands, prompts, shop menu, subtitles --------------

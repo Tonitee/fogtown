@@ -21,6 +21,7 @@ var _player: CharacterBody3D
 var _home: Apartment
 var _hud: Control
 var _pause: Control
+var _wheel: WeaponWheel
 var _respawn_left := 0.0
 
 
@@ -60,6 +61,9 @@ func _setup_input() -> void:
 		"reload": [KEY_R],
 		"weapon_1": [KEY_1],
 		"weapon_2": [KEY_2],
+		"weapon_3": [KEY_3],
+		"weapon_4": [KEY_4],
+		"weapon_wheel": [KEY_TAB, KEY_Q],
 	}
 	for action in bindings:
 		if not InputMap.has_action(action):
@@ -338,16 +342,17 @@ func _add_shops() -> void:
 
 
 func _add_enemies() -> void:
-	# [position, facing yaw]
+	# [position, facing yaw, gun]
 	var gangsters := [
-		[Vector3(1.0, 0.1, -27.0), 0.0],
-		[Vector3(-1.5, 0.1, -40.0), 0.3],
-		[Vector3(-34.0, 0.1, 1.0), -PI / 2],
+		[Vector3(1.0, 0.1, -27.0), 0.0, "pistol"],
+		[Vector3(-1.5, 0.1, -40.0), 0.3, "smg"],
+		[Vector3(-34.0, 0.1, 1.0), -PI / 2, "sniper"],
 	]
 	for g in gangsters:
 		var e := Gangster.new()
 		e.position = g[0]
 		e.rotation.y = g[1]
+		e.weapon_id = g[2]
 		e.player = _player
 		add_child(e)
 		e.killed.connect(_on_enemy_killed)
@@ -376,6 +381,10 @@ func _add_hud() -> void:
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_hud)
 	_hud.setup(_player)
+	_wheel = WeaponWheel.new()
+	var wheel := _wheel
+	wheel.player = _player
+	layer.add_child(wheel)
 
 	var pause_layer := CanvasLayer.new()
 	pause_layer.layer = 10
@@ -394,6 +403,7 @@ func _add_hud() -> void:
 	var touch := TouchControls.new()
 	touch.player = _player
 	touch.pause_menu = _pause
+	touch.wheel = _wheel
 	touch_layer.add_child(touch)
 
 
