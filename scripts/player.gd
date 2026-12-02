@@ -1129,9 +1129,9 @@ func _can_stand() -> bool:
 
 
 # --- cars ---------------------------------------------------------------------------
-## E at a car: walk round to the driver's door (the passenger's if something
+## E at a car: run round to the driver's door (the passenger's if something
 ## blocks it), open it, climb in and sit, pull it shut, then hand the view to
-## the car's chase camera. Moving off while walking to the door calls it off.
+## the car's chase camera. Moving off on the way to the door calls it off.
 func enter_vehicle(car: Car) -> void:
 	if vehicle or _transition or dead or hands.holding():
 		return
@@ -1152,7 +1152,7 @@ func enter_vehicle(car: Car) -> void:
 	_fire_held = false
 	velocity = Vector3.ZERO
 	add_collision_exception_with(car)    # the path hugs the car; don't snag on it
-	_anim.play("walk", 0.15)
+	_anim.play("run", 0.15)
 
 
 ## One tick of the walk to the door (run from _vehicle_tick).
@@ -1177,15 +1177,20 @@ func _walk_to_door(delta: float) -> void:
 		to.y = 0.0
 	var dir := to.normalized()
 	var before := global_position
-	velocity.x = dir.x * WALK_SPEED
-	velocity.z = dir.z * WALK_SPEED
+	# run round to the door, easing to a walk for the last step
+	var speed := WALK_SPEED if _board_path.size() == 1 and to.length() < 0.9 else RUN_SPEED
+	velocity.x = dir.x * speed
+	velocity.z = dir.z * speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
 	move_and_slide()
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
-	_anim.speed_scale = WALK_SPEED / WALK_ANIM_SPEED
+	var gait := "run" if speed > WALK_SPEED else "walk"
+	if _anim.current_animation != gait:
+		_anim.play(gait, 0.15)
+	_anim.speed_scale = speed / (RUN_ANIM_SPEED if gait == "run" else WALK_ANIM_SPEED)
 	# walking into something that isn't the car: give up rather than push forever
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
-	_board_stuck = _board_stuck + delta if moved < WALK_SPEED * delta * 0.3 else 0.0
+	_board_stuck = _board_stuck + delta if moved < speed * delta * 0.3 else 0.0
 	if _board_stuck > 0.5:
 		_cancel_boarding()
 		_hud_message("CAN'T REACH THE DOOR")
