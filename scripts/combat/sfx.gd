@@ -72,6 +72,16 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _click(rng, 0.03)
 		"reload":
 			return _concat([_click(rng, 0.03), _silence(0.18), _click(rng, 0.05)])
+		"mag_out":
+			return _concat([_click(rng, 0.03), _silence(0.02), _tone(180.0, 0.04, 0.25, false)])
+		"mag_in":
+			return _concat([_click(rng, 0.02), _click(rng, 0.05)])
+		"rack":
+			return _concat([_click(rng, 0.04), _silence(0.07), _click(rng, 0.06)])
+		"shell":
+			return _concat([_tone(320.0, 0.02, 0.2, false), _click(rng, 0.04)])
+		"pump":
+			return _concat([_shot(rng, 0.08, 0.2, 90.0, 0.5), _silence(0.1), _shot(rng, 0.08, 0.25, 110.0, 0.6)])
 		"swap":
 			return _click(rng, 0.05)
 		"hurt":
