@@ -6,7 +6,7 @@ A compact-world 3D RPG set in a single dense city, where the streets themselves 
 
 ## Status
 
-Very early. Right now there is one test scene: a foggy city block where you can walk the protagonist around and test combat against three gangsters and a wraith.
+Very early. Right now there is one test scene: a foggy city block where you can walk the protagonist around and test combat against three gangsters and a yurei.
 
 | Control | Action |
 | --- | --- |
@@ -23,7 +23,7 @@ Very early. Right now there is one test scene: a foggy city block where you can 
 ### Combat test
 
 - **Gangsters** spot you by line of sight, keep their distance, strafe and fire bursts. Headshots do double damage. They drop ammo.
-- **The wraith** floats through walls and flickers in and out of phase. Bullets only hit it while it is solid; hurt it badly and it slips away to flank you. Its touch chills you.
+- **The yurei**, a vengeful ghost in a white burial kimono, floats through walls and flickers in and out of phase. Bullets only hit her while she is solid; hurt her badly and she slips away to flank you. Her touch chills you, and from range she throws the soul flames (hitodama) that circle her.
 - Health comes back on its own once you are out of combat (5 seconds without taking damage, firing, or an enemy fighting you). Ammo boxes sit near the start; there are no health packs. Enemies come back 12 seconds after they die, and everything resets when you respawn.
 
 ## Tech
@@ -42,7 +42,7 @@ scenes/main.tscn     Entry scene
 scripts/main.gd      Builds the test city: streets, sidewalks, tenements, trees, parked cars
 scripts/world/       Sun, sky and fog (sky_light.gd); city prop placement helpers (env_props.gd)
 scripts/player.gd    Player controller, camera, aiming, shooting, health
-scripts/actors/      Enemies (enemy.gd base, gangster.gd, wraith.gd), shared humanoid body, arm aiming
+scripts/actors/      Enemies (enemy.gd base, gangster.gd, yurei.gd), shared humanoid body, arm aiming
 scripts/combat/      Weapon stats, pickups, effects, synthesised sound effects, physics layers
 scripts/ui/          Retro HUD, pause menu, saved settings, and the 3x5 pixel font
 shaders/psx.gdshader Retro surface shader with vertex snapping
@@ -53,7 +53,9 @@ shaders/sky.gdshader           Overcast sky that melts into the fog, with a hazy
 models/hero/         Protagonist: hero.glb (rig + idle/walk/run/jump), its atlas, and gangster_atlas.png
 tools/hero/          Python scripts that generate the protagonist (see below)
 models/env/          City props: plants.glb, car.glb, building.glb and their texture atlases
+models/spirits/      Spirit enemies: yurei.glb (no skeleton, parts animated in code) and its atlas
 tools/env/           Python scripts that paint the prop atlases and build the props in Blender
+tools/spirits/       Python scripts for the spirit enemies (yurei atlas + model, concept blockouts)
 export_presets.cfg   Web export preset
 .github/workflows/   CI that exports the web build and deploys it to Pages
 ```

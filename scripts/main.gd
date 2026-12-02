@@ -1,6 +1,6 @@
 extends Node3D
 ## Test scene: a foggy patch of city with a walkable player, plus a
-## combat test: cover props, gangsters, a wraith, pickups and the HUD.
+## combat test: cover props, gangsters, a yurei, pickups and the HUD.
 ## Everything is built in code for now, so the scene file stays tiny
 ## while we figure out the real level pipeline.
 
@@ -352,7 +352,7 @@ func _add_enemies() -> void:
 		e.player = _player
 		add_child(e)
 		e.killed.connect(_on_enemy_killed)
-	var w := Wraith.new()
+	var w := Yurei.new()
 	w.position = Vector3(34.0, 0.3, -3.0)
 	w.player = _player
 	add_child(w)
