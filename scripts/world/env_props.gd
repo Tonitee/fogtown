@@ -11,6 +11,7 @@ const KITS := {
 	"residential": [preload("res://models/env/residential.glb"), preload("res://models/env/residential_atlas.png")],
 	"deli": [preload("res://models/env/deli.glb"), preload("res://models/env/deli_atlas.png")],
 	"apartment": [preload("res://models/env/apartment.glb"), preload("res://models/env/apartment_atlas.png")],
+	"harbor": [preload("res://models/env/harbor.glb"), preload("res://models/env/harbor_atlas.png")],
 }
 ## Where the deli clerk stands, in tenement_deli building space (facing +Z, the door).
 const DELI_CLERK_SPOT := Vector3(-2.9, 0, -0.1)
