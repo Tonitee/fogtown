@@ -1,0 +1,522 @@
+"""Paints the city-prop texture atlases (layouts in layout.py).
+
+    python3 tools/env/make_textures.py <repo_root>
+
+Writes models/env/plants_atlas.png, car_atlas.png and building_atlas.png.
+Small, hand-painted-looking PS1-era tiles: muted colours, baked shading,
+hard pixel edges. Everything is seeded, so reruns give identical files.
+"""
+import math
+import os
+import random
+import sys
+
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(__file__))
+from layout import PLANTS, PLANTS_SIZE, CAR, CAR_SIZE, BUILDING, BUILDING_SIZE  # noqa: E402
+
+ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
+OUT = os.path.join(ROOT, "models", "env")
+
+
+def clamp(v):
+    return max(0, min(255, int(v)))
+
+
+def shade(c, f):
+    return tuple(clamp(v * f) for v in c[:3])
+
+
+def mix(a, b, t):
+    return tuple(clamp(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+class Canvas:
+    def __init__(self, size):
+        self.img = Image.new("RGBA", (size, size), (0, 0, 0, 255))
+        self.px = self.img.load()
+        self.size = size
+
+    def put(self, x, y, c, a=255):
+        if 0 <= x < self.size and 0 <= y < self.size:
+            self.px[x, y] = (*c[:3], a)
+
+    def get(self, x, y):
+        return self.px[x, y]
+
+    def rect(self, x0, y0, w, h, c, a=255):
+        for y in range(y0, y0 + h):
+            for x in range(x0, x0 + w):
+                self.put(x, y, c, a)
+
+    def noise_rect(self, x0, y0, w, h, c, amt, rnd, a=255):
+        for y in range(y0, y0 + h):
+            for x in range(x0, x0 + w):
+                self.put(x, y, shade(c, 1 + (rnd.random() - 0.5) * amt), a)
+
+    def alpha(self, x, y, a):
+        r, g, b, _ = self.px[x, y]
+        self.px[x, y] = (r, g, b, a)
+
+
+# ======================================================================= plants
+def paint_plants():
+    cv = Canvas(PLANTS_SIZE)
+    rnd = random.Random(11)
+
+    def bark(tile, base, groove, hi):
+        x0, y0, w, h = PLANTS[tile]
+        # vertical plates with dark furrows that wander a little
+        offs = [rnd.randint(0, 5) for _ in range(w)]
+        for x in range(w):
+            for y in range(h):
+                ph = math.sin((x + offs[(y // 6) % w] * 0.3) * 0.9) + 0.3 * math.sin(y * 0.4 + x)
+                c = base
+                if ph > 0.65:
+                    c = groove
+                elif ph < -0.7:
+                    c = hi
+                c = shade(c, 0.9 + rnd.random() * 0.2)
+                # darker toward the left/right edge: fake roundness
+                edge = abs((x + 0.5) / w - 0.5) * 2
+                c = shade(c, 1.05 - 0.3 * edge ** 2)
+                cv.put(x0 + x, y0 + y, c)
+
+    bark("bark", (78, 66, 54), (44, 37, 31), (104, 92, 76))
+    bark("bark_dead", (92, 90, 86), (52, 50, 50), (122, 118, 110))
+
+    def leaves(tile, cut):
+        """Clusters of small leaf blobs with light from the top-left."""
+        x0, y0, w, h = PLANTS[tile]
+        dark, mid, light = (38, 52, 32), (62, 80, 46), (98, 112, 64)
+        if not cut:
+            cv.noise_rect(x0, y0, w, h, dark, 0.3, rnd)
+        else:
+            cv.rect(x0, y0, w, h, dark, 0)
+        cx, cy = w / 2, h / 2
+        for _ in range(260 if not cut else 420):
+            lx, ly = rnd.uniform(0, w), rnd.uniform(0, h)
+            if cut and math.hypot((lx - cx) / (w * 0.46), (ly - cy) / (h * 0.46)) > 1:
+                continue
+            r = rnd.uniform(1.4, 3.2)
+            for yy in range(int(ly - r), int(ly + r) + 1):
+                for xx in range(int(lx - r), int(lx + r) + 1):
+                    d = math.hypot(xx - lx, yy - ly)
+                    if d > r:
+                        continue
+                    if not cut:
+                        xx %= w
+                        yy %= h
+                    elif not (0 <= xx < w and 0 <= yy < h):
+                        continue
+                    lit = (lx - xx) + (ly - yy)   # top-left of each leaf is lit
+                    col = light if lit > r * 0.5 else (mid if lit > -r * 0.4 else dark)
+                    cv.put(x0 + xx, y0 + yy, shade(col, 0.9 + rnd.random() * 0.2))
+    leaves("leaf_blob", False)
+    leaves("leaf_card", True)
+    # card edges: fewer leaves at the bottom so the bottom reads as shadowed
+    x0, y0, w, h = PLANTS["leaf_card"]
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = cv.get(x0 + x, y0 + y)
+            if a:
+                cv.put(x0 + x, y0 + y, shade((r, g, b), 1.08 - 0.35 * y / h), 255)
+
+    # pine: drooping needle tiers
+    x0, y0, w, h = PLANTS["pine"]
+    for y in range(h):
+        for x in range(w):
+            t = (y % 8) / 8
+            c = mix((58, 74, 56), (24, 36, 30), t)
+            if rnd.random() < 0.25:
+                c = shade(c, 1.25)
+            cv.put(x0 + x, y0 + y, c)
+
+    # weed tuft: thin blades from the bottom, cut-out
+    x0, y0, w, h = PLANTS["weed_card"]
+    cv.rect(x0, y0, w, h, (60, 70, 40), 0)
+    for _ in range(26):
+        bx = rnd.uniform(4, w - 4)
+        lean = rnd.uniform(-0.45, 0.45)
+        ht = rnd.uniform(h * 0.35, h * 0.95)
+        col = rnd.choice([(84, 92, 52), (70, 80, 44), (104, 104, 62), (92, 86, 58)])
+        for i in range(int(ht)):
+            yy = h - 1 - i
+            xx = int(bx + lean * i + 0.15 * lean * i * i / h)
+            cv.put(x0 + xx, y0 + yy, shade(col, 0.7 + 0.4 * i / ht))
+            if i < ht * 0.4:
+                cv.put(x0 + xx + 1, y0 + yy, shade(col, 0.6))
+
+    cv.noise_rect(*PLANTS["concrete"], (126, 124, 116), 0.18, rnd)
+    x0, y0, w, h = PLANTS["concrete"]
+    for x in range(w):  # rim highlight + stained bottom
+        cv.put(x0 + x, y0, (150, 148, 140))
+        for y in range(h - 6, h):
+            cv.put(x0 + x, y0 + y, shade(cv.get(x0 + x, y0 + y), 0.8))
+    cv.noise_rect(*PLANTS["soil"], (52, 42, 32), 0.5, rnd)
+    x0, y0, w, h = PLANTS["grate"]
+    for y in range(h):
+        for x in range(w):
+            ring = (math.hypot(x - 7.5, y - 7.5) % 3) < 1.1
+            cv.put(x0 + x, y0 + y, (58, 56, 54) if ring else (24, 22, 22))
+    x0, y0, w, h = PLANTS["pot"]
+    for y in range(h):
+        for x in range(w):
+            c = (132, 72, 50) if y > 3 else (150, 88, 62)
+            cv.put(x0 + x, y0 + y, shade(c, 0.85 + 0.25 * rnd.random() - 0.2 * y / h))
+    return cv
+
+
+# ========================================================================== car
+PAINT = (150, 150, 150)   # neutral body colour, recoloured by tint in game
+PAINT_HI = (184, 184, 184)
+PAINT_LO = (104, 104, 104)
+
+
+def paint_car():
+    cv = Canvas(CAR_SIZE)
+    rnd = random.Random(5)
+    # side: 128 px = 4.4 m long (front of car at x=0), 32 px = 0.2 .. 1.0 m high
+    x0, y0, w, h = CAR["side"]
+    for y in range(h):
+        for x in range(w):
+            c = PAINT
+            if y < 4:
+                c = PAINT_HI                    # shoulder catch-light
+            elif y > 24:
+                c = shade(PAINT, 0.78)          # lower flank in shadow
+            cv.put(x0 + x, y0 + y, shade(c, 0.97 + rnd.random() * 0.05), 0)
+    # chrome strip
+    for x in range(2, w - 2):
+        cv.put(x0 + x, y0 + 14, (196, 198, 200))
+        cv.put(x0 + x, y0 + 15, (90, 92, 96))
+    # door seams and handles (body coloured, so tinted -> alpha 0)
+    for sx in (44, 70, 95):
+        for y in range(3, 26):
+            cv.put(x0 + sx, y0 + y, PAINT_LO, 0)
+    for hx in (49, 75):
+        cv.rect(x0 + hx, y0 + 8, 4, 1, (200, 200, 204))
+    # wheel arches: dark tyre wells (front axle 0.9 m from front, rear 3.5 m)
+    for ax in (26, 102):
+        for y in range(h):
+            for x in range(w):
+                d = math.hypot((x - ax) / 12, (y - 27) / 15)
+                if d < 1:
+                    cv.put(x0 + x, y0 + y, (16, 16, 18))
+                elif d < 1.12:
+                    cv.put(x0 + x, y0 + y, PAINT_LO, 0)
+    # rocker + front/back light corners
+    cv.rect(x0 + 2, y0 + 21, 4, 3, (210, 150, 60))      # front side marker
+    cv.rect(x0 + w - 5, y0 + 20, 3, 4, (150, 30, 26))   # rear side marker
+
+    def glass(tile, pillars):
+        x0, y0, w, h = CAR[tile]
+        for y in range(h):
+            for x in range(w):
+                t = y / h
+                c = mix((92, 104, 116), (30, 36, 44), t)
+                if (x - y * 1.4) % 37 < 4:          # diagonal reflection streak
+                    c = mix(c, (150, 160, 168), 0.5)
+                cv.put(x0 + x, y0 + y, c)
+        for px in pillars:
+            for y in range(h):
+                for dx in range(-1, 2):
+                    cv.put(x0 + px + dx, y0 + y, shade(PAINT, 0.85), 0)
+        for x in range(w):
+            cv.put(x0 + x, y0 + h - 1, (24, 24, 26))   # rubber seal
+            cv.put(x0 + x, y0, (24, 24, 26))
+    glass("glass_s", (1, 30, 62))
+    glass("glass_f", ())
+    glass("glass_r", ())
+
+    # front: 64 x 24 = 1.8 m wide x 0.62 m high
+    x0, y0, w, h = CAR["front"]
+    cv.rect(x0, y0, w, h, shade(PAINT, 0.9), 0)
+    cv.rect(x0 + 12, y0 + 6, 40, 9, (26, 26, 28))           # grille
+    for gx in range(14, 52, 3):
+        for y in range(7, 14):
+            cv.put(x0 + gx, y0 + y, (120, 122, 126))
+    for hx in (3, 51):                                      # square headlights
+        cv.rect(x0 + hx, y0 + 5, 10, 9, (140, 140, 132))
+        cv.rect(x0 + hx + 2, y0 + 7, 6, 5, (226, 222, 196))
+    for hx in (3, 55):
+        cv.rect(x0 + hx, y0 + 15, 6, 2, (214, 150, 58))     # indicators
+    cv.rect(x0, y0 + 18, w, 5, (176, 178, 182))             # chrome bumper
+    cv.rect(x0, y0 + 22, w, 2, (70, 70, 74))
+    cv.rect(x0 + 24, y0 + 18, 16, 4, (210, 206, 190))       # plate
+    for i in range(5):
+        cv.put(x0 + 26 + i * 3, y0 + 20, (40, 40, 44))
+
+    x0, y0, w, h = CAR["rear"]
+    cv.rect(x0, y0, w, h, shade(PAINT, 0.88), 0)
+    for hx in (2, 46):
+        cv.rect(x0 + hx, y0 + 5, 16, 8, (120, 24, 22))       # tail lights
+        cv.rect(x0 + hx + 1, y0 + 6, 14, 3, (190, 46, 38))
+        cv.rect(x0 + hx + (11 if hx < 30 else 1), y0 + 10, 4, 2, (210, 206, 200))
+    cv.rect(x0 + 22, y0 + 6, 20, 1, (190, 190, 194))        # boot lid chrome
+    cv.rect(x0 + 22, y0 + 12, 20, 7, (210, 206, 190))       # plate
+    for i in range(6):
+        cv.put(x0 + 24 + i * 3, y0 + 15, (40, 40, 44))
+    cv.rect(x0, y0 + 19, w, 4, (176, 178, 182))
+    cv.rect(x0, y0 + 22, w, 2, (70, 70, 74))
+    cv.rect(x0 + 8, y0 + 22, 3, 2, (30, 30, 30))            # exhaust
+
+    x0, y0, w, h = CAR["paint"]
+    for y in range(h):
+        for x in range(w):
+            c = shade(PAINT, 1.0 + 0.08 * (1 - y / h) + (rnd.random() - 0.5) * 0.04)
+            cv.put(x0 + x, y0 + y, c, 0)
+
+    x0, y0, w, h = CAR["tyre"]
+    for y in range(h):
+        for x in range(w):
+            d = math.hypot(x - 15.5, y - 15.5) / 16
+            if d > 1:
+                c = (20, 20, 20)
+            elif d > 0.62:
+                c = (30, 30, 32) if (d * 40) % 4 > 1 else (22, 22, 24)
+            elif d > 0.56:
+                c = (60, 60, 62)
+            else:
+                c = mix((200, 202, 206), (110, 112, 116), (x + y) / 32)   # hubcap
+                if 0.18 < d < 0.24:
+                    c = (80, 80, 84)
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = CAR["tread"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, (36, 36, 38) if (y + (x // 4) * 2) % 4 < 2 else (20, 20, 22))
+    cv.noise_rect(*CAR["under"], (22, 22, 24), 0.3, rnd)
+    cv.noise_rect(*CAR["chrome"], (176, 178, 182), 0.1, rnd)
+    x0, y0, w, h = CAR["bumper"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, mix((210, 212, 216), (70, 70, 74), y / h))
+    return cv
+
+
+# ===================================================================== building
+BRICK = (150, 150, 150)   # neutral brick, tinted per building in game
+MORTAR = (118, 114, 108)
+STONE = (150, 144, 128)
+STONE_LO = (104, 100, 90)
+
+
+def paint_building():
+    cv = Canvas(BUILDING_SIZE)
+    rnd = random.Random(3)
+
+    def brick_tile(x0, y0, w, h):
+        """Running-bond brick, 4 px courses. Alpha 0 = tintable."""
+        for y in range(h):
+            course = y // 4
+            for x in range(w):
+                bx = (x + (4 if course % 2 else 0)) % 8
+                if y % 4 == 3 or bx == 7:
+                    cv.put(x0 + x, y0 + y, shade(MORTAR, 0.95 + rnd.random() * 0.1))
+                    continue
+                else:
+                    seed = (course * 131 + (x + (4 if course % 2 else 0)) // 8 * 17) % 97
+                    c = shade(BRICK, 0.86 + (seed % 9) * 0.035)
+                    if y % 4 == 0:
+                        c = shade(c, 1.06)
+                c = shade(c, 0.96 + rnd.random() * 0.08)
+                cv.put(x0 + x, y0 + y, c, 0)
+
+    def window(x0, y0, kind):
+        # opening 24 x 34 at (20, 14) inside a 64x64 bay
+        wx, wy, ww, wh = x0 + 20, y0 + 12, 24, 36
+        cv.rect(wx - 2, wy - 4, ww + 4, 4, STONE)               # lintel
+        cv.rect(wx - 2, wy - 1, ww + 4, 1, STONE_LO)
+        cv.rect(wx - 3, wy + wh, ww + 6, 3, STONE)              # sill
+        cv.rect(wx - 3, wy + wh + 3, ww + 6, 1, (70, 66, 60))
+        for y in range(wh):
+            for x in range(ww):
+                c = mix((70, 80, 90), (26, 30, 36), y / wh)
+                if kind == "lit":
+                    c = mix((222, 176, 104), (168, 118, 60), y / wh)
+                if (x - y) % 23 < 3 and kind != "lit":
+                    c = mix(c, (130, 140, 148), 0.4)
+                cv.put(wx + x, wy + y, c)
+        if kind == "lit":   # drawn blind with a silhouette of a lampshade
+            for y in range(wh):
+                for x in range(ww):
+                    if math.hypot((x - 17) / 4, (y - 22) / 3) < 1 or (16 <= x <= 17 and 24 < y < 33):
+                        cv.put(wx + x, wy + y, (120, 72, 36))
+        if kind == "shade":
+            cv.rect(wx, wy, ww, wh // 2, (178, 166, 132))
+            cv.rect(wx, wy + wh // 2 - 1, ww, 1, (110, 100, 80))
+        # sash frame
+        frame = (204, 200, 186)
+        cv.rect(wx, wy, ww, 1, frame)
+        cv.rect(wx, wy + wh - 1, ww, 1, frame)
+        cv.rect(wx, wy, 1, wh, frame)
+        cv.rect(wx + ww - 1, wy, 1, wh, frame)
+        cv.rect(wx, wy + wh // 2, ww, 2, frame)
+        cv.rect(wx + ww // 2, wy, 1, wh, frame)
+        # soot streak under the sill
+        for y in range(wy + wh + 4, y0 + 64):
+            for x in range(wx, wx + ww):
+                if rnd.random() < 0.5 - (y - wy - wh) * 0.04:
+                    r, g, b, a = cv.get(x, y)
+                    cv.put(x, y, shade((r, g, b), 0.85), a)
+
+    for name, kind in (("win", "dark"), ("win_lit", "lit"), ("win_shade", "shade")):
+        x0, y0, _, _ = BUILDING[name]
+        brick_tile(x0, y0, 64, 64)
+        window(x0, y0, kind)
+    brick_tile(*BUILDING["brick"])
+    # a faded painted ad ghost on the plain brick
+    x0, y0, _, _ = BUILDING["brick"]
+    for y in range(20, 40):
+        for x in range(6, 58):
+            r, g, b, a = cv.get(x0 + x, y0 + y)
+            cv.put(x0 + x, y0 + y, mix((r, g, b), (190, 184, 160), 0.18), a)
+
+    # ---- ground floor (shop front). Painted wood/iron frame: fixed colour.
+    FRAME = (52, 58, 54)
+    x0, y0, _, _ = BUILDING["shop"]
+    cv.rect(x0, y0, 64, 64, FRAME)
+    for y in range(14, 54):
+        for x in range(4, 60):
+            c = mix((84, 92, 96), (34, 38, 42), (y - 14) / 40)
+            if (x - y) % 29 < 4:
+                c = mix(c, (150, 156, 160), 0.35)
+            if y > 40 and 10 < x < 54 and rnd.random() < 0.12:
+                c = (130, 110, 70)    # goods on the display shelf
+            cv.put(x0 + x, y0 + y, c)
+    cv.rect(x0 + 31, y0 + 14, 2, 40, FRAME)
+    cv.rect(x0, y0 + 54, 64, 10, (70, 74, 70))      # kick plate
+    cv.rect(x0 + 2, y0 + 56, 60, 6, (60, 64, 60))
+    cv.rect(x0, y0, 64, 12, (40, 44, 42))           # sign band (letters on "sign" tile)
+    x0, y0, _, _ = BUILDING["shop_door"]
+    cv.rect(x0, y0, 64, 64, FRAME)
+    cv.rect(x0 + 4, y0 + 14, 56, 12, (70, 80, 86))  # transom
+    cv.rect(x0 + 18, y0 + 28, 28, 36, (44, 50, 46)) # door
+    cv.rect(x0 + 21, y0 + 31, 22, 20, (90, 98, 102))
+    cv.rect(x0 + 40, y0 + 46, 2, 4, (200, 180, 110))  # handle
+    cv.rect(x0 + 4, y0 + 28, 12, 26, (60, 70, 76))
+    cv.rect(x0 + 48, y0 + 28, 12, 26, (60, 70, 76))
+    cv.rect(x0, y0, 64, 12, (40, 44, 42))
+    x0, y0, _, _ = BUILDING["entry"]
+    brick_tile(x0, y0, 64, 64)
+    cv.rect(x0 + 16, y0 + 6, 32, 6, STONE)          # pediment
+    cv.rect(x0 + 18, y0 + 12, 28, 44, (66, 46, 34)) # door
+    cv.rect(x0 + 20, y0 + 14, 24, 8, (210, 180, 110))  # fanlight, lit
+    for x in range(21, 44, 4):
+        cv.rect(x0 + x, y0 + 14, 1, 8, (66, 46, 34))
+    for panel in ((21, 25), (33, 25), (21, 40), (33, 40)):
+        cv.rect(x0 + panel[0], y0 + panel[1], 10, 12, (54, 38, 28))
+    cv.rect(x0 + 12, y0 + 56, 40, 4, STONE)          # stoop steps
+    cv.rect(x0 + 10, y0 + 60, 44, 4, STONE_LO)
+    x0, y0, _, _ = BUILDING["side_low"]
+    brick_tile(x0, y0, 64, 64)
+    cv.rect(x0 + 22, y0 + 18, 20, 16, (28, 30, 34))
+    for x in range(24, 42, 4):
+        cv.rect(x0 + x, y0 + 18, 1, 16, (80, 80, 84))   # bars
+    cv.rect(x0 + 20, y0 + 34, 24, 3, STONE)
+
+    # ---- bands and roof
+    def band(name, base, lo, dentils):
+        x0, y0, w, h = BUILDING[name]
+        for y in range(h):
+            for x in range(w):
+                c = shade(base, 1.08 - 0.4 * y / h) if y > 2 else shade(base, 1.15)
+                if dentils and 8 <= y < 12 and x % 6 < 3:
+                    c = lo
+                cv.put(x0 + x, y0 + y, shade(c, 0.96 + rnd.random() * 0.08))
+    band("cornice", STONE, STONE_LO, True)
+    band("belt", STONE, STONE_LO, False)
+    band("plinth", (110, 106, 100), (80, 78, 74), False)
+    band("cap", (140, 136, 128), STONE_LO, False)
+
+    x0, y0, w, h = BUILDING["awning"]
+    for y in range(h):
+        for x in range(w):
+            c = (122, 40, 36) if (x // 8) % 2 == 0 else (196, 184, 160)
+            c = shade(c, 1.0 - 0.35 * y / h)
+            if y > h - 5:                           # scalloped valance
+                if math.hypot((x % 8) - 3.5, y - (h - 5)) > 4:
+                    c = shade(c, 0.4)
+            cv.put(x0 + x, y0 + y, c)
+    # sign: cream letters on a dark board. 5x7 font, original words.
+    x0, y0, w, h = BUILDING["sign"]
+    cv.rect(x0, y0, w, h, (36, 40, 38))
+    cv.rect(x0 + 1, y0 + 1, w - 2, 1, (150, 120, 60))
+    cv.rect(x0 + 1, y0 + h - 2, w - 2, 1, (150, 120, 60))
+    FONT = {
+        "D": ["1110", "1001", "1001", "1001", "1001", "1001", "1110"],
+        "E": ["1111", "1000", "1000", "1110", "1000", "1000", "1111"],
+        "L": ["1000", "1000", "1000", "1000", "1000", "1000", "1111"],
+        "I": ["111", "010", "010", "010", "010", "010", "111"],
+        "A": ["0110", "1001", "1001", "1111", "1001", "1001", "1001"],
+        "N": ["1001", "1101", "1101", "1011", "1011", "1001", "1001"],
+        "O": ["0110", "1001", "1001", "1001", "1001", "1001", "0110"],
+        "S": ["0111", "1000", "1000", "0110", "0001", "0001", "1110"],
+        "'": ["1", "1", "0", "0", "0", "0", "0"],
+        " ": ["00", "00", "00", "00", "00", "00", "00"],
+    }
+
+    def text(s, tx, ty, col, scale=2):
+        for ch in s:
+            g = FONT[ch]
+            for gy, row in enumerate(g):
+                for gx, bit in enumerate(row):
+                    if bit == "1":
+                        cv.rect(tx + gx * scale, ty + gy * scale, scale, scale, col)
+            tx += (len(g[0]) + 1) * scale
+    text("DELI", x0 + 6, y0 + 4, (226, 210, 160), 3)
+
+    x0, y0, w, h = BUILDING["tank"]
+    for y in range(h):
+        for x in range(w):
+            c = (98, 76, 56) if x % 4 else (60, 46, 34)
+            if y in (6, 7, 22, 23):
+                c = (54, 54, 56)                    # iron hoops
+            cv.put(x0 + x, y0 + y, shade(c, 0.9 + 0.2 * rnd.random() - 0.15 * y / h))
+    x0, y0, w, h = BUILDING["tank_roof"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((70, 62, 54), 0.85 + 0.3 * rnd.random()))
+    cv.noise_rect(*BUILDING["roof"], (64, 62, 60), 0.35, rnd)
+    x0, y0, w, h = BUILDING["roof"]
+    for _ in range(40):  # tar patches
+        px_, py_ = rnd.randrange(w), rnd.randrange(h)
+        for yy in range(3):
+            for xx in range(rnd.randint(3, 9)):
+                if px_ + xx < w and py_ + yy < h:
+                    cv.put(x0 + px_ + xx, y0 + py_ + yy, (38, 38, 40))
+
+    # fire escape railing, cut-out: top rail, balusters, landing slats
+    x0, y0, w, h = BUILDING["escape"]
+    cv.rect(x0, y0, w, h, (30, 32, 34), 0)
+    IRON = (40, 42, 44)
+    IRON_HI = (84, 86, 88)
+    for x in range(w):
+        for y in (2, 3, 30):
+            cv.put(x0 + x, y0 + y, IRON_HI if y == 2 else IRON)
+        for y in range(58, 64):                     # landing edge
+            cv.put(x0 + x, y0 + y, IRON if y % 2 else IRON_HI)
+    for x in range(0, w, 5):
+        for y in range(2, 58):
+            cv.put(x0 + x, y0 + y, IRON)
+    cv.noise_rect(*BUILDING["steel"], (46, 48, 50), 0.4, rnd)
+    x0, y0, w, h = BUILDING["roof_door"]
+    cv.rect(x0, y0, w, h, (120, 112, 100))
+    cv.rect(x0 + 8, y0 + 6, 16, 26, (70, 64, 56))
+    cv.rect(x0 + 20, y0 + 18, 2, 2, (40, 40, 40))
+    cv.noise_rect(*BUILDING["duct"], (140, 142, 144), 0.2, rnd)
+    return cv
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    paint_plants().img.save(os.path.join(OUT, "plants_atlas.png"))
+    paint_car().img.save(os.path.join(OUT, "car_atlas.png"))
+    paint_building().img.save(os.path.join(OUT, "building_atlas.png"))
+    print("textures written to", OUT)
+
+
+if __name__ == "__main__":
+    main()
