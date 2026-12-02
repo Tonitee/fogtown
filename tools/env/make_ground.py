@@ -11,6 +11,8 @@ shader can repeat it in world space:
   sidewalk.png    48x48  3 m of concrete slabs (1.5 m), cracks and gum stains
   kerb.png        16x16  granite kerb stone, 1 m (wraps along the street)
   lot.png         64x64  4 m of trampled dirt, gravel and grass tufts
+  water.png     128x128  8 m of murky river: olive-brown water, ripple crests
+                         stretched along the flow (x), sky glints, foam flecks
 """
 import math
 import os
@@ -210,10 +212,48 @@ def lot():
     return t
 
 
+def water():
+    """Murky river water (the harbor). Ripples run along x; the shader
+    scrolls two copies of it at different speeds and scales."""
+    t = Tex(128, 128)
+    rnd = random.Random(77)
+    broad = tile_noise(128, 128, 32, 78)
+    patch = tile_noise(128, 128, 16, 79)     # where the wind catches the water
+    phase = tile_noise(128, 128, 32, 80)
+    deep, silt = (44, 54, 50), (78, 76, 58)
+    crest, glint = (112, 120, 116), (150, 156, 150)
+    for y in range(128):
+        for x in range(128):
+            c = mix(deep, silt, broad(x, y) * 0.8)
+            # broken ripple crests: short wavy dashes along x, only in the
+            # patches the wind is ruffling, so it doesn't read as stripes
+            yy = y + 4.0 * math.sin(x * 2 * math.pi / 64) + 6.0 * phase(x, y)
+            w = math.sin(yy * 2 * math.pi / 8)
+            p_ = patch(x, y)
+            if w > 0.8 and p_ > 0.45:
+                c = mix(c, crest, min(1.0, (w - 0.8) * 3.0 * (p_ - 0.35) * 2.5))
+            elif w < -0.7 and p_ > 0.4:
+                c = shade(c, 0.9)
+            if (x + y) % 2 == 0 and broad(x, y) > 0.55:
+                c = shade(c, 1.04)          # PS1-style dither on the silt
+            t.put(x, y, shade(c, 0.97 + rnd.random() * 0.06))
+    for _ in range(70):                             # short sky glints on the crests
+        x, y = rnd.randrange(128), rnd.randrange(128)
+        y -= y % 8
+        y += 1
+        for i in range(rnd.randint(2, 6)):
+            t.put(x + i, y, glint)
+    for _ in range(25):                             # foam / flotsam flecks
+        x, y = rnd.randrange(128), rnd.randrange(128)
+        t.put(x, y, (170, 168, 154))
+        t.put(x + 1, y, (140, 140, 128))
+    return t
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, fn in (("road", road), ("asphalt", asphalt), ("crosswalk", crosswalk),
-                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot)):
+                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot), ("water", water)):
         fn().img.save(os.path.join(OUT, f"{name}.png"))
     print("ground textures written to", OUT)
 
