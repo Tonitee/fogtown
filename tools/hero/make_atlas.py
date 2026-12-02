@@ -5,10 +5,10 @@ Run with any Python that has Pillow: python3 make_atlas.py <out.png>"""
 import math, random, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
-from palette import SWATCHES, ATLAS, HEAD_Z0, HEAD_Z1
+from palette import SWATCHES, ATLAS, HEAD_Z0, HEAD_Z1, tile_px
 
 C = {n: tuple(int(round(v * 255)) for v in c) for n, c in SWATCHES}
-img = Image.new("RGB", (ATLAS, ATLAS), C["skin"])
+img = Image.new("RGB", (ATLAS, ATLAS), (0, 0, 0))
 px = img.load()
 rnd = random.Random(7)
 
@@ -57,6 +57,26 @@ for x in range(128):
             col = C["skin_shadow"]    # neck behind the jaw
         put(x, y, col)
 
+# painted shading: the face is lit from the front, the sides and the underside
+# of the jaw fall into shadow, and the eye sockets sit under the brow
+def shade(col, f):
+    return tuple(max(0, min(255, int(c * f))) for c in col)
+
+
+for x in range(128):
+    dx = abs(x - 64)
+    side = 1.0 - 0.30 * min(1.0, max(0.0, (dx - 8) / 22))
+    for y in range(64):
+        z = HEAD_Z1 - (y + 0.5) / 64 * (HEAD_Z1 - HEAD_Z0)
+        f = side
+        if z < 1.575:
+            f *= 0.82                                  # under the jaw
+        if 1.660 <= z <= 1.680 and 4 <= dx <= 14:
+            f *= 0.84                                  # eye sockets
+        if 1.640 <= z <= 1.660 and 10 <= dx <= 18:
+            f *= 1.08                                  # cheekbones catch light
+        px[x, y] = shade(px[x, y], f)
+
 # face details (drawn after the base so they sit on top)
 yb = head_y(1.684)
 for x in list(range(54, 61)) + list(range(68, 75)):
@@ -101,12 +121,53 @@ for x in range(128):                     # shadowed tips
 for y in range(64, 80):                  # the parting line itself
     put(64, y, mix(C["skin"], C["hair"], 0.4))
 
-# --- swatches -------------------------------------------------------------
+# --- flat swatches (rows 96-127, for caps and tiny parts) -----------------
 for i, (name, _) in enumerate(SWATCHES):
     sx, sy = (i % 16) * 8, 96 + (i // 16) * 8
     for x in range(sx, sx + 8):
         for y in range(sy, sy + 8):
             px[x, y] = C[name]
+
+# --- painted material tiles (16x32 each, x 128-255) -----------------------
+# Each body segment maps one tile top-to-bottom, so every segment carries
+# hand-painted shading: light catching the top, shadow at the bottom, plus
+# folds and seams. This is where most of the late-90s look comes from.
+for name, _ in SWATCHES:
+    tx, ty = tile_px(name)
+    base = C[name]
+    trnd = random.Random(name)
+    denim = name.startswith("denim")
+    cloth = name.startswith("jacket") or denim
+    for x in range(16):
+        for y in range(32):
+            v = y / 31
+            f = 1.18 - 0.50 * v                         # top lit, bottom in shadow
+            f *= 1.0 + (trnd.random() - 0.5) * (0.08 if denim else 0.06)
+            if denim and (x + y) % 4 == 0:
+                f *= 0.97                               # twill
+            if cloth and y == 0:
+                f *= 1.15                               # rim of light on the edge
+            px[tx + x, ty + y] = shade(base, f)
+    if cloth:
+        for _ in range(4):                              # folds: short dark creases
+            fx, fy = trnd.randint(1, 13), trnd.randint(6, 26)
+            for k in range(3):
+                xx, yy = tx + fx + k, ty + fy + (k if trnd.random() < 0.5 else 0)
+                px[xx, yy] = shade(px[xx, yy], 0.72)
+                if yy - 1 >= ty:
+                    px[xx, yy - 1] = shade(px[xx, yy - 1], 1.12)
+    if denim:
+        for sx in (4, 12):                              # outseam and inseam
+            for y in range(32):
+                px[tx + sx, ty + y] = shade(px[tx + sx, ty + y], 0.88)
+                if y % 4 == 0:
+                    px[tx + sx + 1, ty + y] = mix(px[tx + sx + 1, ty + y], (200, 170, 110), 0.2)
+    if name.startswith("jacket"):
+        for x in range(16):                             # seam line near the band bottom
+            px[tx + x, ty + 28] = shade(px[tx + x, ty + 28], 0.75)
+    if name in ("shoe", "sole"):
+        for x in range(16):
+            px[tx + x, ty + 2] = shade(base, 2.2) if name == "shoe" else px[tx + x, ty + 2]
 
 img.save(sys.argv[1])
 print("wrote", sys.argv[1])

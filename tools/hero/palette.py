@@ -18,8 +18,21 @@ SWATCHES = [
     ("lip",          (0.62, 0.40, 0.34)),
 ]
 INDEX = {name: i for i, (name, _) in enumerate(SWATCHES)}
-ATLAS = 128
+ATLAS = 256
 HEAD_Z0, HEAD_Z1 = 1.545, 1.775   # head texture covers this height band
+
+
+def tile_rect(name):
+    """Painted 16x32 tile for a material (shading, folds, seams baked in).
+    Returns (u0, v_top, u1, v_bottom) in Blender UV space."""
+    i = INDEX[name]
+    tx, ty = 128 + (i % 8) * 16, (i // 8) * 32
+    return ((tx + 0.5) / ATLAS, 1 - (ty + 0.5) / ATLAS, (tx + 15.5) / ATLAS, 1 - (ty + 31.5) / ATLAS)
+
+
+def tile_px(name):
+    i = INDEX[name]
+    return 128 + (i % 8) * 16, (i // 8) * 32
 
 
 def swatch_uv(name):
