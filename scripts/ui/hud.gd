@@ -146,6 +146,7 @@ func _draw() -> void:
 		_draw_ammo(size)
 	_draw_feed(size)
 	_draw_jobs(size)
+	_draw_marker(size)
 	_draw_life(size)
 	if show_debug:
 		_px(Rect2(0, 0, size.x, 9), Color(0, 0, 0, 0.6))
@@ -458,8 +459,16 @@ func _draw_jobs(size: Vector2) -> void:
 		_draw_waypoint(size, cam, wp.pos, wp.label)
 
 
+## Your own map marker (set on the city map), drawn like a job target.
+func _draw_marker(size: Vector2) -> void:
+	if player.dead or not CityMap.has_waypoint() or player.scoped():
+		return
+	var w: Vector2 = CityMap.waypoint
+	_draw_waypoint(size, player.camera(), Vector3(w.x, player.global_position.y + 1.2, w.y), "MARKER", CityMap.COL_MARK)
+
+
 ## A diamond over the target, clamped to the screen edge when it's off-screen.
-func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String) -> void:
+func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String, tint := COL_CASH) -> void:
 	var behind := cam.is_position_behind(pos)
 	var p := cam.unproject_position(pos) * size / get_viewport().get_visible_rect().size
 	var margin := 14.0
@@ -475,7 +484,7 @@ func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String) -
 		p = c + d * s
 	p = p.round()
 	var dist := roundi(player.global_position.distance_to(pos))
-	var col := COL_CASH
+	var col := tint
 	col.a = 0.75 + 0.25 * sin(_t * 4.0)
 	for i in 4:   # stepped diamond
 		_px(Rect2(p.x - i, p.y - 3 + i, 1 + i * 2, 1), col)

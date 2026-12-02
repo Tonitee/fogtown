@@ -61,6 +61,7 @@ func _process(delta: float) -> void:
 	if player.vehicle:
 		speed = absf(player.vehicle.speed)
 	_zoom = lerpf(_zoom, lerpf(ZOOM_FOOT, ZOOM_FAST, clampf(speed / 18.0, 0.0, 1.0)), clampf(delta * 2.0, 0.0, 1.0))
+	CityMap.update_route(_xz(player.global_position))
 	_mat.set_shader_parameter("center", CityMap.to_map(_xz(player.global_position)))
 	_mat.set_shader_parameter("fwd", _fwd())
 	_mat.set_shader_parameter("px_per_m", _zoom)
@@ -119,6 +120,8 @@ func _draw_overlay() -> void:
 	var o := _overlay
 	var c := Vector2(RADIUS + 1, RADIUS + 1)
 	var inner := RADIUS - 4.0
+	# your route, under everything else
+	CityMap.draw_route(o, func(w: Vector2) -> Vector2: return c + _to_screen(w), c, RADIUS - 2.0)
 	# key places
 	for s in CityMap.spots:
 		var p := _to_screen(s.pos)
@@ -146,6 +149,10 @@ func _draw_overlay() -> void:
 		if p.length() > RADIUS - 2.0:
 			continue
 		CityMap.draw_blip(o, c + p, COL_SPIRIT if e is Yurei else COL_ENEMY)
+	# your marker, stuck to the rim when far
+	if CityMap.has_waypoint():
+		var p := _to_screen(CityMap.waypoint)
+		CityMap.draw_icon(o, "mark", c + (p if p.length() <= inner else p.normalized() * inner))
 	# job targets, stuck to the rim when far
 	var jobs := get_tree().get_first_node_in_group("daily_jobs") as DailyJobs
 	if jobs:

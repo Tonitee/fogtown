@@ -33,6 +33,7 @@ const ICONS := {
 	"ferry": ["01110", "00100", "10101", "10101", "01110", Color8(120, 180, 190), "FERRY"],
 	"ship": ["00100", "00110", "00100", "11111", "01110", Color8(150, 160, 170), "FREIGHTER"],
 	"power": ["00110", "01100", "11110", "00110", "01100", Color8(200, 70, 60), "POWER STATION"],
+	"mark": ["11110", "11111", "11110", "10000", "10000", Color8(236, 110, 190), "YOUR MARKER"],
 }
 
 static var texture: ImageTexture
@@ -41,11 +42,27 @@ static var size := Vector2.ONE        # image size in pixels = metres
 static var spots: Array = []          # [{kind, pos: Vector2 (world x/z)}]
 static var labels: Array = []         # [{text, pos: Vector2}]
 
+## The player's own marker (world x/z, INF when none) and the route to it:
+## world x/z points along streets and paths, from the player to the marker.
+const COL_MARK := Color8(236, 110, 190)
+const ARRIVE := 6.0                   # metres: close enough, marker goes away
+## Path cost per kind: roads first, then pavements, then dirt lots.
+const STEP_COST := {DECK: 1.6, LOT: 2.6, PAVING: 1.6, ROAD: 1.0, TREE: 2.0}
+static var waypoint := Vector2.INF
+static var route := PackedVector2Array()
+static var _kinds := PackedByteArray()
+static var _astar: AStarGrid2D
+static var _route_from := Vector2.INF
+static var _route_ms := 0
+
 
 static func reset() -> void:
 	spots.clear()
 	labels.clear()
 	texture = null
+	waypoint = Vector2.INF
+	route = PackedVector2Array()
+	_astar = null
 
 
 static func add_spot(kind: String, world: Vector3) -> void:
@@ -112,6 +129,10 @@ static func build(root: Node) -> void:
 		if b.kind == BUILDING:
 			_fill(img, b.corners, _px(BUILDING, b.top))
 	texture = ImageTexture.create_from_image(img)
+	_kinds.resize(int(size.x * size.y))
+	var raw := img.get_data()
+	for i in _kinds.size():
+		_kinds[i] = roundi(raw[i * 4] / 16.0)
 
 
 ## Kind in red, height (0..51 m) in green, a little per-pixel grain in blue.
@@ -235,6 +256,131 @@ static func _fill_if(img: Image, corners: PackedVector2Array, col: Color, only: 
 			var w := Vector2(x + 0.5, y + 0.5) + origin
 			if roundi(img.get_pixel(x, y).r8 / 16.0) == only and Geometry2D.is_point_in_polygon(w, poly):
 				img.set_pixel(x, y, col)
+
+
+# --- marker and route -------------------------------------------------------------
+static func has_waypoint() -> bool:
+	return waypoint != Vector2.INF
+
+
+static func set_waypoint(world: Vector2) -> void:
+	waypoint = world
+	route = PackedVector2Array()
+	_route_from = Vector2.INF
+
+
+static func clear_waypoint() -> void:
+	waypoint = Vector2.INF
+	route = PackedVector2Array()
+
+
+## Called every frame with the player's position: drops the marker on
+## arrival, and finds the route again after moving a few metres.
+static func update_route(player_world: Vector2, force := false) -> void:
+	if not has_waypoint():
+		return
+	if player_world.distance_to(waypoint) < ARRIVE:
+		clear_waypoint()
+		return
+	var now := Time.get_ticks_msec()
+	if not force and _route_from != Vector2.INF and (player_world.distance_to(_route_from) < 3.0 or now - _route_ms < 400):
+		return
+	_route_from = player_world
+	_route_ms = now
+	route = find_route(player_world, waypoint)
+
+
+## A* over the map's pixels, a metre per step. Buildings, water and the
+## edge of the world block the way; roads cost least.
+static func find_route(from_world: Vector2, to_world: Vector2) -> PackedVector2Array:
+	if _kinds.is_empty():
+		return PackedVector2Array()
+	if _astar == null:
+		_build_astar()
+	var a := _nearest_open(Vector2i((from_world - origin).floor()))
+	var b := _nearest_open(Vector2i((to_world - origin).floor()))
+	if a.x < 0 or b.x < 0:
+		return PackedVector2Array()
+	var cells := _astar.get_id_path(a, b, true)
+	var out := PackedVector2Array()
+	var last_dir := Vector2i.ZERO
+	for i in cells.size():
+		# keep only the corners (and the ends) so the line stays light
+		var dir: Vector2i = cells[i + 1] - cells[i] if i + 1 < cells.size() else Vector2i.ZERO
+		if i == 0 or i == cells.size() - 1 or dir != last_dir:
+			out.append(Vector2(cells[i]) + Vector2(0.5, 0.5) + origin)
+		last_dir = dir
+	return out
+
+
+static func _build_astar() -> void:
+	_astar = AStarGrid2D.new()
+	_astar.region = Rect2i(0, 0, int(size.x), int(size.y))
+	_astar.cell_size = Vector2.ONE
+	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	_astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	_astar.update()
+	var w := int(size.x)
+	for i in _kinds.size():
+		var k := _kinds[i]
+		var cell := Vector2i(i % w, i / w)
+		if not STEP_COST.has(k):
+			_astar.set_point_solid(cell, true)
+		elif k != ROAD:
+			_astar.set_point_weight_scale(cell, STEP_COST[k])
+
+
+static func _open(c: Vector2i) -> bool:
+	if c.x < 0 or c.y < 0 or c.x >= int(size.x) or c.y >= int(size.y):
+		return false
+	return STEP_COST.has(_kinds[c.y * int(size.x) + c.x])
+
+
+## The cell itself if you can walk there, else the closest one that you can
+## (inside your apartment block, or a marker dropped on a roof or the river).
+static func _nearest_open(c: Vector2i) -> Vector2i:
+	if _open(c):
+		return c
+	for r in range(1, 40):
+		var best := Vector2i(-1, -1)
+		var best_d := INF
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var q := c + Vector2i(dx, dy)
+				if _open(q) and Vector2(dx, dy).length() < best_d:
+					best = q
+					best_d = Vector2(dx, dy).length()
+		if best.x >= 0:
+			return best
+	return Vector2i(-1, -1)
+
+
+## The route as a line, in whatever screen space `xf` maps world x/z into.
+## Dots every few pixels, like a dotted line on a paper map.
+static func draw_route(ci: CanvasItem, xf: Callable, clip_center := Vector2.INF, clip_r := 0.0, width := 1.0) -> void:
+	if route.size() < 2:
+		return
+	var pts := PackedVector2Array()
+	for p in route:
+		pts.append(xf.call(p))
+	var col := Color(COL_MARK, 0.95)
+	var shade := Color(0, 0, 0, 0.55)
+	var gap := 3.0 + width
+	var t := 0.0
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var seg := a.distance_to(b)
+		while t < seg:
+			var p := a.lerp(b, t / seg).round()
+			if clip_center == Vector2.INF or p.distance_to(clip_center) <= clip_r:
+				ci.draw_rect(Rect2(p + Vector2.ONE, Vector2(width, width)), shade)
+				ci.draw_rect(Rect2(p, Vector2(width, width)), col)
+			t += gap
+		t -= seg
 
 
 # --- drawing helpers shared by the minimap and the map screen ----------------------

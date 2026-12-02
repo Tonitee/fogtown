@@ -5,6 +5,9 @@ extends Control
 ## Keyboard: WASD / arrows pan, wheel or Q/E or +/- zoom, Space back to you,
 ## M / Esc / Tab close. Mouse: hold the left button and move to pan.
 ## Touch: drag to pan, buttons for zoom, centre and close.
+## Marker: click (or tap) a spot to drop your marker there; a dotted route
+## along the streets leads to it, here and on the minimap. Click the marker
+## again (or right click) to take it away. It goes when you get there.
 
 const MAP_SHADER := preload("res://shaders/psx_map.gdshader")
 const ZOOMS := [1.0, 2.0, 3.0]
@@ -30,7 +33,8 @@ var _zoom_i := 0
 var _center := Vector2.ZERO        # map metres at the middle of the screen
 var _drag_finger := -1
 var _drag_last := Vector2.ZERO
-var _mouse_drag := false
+var _cursor := Vector2.ZERO       # desktop pointer on the map, HUD pixels
+var _drag_moved := 0.0
 var _buttons: Array = []           # [{id, rect, label}]
 var _t := 0.0
 
@@ -75,9 +79,9 @@ func show_map() -> void:
 	_center = CityMap.size * 0.5
 	_clamp_center()
 	_drag_finger = -1
-	_mouse_drag = false
 	get_tree().paused = true
 	_refresh()
+	_cursor = _to_screen(_player_map()).clamp(Vector2(8, 20), get_viewport_rect().size - Vector2(8, 16))
 
 
 func hide_map() -> void:
@@ -107,8 +111,16 @@ func _process(delta: float) -> void:
 		pan.y -= 1
 	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
 		pan.y += 1
+	# the pointer pushes the map along when it reaches an edge
+	if not TouchControls.active:
+		var view := get_viewport_rect().size
+		if _cursor.x <= 4: pan.x -= 1
+		if _cursor.x >= view.x - 5: pan.x += 1
+		if _cursor.y <= 4: pan.y -= 1
+		if _cursor.y >= view.y - 5: pan.y += 1
 	if pan != Vector2.ZERO:
 		_pan(pan.normalized() * PAN_SPEED * delta)
+	CityMap.update_route(Vector2(player.global_position.x, player.global_position.z))
 	_refresh()
 
 
@@ -180,6 +192,10 @@ func _input(event: InputEvent) -> void:
 				_set_zoom(_zoom_i + 1)
 			KEY_Q, KEY_MINUS, KEY_KP_SUBTRACT, KEY_PAGEDOWN:
 				_set_zoom(_zoom_i - 1)
+			KEY_ENTER, KEY_KP_ENTER, KEY_F:
+				_mark_at(_cursor)
+			KEY_BACKSPACE, KEY_DELETE, KEY_X:
+				CityMap.clear_waypoint()
 			KEY_SPACE, KEY_HOME:
 				_set_zoom(maxi(_zoom_i, 1))
 				_center = _player_map()
@@ -192,10 +208,14 @@ func _input(event: InputEvent) -> void:
 			elif _drag_finger < 0:
 				_drag_finger = event.index
 				_drag_last = event.position
+				_drag_moved = 0.0
 		elif event.index == _drag_finger:
 			_drag_finger = -1
+			if _drag_moved < 6.0:          # a tap, not a drag: marker
+				_mark_at(event.position)
 	elif event is InputEventScreenDrag:
 		if event.index == _drag_finger:
+			_drag_moved += (event.position - _drag_last).length()
 			_pan(_drag_last - event.position)
 			_drag_last = event.position
 	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
@@ -203,16 +223,34 @@ func _input(event: InputEvent) -> void:
 			_set_zoom(_zoom_i + 1)
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
 			_set_zoom(_zoom_i - 1)
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			_mouse_drag = event.pressed
-			if event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		elif event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				_cursor = event.position
 				var b := _button_at(event.position)
 				if not b.is_empty():
 					_press(b.id)
-					_mouse_drag = false
+					return
+			_mark_at(_cursor)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			CityMap.clear_waypoint()
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
-		if _mouse_drag:
-			_pan(-event.relative * (0.5 if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED else 1.0))
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_cursor += event.relative * 0.5
+		else:
+			_cursor = event.position
+		_cursor = _cursor.clamp(Vector2.ZERO, get_viewport_rect().size - Vector2.ONE)
+
+
+## Drops the marker on a spot, or takes it away when that's where it is.
+func _mark_at(screen: Vector2) -> void:
+	if CityMap.has_waypoint() and _to_screen(CityMap.to_map(CityMap.waypoint)).distance_to(screen) <= 6.0:
+		CityMap.clear_waypoint()
+		return
+	var map_m := _center + (screen - get_viewport_rect().size * 0.5) / _zoom()
+	if map_m.x < 0 or map_m.y < 0 or map_m.x >= CityMap.size.x or map_m.y >= CityMap.size.y:
+		return
+	CityMap.set_waypoint(map_m + CityMap.origin)
+	CityMap.update_route(Vector2(player.global_position.x, player.global_position.z), true)
 
 
 static func _is_map_key(event: InputEventKey) -> bool:
@@ -299,6 +337,10 @@ func _draw_overlay() -> void:
 	# key places
 	for s in CityMap.spots:
 		CityMap.draw_icon(o, s.kind, _to_screen(CityMap.to_map(s.pos)))
+	# your route and marker
+	CityMap.draw_route(o, func(w: Vector2) -> Vector2: return _to_screen(CityMap.to_map(w)), Vector2.INF, 0.0, 2.0)
+	if CityMap.has_waypoint():
+		CityMap.draw_icon(o, "mark", _to_screen(CityMap.to_map(CityMap.waypoint)))
 	# enemies
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not e.dead:
@@ -316,6 +358,8 @@ func _draw_overlay() -> void:
 	CityMap.draw_arrow(o, me, Minimap.facing(player), Color(COL_WARN, blink))
 	_draw_frame(size)
 	_draw_legend(size)
+	if not TouchControls.active:
+		_draw_cursor(_cursor.round())
 	for b in _buttons:
 		var r: Rect2 = b.rect
 		o.draw_rect(r, COL_PANEL)
@@ -334,8 +378,8 @@ func _draw_frame(size: Vector2) -> void:
 	var zoom_text := "ZOOM %dX" % int(_zoom())
 	PixelFont.draw(o, zoom_text, Vector2(size.x - 8 - PixelFont.width(zoom_text) - (34 if TouchControls.active else 0), 6), COL_DIM)
 	o.draw_rect(Rect2(0, size.y - 11, size.x, 11), COL_PANEL)
-	var help := "DRAG TO MOVE    + - ZOOM    ME FIND YOU    X CLOSE" if TouchControls.active \
-			else "WASD MOVE    WHEEL OR Q E ZOOM    SPACE FIND YOU    M CLOSE"
+	var help := "DRAG MOVE   TAP SET MARKER (TAP IT TO CLEAR)   + - ZOOM   X CLOSE" if TouchControls.active \
+			else "WASD MOVE   WHEEL ZOOM   CLICK SET MARKER   RIGHT CLICK CLEAR   SPACE YOU   M CLOSE"
 	PixelFont.draw_centered(o, help, size.x / 2.0, size.y - 8, COL_DIM)
 
 
@@ -347,7 +391,7 @@ func _draw_legend(size: Vector2) -> void:
 		if not seen.has(s.kind):
 			seen[s.kind] = true
 			rows.append(s.kind)
-	var extra := ["you", "car", "enemy", "spirit", "job"]
+	var extra := ["mark", "you", "car", "enemy", "spirit", "job"]
 	var h := 12.0 + (rows.size() + extra.size()) * 9.0
 	var w := LEGEND_W - 6.0
 	var pos := Vector2(6, size.y - 15 - h)
@@ -362,6 +406,9 @@ func _draw_legend(size: Vector2) -> void:
 	for k in extra:
 		var at := Vector2(pos.x + 9, y + 2)
 		match k:
+			"mark":
+				CityMap.draw_icon(o, "mark", at)
+				PixelFont.draw(o, "YOUR MARKER", Vector2(pos.x + 18, y), COL_TEXT)
 			"you":
 				CityMap.draw_arrow(o, at, Vector2(0, -1), COL_WARN)
 				PixelFont.draw(o, "YOU", Vector2(pos.x + 18, y), COL_TEXT)
@@ -378,3 +425,16 @@ func _draw_legend(size: Vector2) -> void:
 				CityMap.draw_diamond(o, at, COL_CASH)
 				PixelFont.draw(o, "JOB TARGET", Vector2(pos.x + 18, y), COL_TEXT)
 		y += 9
+
+
+## Desktop pointer: a small cross with a gap, like the aim crosshair.
+func _draw_cursor(c: Vector2) -> void:
+	var o := _overlay
+	var sh := Color(0, 0, 0, 0.7)
+	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		var a: Vector2 = c + d * 2
+		var b: Vector2 = c + d * 5
+		var r := Rect2(a.min(b), (b - a).abs() + Vector2.ONE)
+		o.draw_rect(Rect2(r.position + Vector2.ONE, r.size), sh)
+		o.draw_rect(r, COL_TEXT)
+	o.draw_rect(Rect2(c, Vector2.ONE), CityMap.COL_MARK)
