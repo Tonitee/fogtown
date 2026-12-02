@@ -38,7 +38,7 @@ FACADE = -5.0                            # outside of the front wall (building f
 BIG_WIN = (-0.45, 4.35, 0.9, 2.4)        # x0, x1, sill, head
 KIT_WIN = (-4.05, -1.55, 0.95, 2.3)    # wide black-framed window over the sink
 KIT_DOOR = (-3.8, -2.2, 2.2)             # y0, y1, head (open doorway in the partition)
-BATH_DOOR = (-0.1, 0.7, 2.05)
+BATH_DOOR = (-0.2, 0.85, 2.1)            # 1.05 m: the player capsule is 0.8 m wide
 FRONT_DOOR = (-0.3, 0.6, 2.1)            # x0, x1, head in the back wall
 SPAWN = (0.15, 1.3)                      # where the player wakes up (see apartment.gd)
 BOXES = [  # centre x, y, size x, y, z, yaw degrees
@@ -249,7 +249,7 @@ def build_interior():
     wall(p, (sx, BACK, 0), (PART_SIDE, BACK, 0), [(0, CEIL, "chevron")])
     wall(p, (PART_SIDE, BACK, 0), (PART_SIDE, KB_B, 0), white, [(BACK - dy1, BACK - dy0, 0, dh)])
     # bathroom door, swung open into the room
-    p.box((PART_SIDE - 0.78, dy0, 0.02), (PART_SIDE - 0.02, dy0 + 0.04, dh - 0.03),
+    p.box((PART_SIDE - (dy1 - dy0) + 0.02, dy0, 0.02), (PART_SIDE - 0.02, dy0 + 0.04, dh - 0.03),
           {"+y": "door_bath", "-y": "door_bath", "-x": "frame", "+z": "frame"})
     # toilet: cistern on the west wall, bowl and seat
     p.box((WEST, -0.98, 0.42), (WEST + 0.2, -0.52, 0.85), {s: "porcelain" for s in ("+x", "+y", "-y", "+z")})
