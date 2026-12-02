@@ -330,13 +330,9 @@ func _add_player() -> void:
 	_player.died.connect(func(): _respawn_left = RESPAWN_DELAY)
 
 
-## The deli clerk. With the deli interior in the level he snaps to its
-## "deli_clerk_spot" marker; until then he serves from a placeholder counter
-## on the sidewalk outside the corner deli (lot -1, 1), facing the street.
+## The deli clerk, behind the counter inside the corner deli.
 func _add_shops() -> void:
 	var shop := DeliShop.new()
-	shop.position = Vector3(-6.55, 0, 12.0)
-	shop.rotation.y = -PI / 2
 	shop.player = _player
 	add_child(shop)
 

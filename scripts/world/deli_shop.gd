@@ -3,10 +3,9 @@ extends Node3D
 ## The deli counter clerk. Walk up to the counter and press E to order:
 ## 1 toast, 2 coffee. He takes the cash and hands the food over the counter.
 ##
-## Placement: this node's origin is where the clerk stands and its -Z is
-## the way he faces (toward the customers). If the level has a Marker3D in
-## group "deli_clerk_spot" (the deli interior) the shop snaps to it and uses
-## that room's counter; otherwise it builds its own placeholder counter.
+## Placement: he stands at the Marker3D in group "deli_clerk_spot" that the
+## deli interior adds (EnvProps.tenement_deli), behind its counter, facing
+## the door along the marker's -Z. Without that marker there's no shop.
 ## The clerk's look (white shirt, maroon apron, paper cap) is a first guess.
 
 const ATLAS := preload("res://models/hero/clerk_atlas.png")
@@ -18,8 +17,6 @@ const SERVE_TIME := 0.8
 const GREET_RANGE := 5.0
 const GREET_COOLDOWN := 40.0
 
-## Built a placeholder counter (no interior counter found).
-var placeholder := false
 var player: Node3D
 var menu_open := false
 
@@ -35,11 +32,11 @@ var _yaw := 0.0
 func _ready() -> void:
 	add_to_group("interactables")
 	var spot := get_tree().get_first_node_in_group("deli_clerk_spot") as Node3D
-	if spot:
-		global_transform = spot.global_transform
-	else:
-		placeholder = true
-		_build_counter()
+	if spot == null:
+		push_warning("DeliShop: no deli_clerk_spot marker in the level")
+		queue_free()
+		return
+	global_transform = spot.global_transform
 	_build_clerk()
 
 
@@ -82,57 +79,6 @@ func _build_clerk() -> void:
 	var arms: ReloadArms = _body.reload_arms
 	arms.solve_left = false
 	arms.right_pole = Vector3(1.0, -1.0, -0.4)
-
-
-## Placeholder counter until the deli interior lands: laminate top,
-## panelled front, a till, a toaster and a coffee urn.
-func _build_counter() -> void:
-	var depth := COUNTER_DEPTH.y - COUNTER_DEPTH.x
-	var mid := -(COUNTER_DEPTH.x + COUNTER_DEPTH.y) * 0.5
-	var c := Node3D.new()
-	c.name = "PlaceholderCounter"
-	add_child(c)
-	Humanoid._box(c, Vector3(1.8, 0.95, depth), Vector3(0, 0.475, mid), Color(0.36, 0.25, 0.17))
-	Humanoid._box(c, Vector3(1.86, 0.05, depth + 0.08), Vector3(0, 0.975, mid), Color(0.72, 0.7, 0.62))
-	for x in [-0.6, 0.0, 0.6]:
-		Humanoid._box(c, Vector3(0.5, 0.7, 0.01), Vector3(x, 0.47, mid - depth * 0.5 - 0.005), Color(0.3, 0.2, 0.13))
-	# till
-	Humanoid._box(c, Vector3(0.3, 0.16, 0.26), Vector3(-0.55, 1.08, mid + 0.05), Color(0.2, 0.2, 0.21))
-	Humanoid._box(c, Vector3(0.24, 0.1, 0.08), Vector3(-0.55, 1.2, mid + 0.12), Color(0.24, 0.24, 0.25))
-	Humanoid._box(c, Vector3(0.2, 0.05, 0.02), Vector3(-0.55, 1.22, mid + 0.075), Color(0.4, 0.7, 0.35))
-	# toaster and urn
-	Humanoid._box(c, Vector3(0.24, 0.16, 0.14), Vector3(0.6, 1.08, mid + 0.08), Color(0.62, 0.63, 0.64))
-	Humanoid._box(c, Vector3(0.18, 0.012, 0.03), Vector3(0.6, 1.165, mid + 0.06), Color(0.12, 0.12, 0.12))
-	var urn := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.1
-	cyl.bottom_radius = 0.11
-	cyl.height = 0.42
-	cyl.radial_segments = 8
-	cyl.material = Humanoid.psx_mat(Color(0.55, 0.56, 0.57))
-	urn.mesh = cyl
-	urn.position = Vector3(0.25, 1.21, mid + 0.1)
-	c.add_child(urn)
-	# a stack of cups and a slice of toast on paper, as a menu display
-	for i in 3:
-		var cup := ItemMeshes.coffee()
-		cup.position = Vector3(-0.15 + i * 0.1, 1.0, mid - 0.15)
-		c.add_child(cup)
-	var paper := ItemMeshes.paper()
-	paper.position = Vector3(0.05, 1.002, mid - 0.15)
-	c.add_child(paper)
-	var toast := ItemMeshes.toast()
-	toast.position = Vector3(0.05, 1.004, mid - 0.15)
-	toast.rotation = Vector3(-PI / 2, 0.3, 0)
-	c.add_child(toast)
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.86, 1.0, depth + 0.08)
-	shape.shape = box
-	shape.position = Vector3(0, 0.5, mid)
-	body.add_child(shape)
-	c.add_child(body)
 
 
 func _process(delta: float) -> void:
