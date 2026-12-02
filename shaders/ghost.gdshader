@@ -9,11 +9,20 @@ uniform vec3 glow : source_color = vec3(0.2, 0.45, 0.5);
 // 0 = invisible, 1 = solid.
 uniform float opacity = 1.0;
 uniform vec4 flash = vec4(1.0, 1.0, 1.0, 0.0);
-uniform float snap_resolution = 160.0;
+// Vertex snapping grid in screen pixels, as in psx.gdshader.
+uniform float snap_pixels = 1.0;
 
 void vertex() {
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	clip.xy = round(clip.xy / clip.w * snap_resolution) / snap_resolution * clip.w;
+	if (!IN_SHADOW_PASS) {  // camera only, never the shadow pass
+		vec2 ndc = clip.xy / clip.w;
+		// Skip vertices far off-screen or behind the camera: snapping those
+		// warps big polygons and makes their lighting pop.
+		if (clip.w > 0.0 && max(abs(ndc.x), abs(ndc.y)) < 1.5) {
+			vec2 grid = VIEWPORT_SIZE * 0.5 / snap_pixels;
+			clip.xy = round(ndc * grid) / grid * clip.w;
+		}
+	}
 	POSITION = clip;
 }
 

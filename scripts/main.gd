@@ -92,6 +92,7 @@ func _add_static_box(size: Vector3, pos: Vector3, color: Color) -> void:
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
+	_subdivide(box)
 	box.material = _psx_material(color)
 	mesh.mesh = box
 	body.add_child(mesh)
@@ -203,11 +204,21 @@ func _add_street_life() -> void:
 					EnvProps.add(self, "plants", "weeds", w, rng.randf() * TAU, null, rng.randf_range(0.6, 1.0))
 
 
+## Splits long boxes into cells of at most 4 m, like PS1 games tessellated
+## their floors. Vertex snapping on one huge quad (corners far off-screen or
+## behind the camera) warps the whole surface, which made the ground's
+## lighting and shadows pop while turning the camera.
+func _subdivide(box: BoxMesh) -> void:
+	box.subdivide_width = maxi(0, ceili(box.size.x / 4.0) - 1)
+	box.subdivide_depth = maxi(0, ceili(box.size.z / 4.0) - 1)
+
+
 ## Flat visual-only slab (no collision, so it never snags the player).
 func _add_flat(size: Vector3, pos: Vector3, color: Color) -> void:
 	var mesh := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
+	_subdivide(box)
 	box.material = _psx_material(color)
 	mesh.mesh = box
 	mesh.position = pos
