@@ -207,3 +207,33 @@ HARBOR = {
     "crane_truss": (384, 224, 64, 32), # jib side: lattice painted on
     "wheel":       (480, 192, 32, 32),
 }
+
+# Harbor batch 2 (river + old town), in the empty lower half of the same atlas.
+HARBOR.update({
+    "mk_arch":     (0, 256, 64, 128),   # market: shop arch below, balcony window above
+    "mk_door":     (64, 256, 64, 128),  # market: entrance bay (the arch is cut in the mesh)
+    "mk_tower":    (128, 256, 64, 128), # market corner tower: quoins, tall window, oculus
+    "ch_tower":    (192, 256, 64, 128), # church tower: small window, belfry arch
+    "ch_front":    (256, 256, 128, 128),# church front, 8 x 8 m: portal + rose window
+    "hull":        (384, 256, 64, 64),  # freighter side: rust red, waterline, black bottom
+    "hatch":       (448, 256, 64, 64),
+    "deck":        (384, 320, 64, 64),
+    "bridge_win":  (448, 320, 64, 32),
+    "bridge_wall": (448, 352, 64, 32),
+    "col_shop":    (0, 384, 64, 64),    # colonial house ground floor, 4 x 4 m bays
+    "col_win":     (64, 384, 64, 64),   # upper floor: french window, shutters, iron balcony
+    "col_azulejo": (128, 384, 64, 64),  # blue-and-white tiled front, fixed colour
+    "col_shop_b":  (192, 384, 64, 64),
+    "tile_roof":   (256, 384, 64, 64),  # terracotta barrel tiles
+    "mk_inner":    (320, 384, 64, 64),  # courtyard food stall front
+    "funnel":      (384, 384, 32, 64),
+    "ferry_side":  (416, 384, 64, 32),
+    "ferry_top":   (416, 416, 32, 32),
+    "planks":      (448, 416, 32, 32),
+    "pile":        (480, 416, 16, 32),
+    "col_cornice": (0, 448, 64, 16),
+    "mansard":     (64, 448, 32, 32),
+    "police":      (96, 448, 64, 16),
+    "sign_market": (96, 464, 64, 16),
+    "azulejo_cap": (160, 448, 32, 32),  # tiled tower cap
+})
