@@ -12,6 +12,7 @@ const COL_PANEL := Color(0.05, 0.05, 0.06, 0.55)
 
 var player: Node3D
 var respawn_in := 0.0          # set by main while the death screen shows
+var show_debug := false        # F3: input debug line
 
 var _hit := 0.0
 var _hit_kill := false
@@ -58,6 +59,11 @@ func _on_damaged(amount: float, from_pos: Vector3, kind: String) -> void:
 	_arrows.append({"pos": from_pos, "t": 1.2})
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F3:
+		show_debug = not show_debug
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	_hit = maxf(_hit - delta, 0.0)
@@ -86,6 +92,9 @@ func _draw() -> void:
 	_draw_health(size)
 	_draw_ammo(size)
 	_draw_feed(size)
+	if show_debug:
+		_px(Rect2(0, 0, size.x, 9), Color(0, 0, 0, 0.6))
+		PixelFont.draw(self, player.debug_text(), Vector2(3, 2), COL_WARN)
 	if player.dead:
 		_draw_death(size)
 	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
