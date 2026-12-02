@@ -452,7 +452,7 @@ func _frame(size: Vector2, col: Color, depth: int) -> void:
 func _draw_death(size: Vector2) -> void:
 	_px(Rect2(Vector2.ZERO, size), Color(0.08, 0.0, 0.0, 0.55))
 	PixelFont.draw_centered(self, "LIGHTS OUT", size.x / 2.0, size.y / 2.0 - 20, COL_RED, 4)
-	PixelFont.draw_centered(self, "BACK ON THE STREET IN %d" % ceili(respawn_in), size.x / 2.0, size.y / 2.0 + 6, COL_TEXT)
+	PixelFont.draw_centered(self, "WAKING UP AT HOME IN %d" % ceili(respawn_in), size.x / 2.0, size.y / 2.0 + 6, COL_TEXT)
 
 
 func _draw_start(size: Vector2) -> void:
