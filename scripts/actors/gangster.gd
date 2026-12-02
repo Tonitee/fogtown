@@ -214,3 +214,7 @@ func _on_reset() -> void:
 	_mag = MAG
 	_reload = 0.0
 	_burst_left = 0
+
+
+func is_engaging() -> bool:
+	return not dead and state == State.COMBAT and _sees

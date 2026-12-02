@@ -7,7 +7,7 @@ const COL_TEXT := Color(0.92, 0.89, 0.8)
 const COL_DIM := Color(0.6, 0.58, 0.52)
 const COL_WARN := Color(0.95, 0.75, 0.25)
 const COL_RED := Color(0.9, 0.18, 0.15)
-const COL_HEALTH := Color(0.82, 0.78, 0.62)
+const COL_GREEN := Color(0.36, 0.78, 0.3)
 const COL_PANEL := Color(0.05, 0.05, 0.06, 0.55)
 
 var player: Node3D
@@ -30,7 +30,7 @@ func setup(p: Node3D) -> void:
 	player = p
 	p.hit_confirmed.connect(_on_hit)
 	p.damaged.connect(_on_damaged)
-	p.picked_up.connect(func(kind: String): message("+AMMO" if kind == "ammo" else "+HEALTH", COL_TEXT))
+	p.picked_up.connect(func(_kind: String): message("+AMMO", COL_TEXT))
 
 
 func message(text: String, color := COL_TEXT) -> void:
@@ -113,10 +113,11 @@ func _draw_crosshair(c: Vector2) -> void:
 	gap = roundf(gap)
 	var aim: float = player.aim_t
 	var col := COL_TEXT
-	col.a = 0.55 + 0.45 * aim
+	# Only shown while aiming; it fades in as the camera moves to the shoulder.
+	col.a = clampf((aim - 0.2) / 0.6, 0.0, 1.0)
 	var len := 4.0
 	var sh := Color(0, 0, 0, col.a * 0.7)
-	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+	for d in ([] if col.a <= 0.0 else [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]):
 		var a: Vector2 = c + d * gap
 		var b: Vector2 = c + d * (gap + len)
 		var r := Rect2(a.min(b), (b - a).abs() + Vector2.ONE)
@@ -179,28 +180,14 @@ func _draw_enemy_bars() -> void:
 
 # --- health ------------------------------------------------------------------
 func _draw_health(size: Vector2) -> void:
-	var x := 8.0
-	var y := size.y - 22.0
-	_px(Rect2(x - 3, y - 4, 112, 20), COL_PANEL)
-	var hp: float = player.health
-	var low := hp < 30.0
-	var col := COL_HEALTH
-	if low and fmod(_t, 0.6) < 0.3:
-		col = COL_RED
-	PixelFont.draw(self, "HP", Vector2(x, y), COL_DIM)
-	PixelFont.draw(self, str(int(ceil(hp))), Vector2(x, y + 6), col, 1)
-	# Ten chunky segments; the trailing "ghost" shows damage just taken.
-	var bx := x + 16.0
-	for i in 10:
-		var seg := Rect2(bx + i * 9, y + 1, 7, 9)
-		var lo := i * 10.0
-		_px(seg, Color(0.15, 0.15, 0.16, 0.9))
-		if _shown_health > lo:
-			var f := clampf((_shown_health - lo) / 10.0, 0.0, 1.0)
-			_px(Rect2(seg.position, Vector2(7, 9) * Vector2(f, 1)), Color(0.55, 0.15, 0.12))
-		if hp > lo:
-			var f2 := clampf((hp - lo) / 10.0, 0.0, 1.0)
-			_px(Rect2(seg.position, Vector2(7, 9) * Vector2(f2, 1)), col)
+	# A single thin line that fills with green. Damage just taken shows as a
+	# short dark-red trail that catches up.
+	var r := Rect2(8, size.y - 12, 110, 3)
+	_px(r.grow(1), Color(0, 0, 0, 0.6))
+	_px(r, Color(0.12, 0.13, 0.12, 0.85))
+	var max_hp: float = player.MAX_HEALTH
+	_px(Rect2(r.position, Vector2(r.size.x * clampf(_shown_health / max_hp, 0.0, 1.0), r.size.y)), Color(0.5, 0.1, 0.08))
+	_px(Rect2(r.position, Vector2(r.size.x * clampf(player.health / max_hp, 0.0, 1.0), r.size.y)), COL_GREEN)
 
 
 # --- ammo --------------------------------------------------------------------

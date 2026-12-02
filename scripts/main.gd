@@ -268,7 +268,7 @@ func _add_enemies() -> void:
 
 
 func _add_pickups() -> void:
-	for p in [[Vector3(-2.5, 0, 3.0), "ammo"], [Vector3(2.5, 0, 3.0), "health"], [Vector3(-3.0, 0, -14.0), "ammo"]]:
+	for p in [[Vector3(-2.5, 0, 3.0), "ammo"], [Vector3(-3.0, 0, -14.0), "ammo"]]:
 		var pickup := Area3D.new()
 		pickup.set_script(PickupScript)
 		pickup.set("kind", p[1])

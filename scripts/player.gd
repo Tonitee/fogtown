@@ -46,8 +46,8 @@ const FIRE_BUFFER := 0.2        # a click during cooldown still fires right afte
 const AIM_TAP_MS := 250          # shorter right-click = toggle aim
 
 const MAX_HEALTH := 100.0
-const REGEN_DELAY := 5.0     # guess: seconds without damage before healing
-const REGEN_RATE := 6.0      # guess: health per second
+const REGEN_DELAY := 5.0     # guess: seconds out of combat before healing
+const REGEN_RATE := 12.0     # guess: health per second once healing
 
 # Camera: (normal, aiming)
 const CAM_DISTANCE := Vector2(3.2, 1.6)
@@ -82,7 +82,7 @@ var _cooldown := 0.0
 var _bloom := 0.0
 var _swap_left := 0.0
 var _arms_up := 0.0              # seconds the arms stay raised after a hip shot
-var _since_damage := 99.0
+var _since_damage := 99.0       # seconds since you last got hurt or fired (combat)
 var _shake := 0.0
 var _flash := 0.0
 var _recoil := 0.0
@@ -295,8 +295,17 @@ func _tick_timers(delta: float) -> void:
 
 	reload_left = _reload_anim.time_left if _reload_anim.active else 0.0
 
-	if not dead and _since_damage > REGEN_DELAY and health < MAX_HEALTH:
+	# Health only comes back out of combat: no damage taken, no shots fired,
+	# and no enemy currently fighting you.
+	if not dead and _since_damage > REGEN_DELAY and health < MAX_HEALTH and not _enemies_engaged():
 		health = minf(health + REGEN_RATE * delta, MAX_HEALTH)
+
+
+func _enemies_engaged() -> bool:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.has_method("is_engaging") and e.is_engaging():
+			return true
+	return false
 
 
 func _update_camera(delta: float) -> void:
@@ -444,6 +453,7 @@ func _try_fire() -> bool:
 		_start_reload()
 		return true
 	slot.mag -= 1
+	_since_damage = 0.0
 	_cooldown = w.cooldown
 	_arms_up = 0.9
 	# Snap the body round so the first hip shot still leaves from the gun side.

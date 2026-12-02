@@ -24,7 +24,7 @@ Very early. Right now there is one test scene: a foggy city block where you can 
 
 - **Gangsters** spot you by line of sight, keep their distance, strafe and fire bursts. Headshots do double damage. They drop ammo.
 - **The wraith** floats through walls and flickers in and out of phase. Bullets only hit it while it is solid; hurt it badly and it slips away to flank you. Its touch chills you.
-- You heal slowly after 5 seconds without taking damage. Ammo boxes and a first-aid kit sit near the start. Enemies come back 12 seconds after they die, and everything resets when you respawn.
+- Health comes back on its own once you are out of combat (5 seconds without taking damage, firing, or an enemy fighting you). Ammo boxes sit near the start; there are no health packs. Enemies come back 12 seconds after they die, and everything resets when you respawn.
 
 ## Tech
 

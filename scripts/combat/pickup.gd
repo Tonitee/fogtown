@@ -1,5 +1,6 @@
 extends Area3D
-## Walk-over pickup. kind "ammo" refills reserve ammo, "health" heals.
+## Walk-over pickup. kind "ammo" refills reserve ammo. ("health" still
+## works but isn't placed: health comes back on its own out of combat.)
 ## Placed pickups come back after a while; dropped ones vanish after 30 s.
 
 @export var kind := "ammo"
