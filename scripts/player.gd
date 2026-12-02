@@ -68,6 +68,9 @@ var _aim_point := Vector3.ZERO
 var _spawn := Vector3.ZERO
 var _fire_queued := 0.0          # a click waiting to fire (seconds left)
 var _fire_held := false
+var _web_mouse := false          # browser: left button comes from WebMouse instead
+var _web_last := {}
+var debug_events := {"left": 0, "right": 0}   # button presses Godot delivered
 var _aim_held := false
 var _aim_toggled := false
 var _aim_untoggling := false
@@ -78,6 +81,7 @@ func _ready() -> void:
 	collision_layer = Layers.PLAYER
 	collision_mask = Layers.WORLD | Layers.ENEMY
 	_spawn = global_position
+	_web_mouse = WebMouse.setup()
 
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
@@ -146,12 +150,17 @@ func _unhandled_input(event: InputEvent) -> void:
 	# physics tick), so a quick click is never lost, even in slow browsers or
 	# while the other button is held.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed:
+			debug_events.right += 1
 		_on_aim_button(event.pressed)
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		_fire_held = event.pressed
 		if event.pressed:
-			_fire_queued = FIRE_BUFFER
+			debug_events.left += 1
+		if not _web_mouse:
+			_fire_held = event.pressed
+			if event.pressed:
+				_fire_queued = FIRE_BUFFER
 		return
 	if dead:
 		return
@@ -179,6 +188,7 @@ func _physics_process(delta: float) -> void:
 	elif not dead and Input.is_action_just_pressed("jump"):
 		velocity.y = JUMP_VELOCITY
 
+	_poll_web_mouse()
 	var aiming := is_aiming()
 	aim_t = move_toward(aim_t, 1.0 if aiming else 0.0, delta * 6.0)
 
@@ -301,6 +311,33 @@ func _finish_reload() -> void:
 	var take := mini(slot.data.mag_size - slot.mag, slot.reserve)
 	slot.mag += take
 	slot.reserve -= take
+
+
+func _poll_web_mouse() -> void:
+	if not _web_mouse:
+		return
+	var st := WebMouse.poll()
+	if st.is_empty():
+		return
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED or _web_last.is_empty():
+		# Clicks made to grab the mouse must not fire.
+		_web_last = st
+		_fire_held = false
+		return
+	# Only the left button comes from the page: it is the one that goes
+	# missing while right mouse is held. Right mouse still uses Godot events.
+	_fire_held = (st.buttons & 1) != 0
+	if st.left_presses > _web_last.left_presses:
+		_fire_queued = FIRE_BUFFER
+	_web_last = st
+
+
+func debug_text() -> String:
+	var t := "WEB HOOK %s  GODOT CLICKS L%d R%d" % ["ON" if _web_mouse else "OFF", debug_events.left, debug_events.right]
+	if _web_mouse and not _web_last.is_empty():
+		t += "  PAGE CLICKS L%d R%d HELD %d" % [_web_last.left_presses, _web_last.right_presses, _web_last.buttons]
+	t += "  AIM %s  MAG %d" % ["ON" if is_aiming() else "OFF", weapon().mag]
+	return t
 
 
 ## Hold right mouse to aim, or tap it to toggle aim on and off (handy on
