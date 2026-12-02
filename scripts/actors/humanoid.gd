@@ -25,7 +25,7 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 		(mesh as MeshInstance3D).material_override = mat
 
 	var anim: AnimationPlayer = hero.find_child("AnimationPlayer", true, false)
-	for anim_name in ["idle", "walk", "run", "crouch_idle", "crouch_walk", "fall"]:
+	for anim_name in ["idle", "walk", "run", "crouch_idle", "crouch_walk", "fall", "car_sit"]:
 		if anim.has_animation(anim_name):
 			anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	anim.play("idle")
