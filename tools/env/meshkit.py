@@ -109,7 +109,7 @@ class Part:
                     cv0 + (cv1 - cv0) * (0.5 + (p.y - cy) / ext / 2)) for p in pts]
             self.face(pts, uvs)
 
-    def blob(self, center, radius, tile, seed=0, squash=1.0, segs=7, rows=4, jitter=0.18):
+    def blob(self, center, radius, tile, seed=0, squash=1.0, segs=7, rows=4, jitter=0.18, u_repeat=1):
         """Lumpy low-poly sphere (UV sphere with random radial jitter)."""
         import random
         rnd = random.Random(seed)
@@ -125,7 +125,7 @@ class Part:
                                         math.sin(th) * math.sin(ph) * k,
                                         -math.cos(th) * k * squash)))
             rings.append(ring)
-        self.loft(rings, tile)
+        self.loft(rings, tile, u_repeat=u_repeat)
         u0, v0, u1, v1 = self.rect(tile)
         top = c + Vector((0, 0, radius * squash * (1 + rnd.uniform(0, jitter))))
         bot = c - Vector((0, 0, radius * squash * 0.85))

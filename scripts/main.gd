@@ -12,6 +12,7 @@ const PickupScript := preload("res://scripts/combat/pickup.gd")
 const RESPAWN_DELAY := 3.0
 
 const GROUND_SIZE := 200.0
+const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
 var _player: CharacterBody3D
 var _hud: Control
@@ -179,11 +180,15 @@ func _add_street_life() -> void:
 				var r := rng.randf()
 				if r < 0.08:
 					continue
-				if r < 0.18:
+				if r < 0.15:
 					EnvProps.tree(self, "tree_dead", p, rng.randf() * TAU, rng.randf_range(0.8, 1.0))
 				else:
-					var tint := Color(1, 1, 1).lerp(Color(0.85, 0.95, 0.75), rng.randf())
-					EnvProps.tree(self, "tree_street", p, rng.randf() * TAU, rng.randf_range(0.85, 1.15), tint)
+					# tall street trees, crowns leaning out over the road
+					var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
+					var yaw := atan2(to_road.x, to_road.z) + rng.randf_range(-0.5, 0.5)
+					var kind: String = TALL_TREES[rng.randi() % TALL_TREES.size()]
+					var tint := Color(1, 1, 1).lerp(Color(0.82, 0.95, 0.72), rng.randf())
+					EnvProps.tree(self, kind, p, yaw, rng.randf_range(0.85, 1.15), tint)
 				EnvProps.add(self, "plants", "tree_pit", p + Vector3(0, 0.065, 0))
 				# a planter halfway to the next tree, now and then
 				if rng.randf() < 0.25:

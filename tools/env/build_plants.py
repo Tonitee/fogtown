@@ -82,6 +82,81 @@ def tree_street():
     return p
 
 
+def tree_tall(name, seed, height, fork, limbs, reach, lean=0.0):
+    """Tall city street tree (think plane / tipuana): a long bare trunk that
+    forks high up into a few long limbs, with broad flat leaf clusters on the
+    limb tips. The crown leans toward -Y (the road side, +Z in Godot) so the
+    canopy can arch over the street.
+
+    height: approx. top of crown; fork: trunk fork height;
+    limbs: list of (azimuth_deg, length_factor) for the main limbs, 0 deg = road side;
+    reach: horizontal spread of the limbs (m); lean: trunk lean toward the road (m).
+    Limbs pointing back toward the buildings (|azimuth| > 90) are kept short
+    so the crown doesn't push into the facades behind the sidewalk."""
+    p = part(name)
+    rnd = random.Random(seed)
+    # trunk: slight S-curve, leaning toward the road, root flare at the base
+    tpath = []
+    for i in range(5):
+        t = i / 4
+        tpath.append(Vector((math.sin(t * 2.4 + seed) * 0.12, -lean * t * t, fork * t)))
+    rings = []
+    for i, c in enumerate(tpath):
+        r = [0.46, 0.33, 0.3, 0.27, 0.25][i]
+        rings.append(ring(c, r, r * 0.92, 7, phase=i * 0.4))
+    p.loft(rings, "bark", u_repeat=1)
+    top = tpath[-1]
+    tips = []
+    for li, (az, lf) in enumerate(limbs):
+        a = math.radians(az + rnd.uniform(-12, 12)) - math.pi / 2   # 0 deg -> -Y
+        horiz = Vector((math.cos(a), math.sin(a), 0))
+        length = reach * lf
+        rise = (height - fork) * rnd.uniform(0.55, 0.8)
+        pts = [top]
+        for k in range(1, 4):
+            t = k / 3
+            # limbs leave steeply, then flatten out toward the tip
+            pts.append(top + horiz * length * (t ** 1.3) + Vector((0, 0, rise * math.sin(t * math.pi * 0.5))))
+            pts[-1] += Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(-0.2, 0.2)))
+        limb(p, pts, 0.22, 0.07, "bark", 5, seed * 10 + li)
+        tips.append((pts[-1], 1.0))
+        tips.append(((pts[2] + pts[3]) * 0.5 + Vector((0, 0, 0.6)), 0.8))   # fill along the limb
+        # one or two side branches from partway along the limb
+        for sb in range(rnd.randint(1, 2)):
+            base = pts[1 + sb]
+            sa = a + rnd.choice((-1, 1)) * rnd.uniform(0.6, 1.2)
+            sd = Vector((math.cos(sa), math.sin(sa), rnd.uniform(0.3, 0.7))).normalized()
+            sl = length * rnd.uniform(0.35, 0.55)
+            end = base + sd * sl
+            limb(p, [base, base + sd * sl * 0.5 + Vector((0, 0, 0.3)), end], 0.08, 0.035, "bark", 4,
+                 seed * 100 + li * 7 + sb)
+            tips.append((end, 0.75))
+    # leaf clusters: broad layered masses around every tip, overlapping so
+    # the crown reads as one canopy rather than separate pads
+    for ti, (tip, size) in enumerate(tips):
+        for k in range(3):
+            off = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-0.4, 0.6))) * 1.3 * size
+            r = rnd.uniform(1.7, 2.5) * size
+            p.blob(tip + off, r, "leaf_blob", seed=seed * 1000 + ti * 10 + k,
+                   squash=0.62, segs=8, rows=3, jitter=0.3, u_repeat=2)
+        # ragged hanging cards around the cluster rim
+        for k in range(4):
+            ca = rnd.uniform(0, 2 * math.pi)
+            cr = rnd.uniform(1.6, 2.4) * size
+            c = tip + Vector((math.cos(ca) * cr, math.sin(ca) * cr, -1.3 * size))
+            p.card(c, 2.2 * size, 2.0 * size, ca + math.pi / 2 + rnd.uniform(-0.4, 0.4), "leaf_card")
+    return p
+
+
+TALL_TREES = [
+    # name, seed, height, fork, limbs (azimuth from the road side, length), reach, lean
+    ("tree_tall_a", 3, 14.0, 5.5, [(-35, 1.0), (40, 0.9), (180, 0.35)], 5.5, 0.4),   # vase, two big limbs
+    ("tree_tall_b", 7, 15.0, 6.5, [(0, 1.2), (60, 0.6), (-90, 0.5)], 6.5, 1.0),       # leans far over the road
+    ("tree_tall_c", 11, 12.5, 4.5, [(-60, 0.9), (20, 1.0), (115, 0.5), (200, 0.3)], 5.0, 0.2),  # wide umbrella
+    ("tree_tall_d", 19, 11.0, 5.0, [(-20, 0.8), (150, 0.35)], 3.8, 0.5),               # younger, narrower
+]
+
+
 def tree_dead():
     p = part("tree_dead")
     rnd = random.Random(9)
@@ -187,7 +262,7 @@ def tree_pit():
 def main():
     reset_scene()
     mat = atlas_material("plants", os.path.join(ROOT, "models", "env", "plants_atlas.png"))
-    parts = [tree_street(), tree_dead(), tree_pine(), bush(), planter(), pot_plant(), weeds(), tree_pit()]
+    parts = [tree_tall(*t) for t in TALL_TREES] + [tree_street(), tree_dead(), tree_pine(), bush(), planter(), pot_plant(), weeds(), tree_pit()]
     export(parts, mat, os.path.join(ROOT, "models", "env", "plants.glb"))
 
 

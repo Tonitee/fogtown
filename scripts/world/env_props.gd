@@ -88,7 +88,8 @@ static func add_trunk_collider(parent: Node3D, pos: Vector3, radius: float, heig
 static func tree(parent: Node3D, kind: String, pos: Vector3, yaw := 0.0, scale := 1.0,
 		tint := Color.WHITE) -> void:
 	add(parent, "plants", kind, pos, yaw, material("plants", true, Color.WHITE, tint), scale)
-	add_trunk_collider(parent, pos, 0.25 * scale, 2.5 * scale)
+	var r := 0.4 if kind.begins_with("tree_tall") else 0.25
+	add_trunk_collider(parent, pos, r * scale, 3.0 * scale)
 
 
 static func car(parent: Node3D, pos: Vector3, yaw: float, paint: Color) -> void:
