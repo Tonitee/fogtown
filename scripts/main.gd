@@ -5,6 +5,7 @@ extends Node3D
 ## while we figure out the real level pipeline.
 
 const PSX_SHADER := preload("res://shaders/psx.gdshader")
+const GROUND_SHADER := preload("res://shaders/psx_ground.gdshader")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/ui/hud.gd")
 const PickupScript := preload("res://scripts/combat/pickup.gd")
@@ -104,11 +105,68 @@ func _add_static_box(size: Vector3, pos: Vector3, color: Color) -> void:
 	add_child(body)
 
 
+## Ground, streets and the crossing. Collision stays as simple slabs; the
+## visuals are textured surfaces (see tools/env/make_ground.py) tiled in world
+## space: dirt lots, two-lane asphalt, zebra crossings and a plain crossing.
 func _add_ground() -> void:
-	_add_static_box(Vector3(GROUND_SIZE, 1.0, GROUND_SIZE), Vector3(0, -0.5, 0), Color(0.3, 0.31, 0.28))
-	# A cross of darker "streets" so the space reads as a city block.
-	_add_static_box(Vector3(GROUND_SIZE, 0.05, 8.0), Vector3(0, 0.02, 0), Color(0.2, 0.2, 0.21))
-	_add_static_box(Vector3(8.0, 0.05, GROUND_SIZE), Vector3(0, 0.02, 0), Color(0.2, 0.2, 0.21))
+	_add_collision_box(Vector3(GROUND_SIZE, 1.0, GROUND_SIZE), Vector3(0, -0.5, 0))
+	_add_collision_box(Vector3(GROUND_SIZE, 0.05, 8.0), Vector3(0, 0.02, 0))
+	_add_collision_box(Vector3(8.0, 0.05, GROUND_SIZE), Vector3(0, 0.02, 0))
+	_add_surface(Vector3(GROUND_SIZE, 1.0, GROUND_SIZE), Vector3(0, -0.5, 0), _ground_mat("lot", Vector2(4, 4)))
+	var run := GROUND_SIZE * 0.5 - 7.0
+	var mid := 7.0 + run * 0.5
+	for e in [-1.0, 1.0]:
+		# road from the crossing out to the edge of the map
+		_add_surface(Vector3(8.0, 0.05, run), Vector3(0, 0.02, e * mid),
+				_ground_mat("road", Vector2(8, 4), Vector2(0.5, 0)))
+		_add_surface(Vector3(run, 0.05, 8.0), Vector3(e * mid, 0.02, 0),
+				_ground_mat("road", Vector2(8, 4), Vector2(0.5, 0), true))
+		# zebra crossings in line with the sidewalks (3 m, from 4 to 7 m out)
+		var near := 4.0 if e > 0 else -7.0
+		_add_surface(Vector3(8.0, 0.05, 3.0), Vector3(0, 0.02, e * 5.5),
+				_ground_mat("crosswalk", Vector2(8, 3), Vector2(0.5, -near / 3.0)))
+		_add_surface(Vector3(3.0, 0.05, 8.0), Vector3(e * 5.5, 0.02, 0),
+				_ground_mat("crosswalk", Vector2(8, 3), Vector2(0.5, -near / 3.0), true))
+	_add_surface(Vector3(8.0, 0.05, 8.0), Vector3(0, 0.02, 0), _ground_mat("asphalt", Vector2(4, 4)))
+
+
+var _ground_mats := {}
+
+
+func _ground_mat(tex: String, tile: Vector2, off := Vector2.ZERO, swap := false) -> ShaderMaterial:
+	var key := "%s|%s|%s|%s" % [tex, tile, off, swap]
+	if not _ground_mats.has(key):
+		var mat := ShaderMaterial.new()
+		mat.shader = GROUND_SHADER
+		mat.set_shader_parameter("albedo_texture", load("res://models/env/ground/%s.png" % tex))
+		mat.set_shader_parameter("tile_size", tile)
+		mat.set_shader_parameter("offset", off)
+		mat.set_shader_parameter("swap_axes", swap)
+		_ground_mats[key] = mat
+	return _ground_mats[key]
+
+
+func _add_collision_box(size: Vector3, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = size
+	shape.shape = box_shape
+	body.add_child(shape)
+	add_child(body)
+
+
+## Visual-only box with a given material, split into 4 m cells like the rest.
+func _add_surface(size: Vector3, pos: Vector3, mat: Material) -> void:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	_subdivide(box)
+	box.material = mat
+	mesh.mesh = box
+	mesh.position = pos
+	add_child(mesh)
 
 
 ## City blocks on a 16 m grid around the two crossing streets. Most lots get
@@ -159,17 +217,19 @@ func _add_vacant_lot(pos: Vector3, rng: RandomNumberGenerator) -> void:
 ## Sidewalks along both streets, lined with street trees in iron grates,
 ## the odd dead tree, concrete planters and weeds along the kerb.
 func _add_street_life() -> void:
-	var walk := Color(0.38, 0.37, 0.35)
-	var kerb := Color(0.46, 0.45, 0.42)
 	var half := GROUND_SIZE * 0.5
 	var run := half - 4.0          # each sidewalk stops at the crossing street
 	var mid := 4.0 + run * 0.5
 	for s in [-1.0, 1.0]:
+		# slab joints line up with the kerb edge (4 m from the street's middle)
+		var walk_mat := _ground_mat("sidewalk", Vector2(3, 3), Vector2(-(4.0 if s > 0 else -7.0) / 3.0, 0))
+		var walk_mat_ew := _ground_mat("sidewalk", Vector2(3, 3), Vector2(-(4.0 if s > 0 else -7.0) / 3.0, 0), true)
 		for e in [-1.0, 1.0]:
-			_add_flat(Vector3(3.0, 0.06, run), Vector3(s * 5.5, 0.03, e * mid), walk)
-			_add_flat(Vector3(run, 0.06, 3.0), Vector3(e * mid, 0.03, s * 5.5), walk)
-			_add_flat(Vector3(0.25, 0.08, run), Vector3(s * 4.1, 0.04, e * mid), kerb)
-			_add_flat(Vector3(run, 0.08, 0.25), Vector3(e * mid, 0.04, s * 4.1), kerb)
+			_add_surface(Vector3(3.0, 0.06, run), Vector3(s * 5.5, 0.03, e * mid), walk_mat)
+			# east-west sidewalks start at 7 m so they don't overlap the corner squares
+			_add_surface(Vector3(run - 3.0, 0.06, 3.0), Vector3(e * (mid + 1.5), 0.03, s * 5.5), walk_mat_ew)
+			_add_surface(Vector3(0.25, 0.08, run), Vector3(s * 4.1, 0.04, e * mid), _ground_mat("kerb", Vector2(1, 1), Vector2.ZERO, true))
+			_add_surface(Vector3(run, 0.08, 0.25), Vector3(e * mid, 0.04, s * 4.1), _ground_mat("kerb", Vector2(1, 1)))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	for along in range(-84, 85, 12):
