@@ -265,8 +265,9 @@ func _add_street_life() -> void:
 					EnvProps.tree(self, kind, p, yaw, rng.randf_range(0.85, 1.15), tint)
 				EnvProps.add(self, "plants", "tree_pit", p + Vector3(0, 0.065, 0))
 				# a planter halfway to the next tree, now and then
-				if rng.randf() < 0.25:
-					var q := p + (Vector3(0, 0, 6) if axis == 0 else Vector3(6, 0, 0))
+				var q := p + (Vector3(0, 0, 6) if axis == 0 else Vector3(6, 0, 0))
+				# (not out in the crossing: one used to sit on the zebra stripes)
+				if rng.randf() < 0.25 and absf(q.x if axis == 1 else q.z) > 8.0:
 					EnvProps.add(self, "plants", "planter", q, 0.0 if axis == 1 else PI / 2)
 					EnvProps.add_collider(self, q, 0.0 if axis == 1 else PI / 2,
 							[[Vector3(1.4, 0.5, 0.6), Vector3(0, 0.25, 0)]])

@@ -33,9 +33,18 @@ static func play(parent: Node, sound: String, pos: Variant = null, volume_db := 
 	player.play()
 
 
+## Sounds that loop seamlessly (the car's engine and tyre squeal).
+const LOOPS := ["engine", "skid"]
+
+
 static func stream(sound: String) -> AudioStreamWAV:
 	if not _cache.has(sound):
-		_cache[sound] = _make(_samples(sound))
+		var wav := _make(_samples(sound))
+		if sound in LOOPS:
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			wav.loop_begin = 0
+			wav.loop_end = wav.data.size() / 2
+		_cache[sound] = wav
 	return _cache[sound]
 
 
@@ -104,6 +113,16 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _whoosh(rng, 0.35)
 		"ghost_phase":
 			return _whoosh(rng, 0.5)
+		"engine":
+			return _engine(rng)
+		"skid":
+			return _skid(rng)
+		"car_door":
+			return _concat([_click(rng, 0.02), _shot(rng, 0.14, 0.15, 70.0, 0.7)])
+		"car_start":
+			return _concat([_starter(rng, 0.5), _shot(rng, 0.2, 0.1, 50.0, 0.6)])
+		"crash":
+			return _concat([_shot(rng, 0.35, 0.6, 60.0, 1.0), _click(rng, 0.05), _click(rng, 0.04)])
 	return _silence(0.05)
 
 
@@ -168,6 +187,48 @@ static func _whoosh(rng: RandomNumberGenerator, length: float) -> PackedFloat32A
 		var env := sin(PI * t / length)
 		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.05 + 0.25 * env)
 		out[i] = lp * 2.2 * env
+	return out
+
+
+## Idling straight-six: a low pulse train with a little rasp, 0.5 s long
+## and a whole number of cycles at every component so the loop has no seam.
+## Played back faster or slower (pitch_scale) for the revs.
+static func _engine(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var n := RATE / 2
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var phase := fmod(t * 60.0, 1.0)              # 60 Hz firing pulses
+		var pulse := exp(-phase * 7.0) * 2.0 - 0.45
+		var hum := sin(TAU * 30.0 * t) * 0.5 + sin(TAU * 120.0 * t) * 0.15
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.3
+		out[i] = (pulse * 0.32 + hum * 0.35 + lp * 0.12 * (0.5 + pulse * 0.5)) * 0.8
+	return out
+
+
+static func _skid(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var n := RATE / 2
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.6
+		out[i] = (lp * 0.4 + sin(TAU * 880.0 * t) * 0.12 + sin(TAU * 1320.0 * t) * 0.06) * 0.8
+	return out
+
+
+## Starter motor whirring before the engine catches.
+static func _starter(rng: RandomNumberGenerator, length: float) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var wob := 0.6 + 0.4 * sin(TAU * 9.0 * t)
+		out[i] = (signf(sin(TAU * 95.0 * t)) * 0.25 + rng.randf_range(-0.15, 0.15)) * wob * 0.7
 	return out
 
 
