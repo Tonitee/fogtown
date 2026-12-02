@@ -9,10 +9,12 @@ const PSX := preload("res://shaders/psx.gdshader")
 
 
 ## Returns {root, anim, skeleton, arms, reload_arms, material, hand_r, hand_l, head}.
-static func build(parent: Node3D, atlas: Texture2D) -> Dictionary:
+## `scene` swaps in another body built on the same skeleton and animations
+## (e.g. models/gangster/gangster.glb from tools/hero/build_gangster.py).
+static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SCENE) -> Dictionary:
 	var root := Node3D.new()
 	parent.add_child(root)
-	var hero := HERO_SCENE.instantiate()
+	var hero := scene.instantiate()
 	hero.rotation.y = PI  # modelled facing +Z; characters move along -Z
 	root.add_child(hero)
 
@@ -90,41 +92,6 @@ static func add_gun(hand: Node3D, kind: String) -> Node3D:
 		muzzle.position = Vector3(0, 0.21, 0.04)
 	gun.add_child(muzzle)
 	return muzzle
-
-
-static func add_fedora(head: Node3D, color: Color) -> void:
-	var hat := Node3D.new()
-	hat.position = Vector3(0, 0.2, 0)
-	head.add_child(hat)
-	var brim := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.17
-	bm.bottom_radius = 0.17
-	bm.height = 0.02
-	bm.radial_segments = 8
-	bm.material = psx_mat(color.darkened(0.2))
-	brim.mesh = bm
-	hat.add_child(brim)
-	var crown := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.085
-	cm.bottom_radius = 0.11
-	cm.height = 0.13
-	cm.radial_segments = 6
-	cm.material = psx_mat(color)
-	crown.mesh = cm
-	crown.position.y = 0.07
-	hat.add_child(crown)
-	var band := MeshInstance3D.new()
-	var bandm := CylinderMesh.new()
-	bandm.top_radius = 0.108
-	bandm.bottom_radius = 0.112
-	bandm.height = 0.03
-	bandm.radial_segments = 6
-	bandm.material = psx_mat(Color(0.08, 0.07, 0.06))
-	band.mesh = bandm
-	band.position.y = 0.025
-	hat.add_child(band)
 
 
 ## Loose magazine / shell meshes for the reload animations.

@@ -4,7 +4,8 @@ extends Enemy
 ## keeps a medium distance, strafes, and fires short bursts.
 ## Drops an ammo box on death.
 
-const ATLAS := preload("res://models/hero/gangster_atlas.png")
+const ATLAS := preload("res://models/gangster/gangster_atlas.png")
+const BODY := preload("res://models/gangster/gangster.glb")
 const PickupScript := preload("res://scripts/combat/pickup.gd")
 
 const SIGHT_RANGE := 30.0
@@ -46,9 +47,8 @@ func _build() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.9
 	add_child(shape)
-	_body = Humanoid.build(self, ATLAS)
+	_body = Humanoid.build(self, ATLAS, BODY)   # own suit + fedora mesh, hero rig
 	_muzzle = Humanoid.add_gun(_body.hand_r, "pistol")
-	Humanoid.add_fedora(_body.head, Color(0.16, 0.14, 0.13))
 	_idle_yaw = rotation.y
 	# The body node turns; the CharacterBody itself stays unrotated.
 	_body.root.rotation.y = rotation.y

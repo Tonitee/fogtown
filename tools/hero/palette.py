@@ -18,22 +18,8 @@ SWATCHES = [
     ("lip",          (0.62, 0.40, 0.34)),
 ]
 # Recoloured outfits for NPCs that reuse the hero's mesh and rig.
+# (The gangster has his own mesh now: see GANGSTER_SWATCHES below.)
 VARIANTS = {
-    # 1930s-style gangster: dark brown pinstripe suit, charcoal trousers,
-    # blood-red tie/accents, dark stubble instead of the blond beard.
-    "gangster": {
-        "jacket":       (0.20, 0.16, 0.13),
-        "jacket_panel": (0.33, 0.28, 0.23),
-        "jacket_dark":  (0.12, 0.10, 0.08),
-        "accent":       (0.55, 0.09, 0.08),
-        "zipper":       (0.70, 0.64, 0.50),
-        "denim":        (0.22, 0.22, 0.24),
-        "denim_dark":   (0.14, 0.14, 0.16),
-        "beard":        (0.20, 0.15, 0.12),
-        "skin":         (0.80, 0.62, 0.50),
-        "skin_shadow":  (0.66, 0.50, 0.40),
-        "shoe":         (0.20, 0.12, 0.07),
-    },
     # Deli counter clerk: white short-order shirt, maroon trim (matches the
     # coffee cups), charcoal work trousers, greying hair and moustache.
     # His apron and paper cap are separate props (scripts/world/deli_shop.gd).
@@ -55,6 +41,33 @@ VARIANTS = {
     },
 }
 INDEX = {name: i for i, (name, _) in enumerate(SWATCHES)}
+
+# The gangster has his own mesh (tools/hero/build_gangster.py) and atlas
+# (make_gangster_atlas.py) in the same 256 px layout: 16 painted tiles.
+GANGSTER_SWATCHES = [
+    ("skin",         (0.80, 0.64, 0.54)),
+    ("skin_shadow",  (0.64, 0.49, 0.42)),
+    ("hair",         (0.07, 0.06, 0.06)),   # slicked back with pomade
+    ("stubble",      (0.50, 0.43, 0.40)),   # blue-grey five o'clock shadow
+    ("suit",         (0.17, 0.17, 0.19)),   # charcoal pinstripe, double-breasted
+    ("suit_light",   (0.25, 0.25, 0.27)),   # shoulders / chest catch the light
+    ("suit_dark",    (0.10, 0.10, 0.11)),   # lapels, undersides
+    ("shirt",        (0.84, 0.81, 0.72)),   # cream shirt
+    ("tie",          (0.45, 0.07, 0.08)),   # oxblood silk tie
+    ("hat",          (0.09, 0.09, 0.10)),   # black felt fedora
+    ("hat_band",     (0.40, 0.07, 0.08)),   # oxblood band, matches the tie
+    ("shoe",         (0.05, 0.05, 0.05)),   # black leather spectators
+    ("spat",         (0.80, 0.77, 0.69)),   # cream spats over the shoes
+    ("accent",       (0.45, 0.85, 0.55)),   # sickly green carnation: the spirit pact
+    ("lip",          (0.56, 0.38, 0.35)),
+    ("button",       (0.62, 0.55, 0.40)),   # brass buttons, tie pin, ring
+]
+
+
+def use_swatches(swatches):
+    """Switch tile_rect/swatch_uv to another character's swatch list."""
+    INDEX.clear()
+    INDEX.update({name: i for i, (name, _) in enumerate(swatches)})
 ATLAS = 256
 HEAD_Z0, HEAD_Z1 = 1.545, 1.775   # head texture covers this height band
 

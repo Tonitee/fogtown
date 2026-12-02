@@ -60,7 +60,7 @@ def _frame(p0, p1):
 
 
 def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
-         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None, ring_weights=None):
+         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None, ring_weights=None, wfun=None):
     """Lofts rings along p0->p1.
 
     rings: list of (t, rx, ry[, cx, cy]) with t along the segment (0..1) and
@@ -70,6 +70,8 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
     uv: (u0, v0, u1, v1) atlas rect for a cylindrical unwrap instead of swatches;
         u runs around (front of the part at the middle), v along the rings.
     zfun: optional f(phi, ring_index) -> extra offset along the axis.
+    wfun: optional f(phi, ring_index) -> {bone: weight} (or None) per vertex,
+          e.g. a coat skirt whose hem follows the thighs.
     """
     p0, p1 = Vector(p0), Vector(p1)
     d, ex, ey = _frame(p0, p1)
@@ -88,7 +90,8 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
             verts.append(pos)
             # ring_weights {ring index: {bone: weight}} blends a seam ring
             # between two bones so neighbouring parts stay joined when bent
-            vbone.append((ring_weights or {}).get(ri, bone))
+            w = wfun(phi, ri) if wfun else None
+            vbone.append(w or (ring_weights or {}).get(ri, bone))
 
     def vid(ri, s):
         return base + ri * sides + (s % sides)
@@ -367,8 +370,8 @@ def build_body():
         ], ["sole", "shoe", "shoe", "shoe", "shoe"], "sole", "shoe")
 
 
-def make_mesh():
-    me = bpy.data.meshes.new("hero_mesh")
+def make_mesh(atlas_path=None, char="hero"):
+    me = bpy.data.meshes.new(f"{char}_mesh")
     me.from_pydata([tuple(v) for v in verts], [], faces)
     me.update()
     uvl = me.uv_layers.new(name="UVMap")
@@ -376,7 +379,7 @@ def make_mesh():
         poly.use_smooth = sm
         for li, uv in zip(poly.loop_indices, uvs):
             uvl.data[li].uv = uv
-    obj = bpy.data.objects.new("hero_body", me)
+    obj = bpy.data.objects.new(f"{char}_body", me)
     bpy.context.scene.collection.objects.link(obj)
     for b in BONES:
         obj.vertex_groups.new(name=b[0])
@@ -395,15 +398,15 @@ def make_mesh():
         radial = rel - axis.normalized() * rel.dot(axis.normalized())
         if radial.length > 0.02 and poly.normal.dot(radial) < -0.2:
             inward += 1
-    print(f"hero mesh: {len(me.vertices)} verts, {sum(len(p.vertices) - 2 for p in me.polygons)} tris, "
+    print(f"{char} mesh: {len(me.vertices)} verts, {sum(len(p.vertices) - 2 for p in me.polygons)} tris, "
           f"{inward} faces pointing inward")
 
-    mat = bpy.data.materials.new("hero_mat")
+    mat = bpy.data.materials.new(f"{char}_mat")
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(ATLAS_PATH)
+    tex.image = bpy.data.images.load(atlas_path or ATLAS_PATH)
     tex.interpolation = "Closest"
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 1.0
@@ -411,9 +414,9 @@ def make_mesh():
     return obj
 
 
-def make_armature():
-    arm = bpy.data.armatures.new("hero_rig")
-    rig = bpy.data.objects.new("hero", arm)
+def make_armature(name="hero"):
+    arm = bpy.data.armatures.new(f"{name}_rig")
+    rig = bpy.data.objects.new(name, arm)
     bpy.context.scene.collection.objects.link(rig)
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.mode_set(mode="EDIT")
@@ -625,10 +628,10 @@ def make_actions(rig):
         rig.animation_data.action = None
 
 
-def export():
+def export(out_path=None):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(
-        filepath=OUT_PATH,
+        filepath=out_path or OUT_PATH,
         export_format="GLB",
         export_yup=True,
         export_skins=True,
@@ -640,20 +643,24 @@ def export():
         export_def_bones=False,
         export_apply=False,
     )
-    print("exported", OUT_PATH)
+    print("exported", out_path or OUT_PATH)
 
 
-def main():
+def main(build=None, atlas_path=None, out_path=None, name="hero"):
+    """Builds a character on the shared skeleton and animation set.
+    Other characters (tools/hero/build_gangster.py) pass their own build
+    function, atlas and output path; bone names and actions stay identical,
+    so the game's aim/reload arm code works on every body."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = FPS
-    build_body()
-    body = make_mesh()
-    rig = make_armature()
+    (build or build_body)()
+    body = make_mesh(atlas_path, name)
+    rig = make_armature(name)
     body.parent = rig
     mod = body.modifiers.new("rig", "ARMATURE")
     mod.object = rig
     make_actions(rig)
-    export()
+    export(out_path)
     if "--render" in ARGS:
         import render_sheet
         render_sheet.render(rig, body, ARGS[ARGS.index("--render") + 1])
