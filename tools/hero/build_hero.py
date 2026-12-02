@@ -472,12 +472,25 @@ def pose_walk(p):
 
 
 def pose_run(p):
-    # sprint: long stride, high back-kick, hard arm pump with bent elbows,
-    # strong forward lean and a bouncy body
-    out = _gait(p, thigh=0.95, knee=1.75, arm=0.95, elbow=1.45, lean=0.30, bob=0.05, twist=0.14,
-                arm_out=0.16, pump=0.35)
-    out["hips"]["loc"] = (0, 0.05 * math.cos(2 * p) - 0.07, 0)
-    out["head"]["rot"] = (-0.32, 0.06 * math.sin(p), 0)   # eyes stay on the road
+    # relaxed street jog: upright chest, heel flicks high behind right after
+    # toe-off, short knee lift in front, elbows at ~90 deg held a bit wide,
+    # shoulders rolling with the stride
+    out = _gait(p, thigh=0.80, knee=0.0, arm=0.62, elbow=1.55, lean=0.12, bob=0.045, twist=0.20,
+                arm_out=0.24, pump=0.20)
+    out["hips"]["loc"] = (0, 0.045 * math.cos(2 * p) - 0.05, 0)
+    out["chest"]["rot"] = (0.0, -0.20 * 1.6 * math.sin(p), 0.05 * math.sin(p))
+    out["head"]["rot"] = (-0.10, 0.12 * math.sin(p), 0)
+    for side, k in (("L", 1), ("R", -1)):
+        ph = math.sin(p) * k
+        # back-kick: knee bend peaks while the thigh is still behind the body
+        kick = max(0.0, math.cos(p + 0.85) * k)
+        stance = 0.25 * max(0.0, -math.cos(p) * k) * max(0.0, 1 - abs(ph))
+        kn = 0.12 + 1.85 * kick ** 1.4 + stance
+        out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
+        th = out[f"thigh.{side}"]["rot"][0]
+        out[f"foot.{side}"] = {"rot": (0.35 * kick + 0.15 * ph, 0, 0)}
+        # hands swing slightly across the body on the forward swing
+        out[f"upper_arm.{side}"]["rot"] = (-0.62 * ph, 0.18 * max(0.0, -ph) * k, 0.24 * k)
     return out
 
 
