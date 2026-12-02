@@ -14,7 +14,8 @@ import sys
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
-from layout import PLANTS, PLANTS_SIZE, CAR, CAR_SIZE, BUILDING, BUILDING_SIZE  # noqa: E402
+from layout import (PLANTS, PLANTS_SIZE, CAR, CAR_SIZE, BUILDING, BUILDING_SIZE,  # noqa: E402
+                    RESIDENTIAL, RESIDENTIAL_SIZE, DELI, DELI_SIZE)
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 OUT = os.path.join(ROOT, "models", "env")
@@ -510,11 +511,295 @@ def paint_building():
     return cv
 
 
+# ================================================================== residential
+STUCCO = (150, 150, 150)   # neutral, tinted per building in game
+
+
+GLYPHS = {
+    "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
+    "2": ["111", "001", "111", "100", "111"], "3": ["111", "001", "011", "001", "111"],
+    "4": ["101", "101", "111", "001", "001"], "5": ["111", "100", "111", "001", "111"],
+    "$": ["011", "110", "010", "011", "110"], ".": ["0", "0", "0", "0", "1"],
+    "T": ["111", "010", "010", "010", "010"], "O": ["111", "101", "101", "101", "111"],
+    "A": ["010", "101", "111", "101", "101"], "S": ["011", "100", "010", "001", "110"],
+    "C": ["011", "100", "100", "100", "011"], "F": ["111", "100", "110", "100", "100"],
+    "E": ["111", "100", "110", "100", "111"], "D": ["110", "101", "101", "101", "110"],
+    "L": ["100", "100", "100", "100", "111"], "I": ["111", "010", "010", "010", "111"],
+    "M": ["101", "111", "111", "101", "101"], "N": ["101", "111", "111", "111", "101"],
+    "U": ["101", "101", "101", "101", "111"], " ": ["0", "0", "0", "0", "0"],
+}
+
+
+def glyph_text(cv, s, x, y, col, scale=1):
+    for ch in s:
+        g = GLYPHS[ch]
+        for gy, row in enumerate(g):
+            for gx, bit in enumerate(row):
+                if bit == "1":
+                    cv.rect(x + gx * scale, y + gy * scale, scale, scale, col)
+        x += (len(g[0]) + 1) * scale
+    return x
+
+
+def paint_residential():
+    cv = Canvas(RESIDENTIAL_SIZE)
+    rnd = random.Random(61)
+
+    def stucco(x0, y0, w, h):
+        n = [[rnd.random() for _ in range(w // 4 + 2)] for _ in range(h // 4 + 2)]
+        for y in range(h):
+            for x in range(w):
+                f = 0.95 + 0.06 * n[y // 4][x // 4] + (rnd.random() - 0.5) * 0.05
+                cv.put(x0 + x, y0 + y, shade(STUCCO, f), 0)
+        # rain streaks under where sills would be
+        for _ in range(6):
+            sx = rnd.randrange(w)
+            for y in range(rnd.randrange(h // 2), h):
+                if rnd.random() < 0.7:
+                    r, g, b, a = cv.get(x0 + sx, y0 + y)
+                    cv.put(x0 + sx, y0 + y, shade((r, g, b), 0.9), a)
+
+    ALU = (176, 178, 176)
+
+    def glass(x0, y0, w, h, lit):
+        for y in range(h):
+            for x in range(w):
+                c = mix((80, 90, 100), (30, 34, 40), y / h)
+                if lit:
+                    c = mix((214, 184, 120), (160, 120, 70), y / h)
+                elif (x - y) % 19 < 3:
+                    c = mix(c, (140, 150, 156), 0.4)
+                cv.put(x0 + x, y0 + y, c)
+
+    def window(x0, y0, kind):
+        wx, wy, ww, wh = x0 + 12, y0 + 16, 40, 28
+        glass(wx, wy, ww, wh, kind == "lit")
+        if kind == "shutter":
+            for y in range(wh * 6 // 10):
+                cv.rect(wx, wy + y, ww, 1, (196, 192, 180) if y % 2 else (168, 164, 154))
+        cv.rect(wx, wy, ww, 1, ALU)
+        cv.rect(wx, wy + wh - 1, ww, 1, ALU)
+        cv.rect(wx, wy, 1, wh, ALU)
+        cv.rect(wx + ww - 1, wy, 1, wh, ALU)
+        cv.rect(wx + ww // 2, wy, 1, wh, ALU)
+        cv.rect(wx - 2, wy + wh, ww + 4, 3, (186, 184, 176))     # sill
+        cv.rect(wx - 2, wy + wh + 3, ww + 4, 1, (96, 94, 90))
+
+    for name, kind in (("win", "dark"), ("win_lit", "lit"), ("win_shutter", "shutter")):
+        x0, y0, _, _ = RESIDENTIAL[name]
+        stucco(x0, y0, 64, 64)
+        window(x0, y0, kind)
+    stucco(*RESIDENTIAL["plain"])
+
+    for name, lit in (("balc_door", False), ("balc_door_lit", True)):
+        x0, y0, _, _ = RESIDENTIAL[name]
+        stucco(x0, y0, 64, 64)
+        dx, dy, dw, dh = x0 + 10, y0 + 8, 44, 56
+        glass(dx, dy, dw, dh, lit)
+        if lit:   # curtain drawn on one side
+            for y in range(dh):
+                for x in range(16):
+                    cv.put(dx + x, dy + y, (172, 150, 120) if (x // 3) % 2 else (150, 128, 100))
+        for fx in (0, dw // 2, dw - 1):
+            cv.rect(dx + fx, dy, 1, dh, ALU)
+        cv.rect(dx, dy, dw, 1, ALU)
+
+    # lobby: granite cladding, glass double door, steel canopy edge, street number
+    x0, y0, _, _ = RESIDENTIAL["lobby"]
+    for y in range(64):
+        for x in range(64):
+            cv.put(x0 + x, y0 + y, shade((70, 68, 70), 0.9 + rnd.random() * 0.2))
+    glass(x0 + 14, y0 + 16, 36, 48, True)
+    for fx in (14, 31, 32, 49):
+        cv.rect(x0 + fx, y0 + 16, 1, 48, (40, 40, 42))
+    cv.rect(x0 + 14, y0 + 16, 36, 1, (40, 40, 42))
+    cv.rect(x0 + 6, y0 + 8, 52, 5, (52, 54, 56))                 # canopy edge
+    cv.rect(x0 + 6, y0 + 13, 52, 1, (24, 24, 26))
+    cv.rect(x0 + 1, y0 + 22, 13, 9, (40, 40, 42))                # number plate beside the door
+    glyph_text(cv, "214", x0 + 2, y0 + 24, (210, 200, 160))
+
+    x0, y0, _, _ = RESIDENTIAL["ground_win"]
+    for y in range(64):
+        for x in range(64):
+            c = shade((74, 72, 74), 0.9 + rnd.random() * 0.2)
+            if y % 21 == 0 or x % 32 == 0:
+                c = (50, 50, 52)
+            cv.put(x0 + x, y0 + y, c)
+    glass(x0 + 16, y0 + 18, 32, 22, False)
+    for bx in range(18, 48, 5):
+        cv.rect(x0 + bx, y0 + 18, 1, 22, (110, 110, 114))
+
+    # railing (cut-out): top rail, glass-free steel bars, bottom rail
+    x0, y0, w, h = RESIDENTIAL["rail"]
+    cv.rect(x0, y0, w, h, (40, 40, 40), 0)
+    for x in range(w):
+        for y in (1, 2, h - 2):
+            cv.put(x0 + x, y0 + y, (150, 152, 154) if y == 1 else (90, 92, 94))
+    for x in range(0, w, 4):
+        for y in range(2, h - 1):
+            cv.put(x0 + x, y0 + y, (96, 98, 100))
+
+    def band(name, base, f0=1.1, f1=0.75):
+        x0, y0, w, h = RESIDENTIAL[name]
+        for y in range(h):
+            for x in range(w):
+                cv.put(x0 + x, y0 + y, shade(base, (f0 + (f1 - f0) * y / h) * (0.96 + rnd.random() * 0.08)))
+    band("slab", (176, 174, 168))
+    band("band", (164, 160, 152))
+    band("cap", (170, 168, 162))
+    cv.noise_rect(*RESIDENTIAL["cladding"], (70, 68, 70), 0.25, rnd)
+    x0, y0, w, h = RESIDENTIAL["cladding"]
+    for x in range(w):
+        cv.put(x0 + x, y0, (110, 108, 108))
+    cv.noise_rect(*RESIDENTIAL["slab_under"], (150, 148, 142), 0.12, rnd)
+    cv.noise_rect(*RESIDENTIAL["roof"], (86, 86, 84), 0.3, rnd)
+    cv.noise_rect(*RESIDENTIAL["steel"], (60, 62, 64), 0.3, rnd)
+
+    x0, y0, _, _ = RESIDENTIAL["ac"]
+    cv.rect(x0, y0, 32, 32, (196, 194, 186))
+    for y in range(6, 26, 3):
+        cv.rect(x0 + 4, y0 + y, 24, 1, (120, 120, 116))
+    cv.rect(x0 + 2, y0 + 28, 28, 2, (110, 104, 90))               # rust drip
+    x0, y0, _, _ = RESIDENTIAL["ac_side"]
+    cv.rect(x0, y0, 32, 32, (176, 174, 166))
+    for y in range(4, 28, 2):
+        for x in range(4, 28, 2):
+            cv.put(x0 + x, y0 + y, (90, 90, 88))
+
+    x0, y0, _, _ = RESIDENTIAL["hut"]
+    stucco(x0, y0, 64, 64)
+    cv.rect(x0 + 20, y0 + 16, 24, 48, (70, 74, 78))
+    cv.rect(x0 + 22, y0 + 18, 20, 44, (84, 88, 92))
+    cv.rect(x0 + 38, y0 + 40, 2, 3, (190, 190, 190))
+    return cv
+
+
+# ======================================================================== deli
+def paint_deli():
+    cv = Canvas(DELI_SIZE)
+    rnd = random.Random(71)
+    x0, y0, w, h = DELI["floor"]
+    for y in range(h):
+        for x in range(w):
+            black = ((x // 8) + (y // 8)) % 2 == 0
+            c = (40, 40, 42) if black else (196, 192, 180)
+            if x % 8 == 7 or y % 8 == 7:
+                c = (110, 108, 100)
+            cv.put(x0 + x, y0 + y, shade(c, 0.93 + rnd.random() * 0.1))
+    cv.noise_rect(*DELI["wall"], (196, 184, 152), 0.08, rnd)
+    x0, y0, w, h = DELI["wainscot"]
+    for y in range(h):
+        for x in range(w):
+            c = (64, 104, 84) if (x % 8 != 7 and y % 8 != 7) else (170, 170, 156)
+            if x % 8 < 2 and y % 8 < 2:
+                c = shade(c, 1.25)       # glaze highlight
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = DELI["trim"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((84, 56, 36), 1.15 - 0.4 * y / h))
+    x0, y0, w, h = DELI["ceiling"]
+    for y in range(h):
+        for x in range(w):
+            d = math.hypot((x % 16) - 7.5, (y % 16) - 7.5)
+            c = (176, 172, 160) if d < 4 or 6 < d < 7 else (150, 146, 136)
+            cv.put(x0 + x, y0 + y, c)
+    # counter front: wood base, glass pastry case on top
+    x0, y0, w, h = DELI["counter"]
+    for y in range(h):
+        for x in range(w):
+            if y < 14:
+                c = mix((70, 80, 84), (40, 44, 48), y / 14)          # glass case
+            else:
+                c = (102, 66, 40) if (x // 16 + (1 if y > 23 else 0)) % 2 else (92, 58, 36)
+                if x % 16 == 0 or y in (14, 23, 31):
+                    c = (60, 38, 24)
+            cv.put(x0 + x, y0 + y, c)
+    for i in range(10):                                         # pastries and bread
+        px, py = 3 + i * 6, 7 + (i % 2)
+        cv.rect(x0 + px, y0 + py, 4, 3, (196, 150, 84) if i % 3 else (170, 110, 60))
+        cv.rect(x0 + px, y0 + py, 4, 1, (220, 186, 120))
+    cv.rect(x0, y0 + 12, w, 2, (180, 182, 184))                 # chrome shelf edge
+    x0, y0, w, h = DELI["counter_top"]
+    for y in range(h):
+        for x in range(w):
+            c = (206, 204, 196)
+            if (x + y * 2) % 13 == 0 or rnd.random() < 0.06:
+                c = (160, 158, 154)                             # marble veins
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = DELI["wood"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((104, 70, 44), 0.85 + 0.25 * math.sin(x * 0.7 + y * 0.1) ** 2))
+    # shelves with goods
+    x0, y0, w, h = DELI["shelf"]
+    cv.rect(x0, y0, w, h, (60, 42, 28))
+    for row in range(3):
+        sy = y0 + 2 + row * 10
+        cv.rect(x0, sy + 8, w, 2, (110, 76, 48))
+        x = 2
+        while x < w - 4:
+            kind = rnd.randrange(4)
+            col = [(170, 40, 36), (210, 190, 120), (60, 110, 70), (200, 140, 60)][kind]
+            hgt = [6, 5, 7, 4][kind]
+            wid = [3, 4, 2, 6][kind]
+            cv.rect(x0 + x, sy + 8 - hgt, wid, hgt, col)
+            cv.rect(x0 + x, sy + 8 - hgt, wid, 1, shade(col, 1.3))
+            x += wid + 1
+    # chalk menu board
+    x0, y0, w, h = DELI["menu"]
+    cv.rect(x0, y0, w, h, (96, 64, 40))
+    cv.rect(x0 + 2, y0 + 2, w - 4, h - 4, (34, 40, 36))
+    chalk = (226, 224, 210)
+    glyph_text(cv, "MENU", x0 + 22, y0 + 4, (230, 200, 120))
+    glyph_text(cv, "TOAST", x0 + 6, y0 + 13, chalk)
+    glyph_text(cv, "$2", x0 + 48, y0 + 13, chalk)
+    glyph_text(cv, "COFFEE", x0 + 6, y0 + 21, chalk)
+    glyph_text(cv, "$1", x0 + 48, y0 + 21, chalk)
+    # espresso machine
+    x0, y0, w, h = DELI["coffee"]
+    cv.rect(x0, y0, w, h, (176, 178, 182))
+    cv.rect(x0 + 2, y0 + 4, 28, 10, (150, 40, 34))
+    cv.rect(x0 + 6, y0 + 16, 4, 6, (40, 40, 42))
+    cv.rect(x0 + 22, y0 + 16, 4, 6, (40, 40, 42))
+    cv.rect(x0 + 5, y0 + 24, 6, 4, (230, 226, 216))             # cups
+    cv.rect(x0 + 21, y0 + 24, 6, 4, (230, 226, 216))
+    cv.rect(x0 + 13, y0 + 8, 6, 3, (230, 210, 120))
+    # drinks cooler
+    x0, y0, w, h = DELI["cooler"]
+    cv.rect(x0, y0, w, h, (200, 200, 204))
+    for row in range(4):
+        for i in range(6):
+            col = [(170, 40, 40), (60, 120, 180), (230, 200, 70), (70, 150, 80)][(row + i) % 4]
+            cv.rect(x0 + 3 + i * 4, y0 + 4 + row * 7, 3, 5, col)
+    for x in range(w):
+        if (x * 3) % 11 < 2:
+            for y in range(h):
+                r, g, b, a = cv.get(x0 + x, y0 + y)
+                cv.put(x0 + x, y0 + y, mix((r, g, b), (230, 240, 245), 0.3))
+    cv.noise_rect(*DELI["table"], (190, 186, 172), 0.08, rnd)
+    cv.noise_rect(*DELI["chrome"], (180, 182, 186), 0.12, rnd)
+    cv.noise_rect(*DELI["vinyl"], (150, 36, 32), 0.15, rnd)
+    cv.rect(*DELI["lamp"], (250, 226, 160))
+    cv.noise_rect(*DELI["frame"], (52, 58, 54), 0.15, rnd)
+    x0, y0, w, h = DELI["window_in"]
+    for y in range(h):
+        for x in range(w):
+            c = mix((176, 178, 180), (130, 132, 134), y / h)
+            if x % 24 in (0, 23) or y in (0, h - 1):
+                c = (52, 58, 54)
+            cv.put(x0 + x, y0 + y, c)
+    glyph_text(cv, "DELI", x0 + 4, y0 + 5, (60, 64, 60))        # sign letters seen backwards would be fussy; keep it simple
+    return cv
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     paint_plants().img.save(os.path.join(OUT, "plants_atlas.png"))
     paint_car().img.save(os.path.join(OUT, "car_atlas.png"))
     paint_building().img.save(os.path.join(OUT, "building_atlas.png"))
+    paint_residential().img.save(os.path.join(OUT, "residential_atlas.png"))
+    paint_deli().img.save(os.path.join(OUT, "deli_atlas.png"))
     print("textures written to", OUT)
 
 

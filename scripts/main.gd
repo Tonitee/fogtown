@@ -181,13 +181,17 @@ func _add_buildings() -> void:
 		Color(0.48, 0.27, 0.2), Color(0.42, 0.3, 0.24), Color(0.36, 0.34, 0.31),
 		Color(0.5, 0.36, 0.26), Color(0.4, 0.22, 0.18),
 	]
+	var stuccos := [
+		Color("8c8270"), Color("7a8a8c"), Color("9a8a6e"), Color("86786c"),
+	]
 	for gx in range(-5, 6):
 		for gz in range(-5, 6):
 			if gx == 0 or gz == 0:
 				continue  # leave the streets clear
 			# pull each lot 4 m toward the streets so buildings line the sidewalks
 			var pos := Vector3(gx * 16.0 - signf(gx) * 4.0, 0, gz * 16.0 - signf(gz) * 4.0)
-			if rng.randf() < 0.25:
+			var deli := gx == -1 and gz == 1  # the deli on the corner by spawn
+			if rng.randf() < 0.25 and not deli:
 				_add_vacant_lot(pos, rng)
 				continue
 			var yaw: float
@@ -195,7 +199,13 @@ func _add_buildings() -> void:
 				yaw = -signf(gx) * PI / 2  # face the north-south street
 			else:
 				yaw = PI if gz > 0 else 0.0  # face the east-west street
-			EnvProps.tenement(self, pos, yaw, bricks[rng.randi() % bricks.size()])
+			var colour_roll := rng.randi()
+			if deli:
+				EnvProps.tenement_deli(self, pos, yaw, bricks[colour_roll % bricks.size()])
+			elif posmod(gx * 7 + gz * 13, 3) == 0:
+				EnvProps.residential(self, pos, yaw, stuccos[colour_roll % stuccos.size()])
+			else:
+				EnvProps.tenement(self, pos, yaw, bricks[colour_roll % bricks.size()])
 			# potted plants either side of the shop door
 			var front := Vector3(sin(yaw), 0, cos(yaw))
 			var side := Vector3(cos(yaw), 0, -sin(yaw))
