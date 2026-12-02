@@ -50,6 +50,8 @@ def wall(p, face, z0, z1, tiles, x_from=0.0, x_to=2 * H, out=0.0):
     n = r.cross(UP)               # outward normal
     bw = (x_to - x_from) / len(tiles)
     for i, t in enumerate(tiles):
+        if t is None:
+            continue      # left open for something custom (e.g. the deli doorway)
         a = o + r * (x_from + i * bw) + n * out
         b = a + r * bw
         p.quad(a + UP * z0, b + UP * z0, b + UP * z1, a + UP * z1, t)
@@ -78,10 +80,44 @@ def window_tile(face, floor, bay):
     return "win_lit" if h in (2, 7) else ("win_shade" if h in (4, 9) else "win")
 
 
-def build_main():
-    p = Part("tenement", BUILDING, BUILDING_SIZE)
+DOOR_HALF = 0.75     # walk-in deli doorway: 1.5 m wide ...
+DOOR_TOP = 2.3       # ... and 2.3 m tall, centred on the middle bay
+WALL_T = 0.2         # wall thickness shown in the doorway reveal
+
+
+def open_door_bay(p):
+    """Middle front bay of the walk-in deli: the shop-door tile with a real
+    opening cut where the painted door is, plus the reveal (jambs, head)."""
+    bw = 2 * H / 3
+    bx0 = -bw / 2
+    y = -H
+
+    def piece(x0, x1, z0, z1):
+        a0, a1 = (x0 - bx0) / bw, (x1 - bx0) / bw
+        p.quad(Vector((x0, y, z0)), Vector((x1, y, z0)), Vector((x1, y, z1)), Vector((x0, y, z1)),
+               "shop_door", sub=(a0, z0 / GROUND, a1, z1 / GROUND))
+    piece(bx0, -DOOR_HALF, 0, GROUND)
+    piece(DOOR_HALF, -bx0, 0, GROUND)
+    piece(-DOOR_HALF, DOOR_HALF, DOOR_TOP, GROUND)
+    yi = y + WALL_T
+    for x, n in ((-DOOR_HALF, 1), (DOOR_HALF, -1)):      # jambs face into the opening
+        a, b = Vector((x, y, 0)), Vector((x, yi, 0))
+        quad = [a, b, b + UP * DOOR_TOP, a + UP * DOOR_TOP]
+        if n < 0:
+            quad = [b, a, a + UP * DOOR_TOP, b + UP * DOOR_TOP]
+        p.quad(*quad, "steel")
+    p.quad(Vector((-DOOR_HALF, yi, DOOR_TOP)), Vector((DOOR_HALF, yi, DOOR_TOP)),
+           Vector((DOOR_HALF, y, DOOR_TOP)), Vector((-DOOR_HALF, y, DOOR_TOP)), "steel")
+
+
+def build_main(name="tenement", walk_in=False):
+    p = Part(name, BUILDING, BUILDING_SIZE)
     # ground floor
-    wall(p, "front", 0, GROUND, ["shop", "shop_door", "entry"])
+    if walk_in:
+        wall(p, "front", 0, GROUND, ["shop", None, "entry"])
+        open_door_bay(p)
+    else:
+        wall(p, "front", 0, GROUND, ["shop", "shop_door", "entry"])
     wall(p, "right", 0, GROUND, ["side_low", "brick", "side_low"])
     wall(p, "back", 0, GROUND, ["side_low", "brick", "side_low"])
     wall(p, "left", 0, GROUND, ["brick", "side_low", "brick"])
@@ -192,7 +228,7 @@ def build_escape():
 def main():
     reset_scene()
     mat = atlas_material("building", os.path.join(ROOT, "models", "env", "building_atlas.png"))
-    export([build_main(), build_escape()], mat, os.path.join(ROOT, "models", "env", "building.glb"))
+    export([build_main(), build_main("tenement_deli", walk_in=True), build_escape()], mat, os.path.join(ROOT, "models", "env", "building.glb"))
 
 
 main()
