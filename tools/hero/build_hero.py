@@ -469,39 +469,44 @@ def pose_run(p):
 
 
 def _crouch(walk_p=None):
-    """Knees deeply bent with the feet kept flat under the hips."""
+    """Sneaking half-crouch: knees half bent, back hunched well forward, head
+    up to watch ahead, arms hanging loose in front. Feet stay flat."""
     out = {
-        "hips": {"loc": (0, -0.34, -0.06)},
-        "spine": {"rot": (0.38, 0, 0)},
-        "chest": {"rot": (0.12, 0, 0)},
-        "neck": {"rot": (-0.20, 0, 0)},
-        "head": {"rot": (-0.28, 0, 0)},
-        "upper_arm.L": {"rot": (0.35, 0, 0.18)},
-        "upper_arm.R": {"rot": (0.35, 0, -0.18)},
-        "forearm.L": {"rot": (0.95, 0, 0)},
-        "forearm.R": {"rot": (0.95, 0, 0)},
+        "hips": {"loc": (0, -0.16, -0.10)},
+        "spine": {"rot": (0.50, 0, 0)},
+        "chest": {"rot": (0.28, 0, 0)},
+        "neck": {"rot": (-0.30, 0, 0)},
+        "head": {"rot": (-0.32, 0, 0)},
+        "upper_arm.L": {"rot": (0.95, 0, 0.12)},
+        "upper_arm.R": {"rot": (0.95, 0, -0.12)},
+        "forearm.L": {"rot": (0.30, 0, 0)},
+        "forearm.R": {"rot": (0.30, 0, 0)},
     }
     for side, k in (("L", 1), ("R", -1)):
-        th, kn = 1.10, 1.90
+        th, kn = 0.75, 1.15
         if walk_p is not None:
             ph = math.sin(walk_p) * k
-            th += 0.38 * ph
-            kn += 0.30 * max(0.0, math.cos(walk_p) * k) - 0.10 * max(0.0, -math.cos(walk_p) * k)
-        out[f"thigh.{side}"] = {"rot": (th, 0, 0.08 * k)}
+            th += 0.34 * ph
+            kn += 0.45 * max(0.0, math.cos(walk_p) * k)       # lift the foot as it swings
+        out[f"thigh.{side}"] = {"rot": (th, 0, 0.10 * k)}     # slightly wide stance
         out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
         out[f"foot.{side}"] = {"rot": (kn - th - 0.05, 0, 0)}
     if walk_p is not None:
-        out["hips"]["loc"] = (0, -0.34 + 0.012 * math.cos(2 * walk_p), -0.06)
-        out["hips"]["rot"] = (0, 0.07 * math.sin(walk_p), 0)
+        sp = math.sin(walk_p)
+        out["hips"]["loc"] = (0, -0.16 + 0.015 * math.cos(2 * walk_p), -0.10)
+        out["hips"]["rot"] = (0, 0.06 * sp, 0.03 * math.cos(walk_p))
+        out["chest"]["rot"] = (0.28, -0.06 * sp, 0)
         for side, k in (("L", 1), ("R", -1)):
-            out[f"upper_arm.{side}"]["rot"] = (0.35 - 0.25 * math.sin(walk_p) * k, 0, 0.18 * k)
+            # loose arms that swing a little, opposite to the legs
+            out[f"upper_arm.{side}"]["rot"] = (0.95 - 0.18 * sp * k, 0, 0.12 * k)
+            out[f"forearm.{side}"]["rot"] = (0.30 + 0.12 * max(0.0, sp * k), 0, 0)
     return out
 
 
 def pose_crouch_idle(p):
     out = _crouch()
-    out["chest"]["rot"] = (0.12 + 0.02 * math.sin(p), 0, 0)
-    out["hips"]["loc"] = (0, -0.34 + 0.004 * math.sin(p), -0.06)
+    out["chest"]["rot"] = (0.28 + 0.02 * math.sin(p), 0, 0)
+    out["hips"]["loc"] = (0, -0.16 + 0.004 * math.sin(p), -0.10)
     return out
 
 
@@ -560,7 +565,7 @@ def pose_land(p):
 
 ANIMS = [
     ("idle", pose_idle, 2.4), ("walk", pose_walk, 0.8), ("run", pose_run, 0.62),
-    ("crouch_idle", pose_crouch_idle, 2.4), ("crouch_walk", pose_crouch_walk, 1.0),
+    ("crouch_idle", pose_crouch_idle, 2.4), ("crouch_walk", pose_crouch_walk, 1.1),
     ("jump", pose_jump, 0.5), ("fall", pose_fall, 0.8), ("land", pose_land, 0.4),
 ]
 

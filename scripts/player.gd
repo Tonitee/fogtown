@@ -22,11 +22,11 @@ const AIM_SENSITIVITY := 0.0018
 # Ground speed (m/s) at which each animation plays at 1x, so feet don't skate.
 const WALK_ANIM_SPEED := 2.2
 const RUN_ANIM_SPEED := 5.0
-const CROUCH_ANIM_SPEED := 0.9
+const CROUCH_ANIM_SPEED := 1.0
 
 # Movement feel. Speeds ramp up and down instead of snapping, so running has
 # momentum and you keep it through a jump.
-const CROUCH_SPEED := 1.3
+const CROUCH_SPEED := 1.5
 const ACCEL_WALK := 22.0        # m/s^2 speeding up at walk pace
 const ACCEL_RUN := 12.0         # sprint takes ~0.5 s to reach full speed
 const DECEL := 26.0             # stopping on the ground
@@ -39,8 +39,8 @@ const COYOTE_TIME := 0.10       # can still jump just after running off a ledge
 const JUMP_BUFFER := 0.12       # Space pressed just before landing still jumps
 const HARD_LANDING := 7.5       # fall speed (m/s) that makes a landing heavy
 const STAND_HEIGHT := 1.8
-const CROUCH_HEIGHT := 1.2
-const CAM_HEIGHT := Vector2(1.55, 1.05)   # (standing, crouched)
+const CROUCH_HEIGHT := 1.35
+const CAM_HEIGHT := Vector2(1.55, 1.2)   # (standing, crouched)
 
 const FIRE_BUFFER := 0.2        # a click during cooldown still fires right after
 const AIM_TAP_MS := 250          # shorter right-click = toggle aim
