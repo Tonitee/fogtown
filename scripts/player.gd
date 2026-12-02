@@ -1,6 +1,7 @@
 extends CharacterBody3D
 ## The protagonist: movement, third-person camera and gunplay.
-## WASD / arrows move, Shift runs, Space jumps.
+## WASD / arrows move, Shift runs, Space jumps (hold for a higher jump),
+## Ctrl or C crouches (hold).
 ## Right mouse aims over the shoulder (hold, or tap to toggle), left mouse shoots, R reloads,
 ## 1 / 2 or the mouse wheel switch weapons.
 ## Click the game to capture the mouse; Esc releases it.
@@ -21,6 +22,25 @@ const AIM_SENSITIVITY := 0.0018
 # Ground speed (m/s) at which each animation plays at 1x, so feet don't skate.
 const WALK_ANIM_SPEED := 2.2
 const RUN_ANIM_SPEED := 5.0
+const CROUCH_ANIM_SPEED := 0.9
+
+# Movement feel. Speeds ramp up and down instead of snapping, so running has
+# momentum and you keep it through a jump.
+const CROUCH_SPEED := 1.3
+const ACCEL_WALK := 22.0        # m/s^2 speeding up at walk pace
+const ACCEL_RUN := 12.0         # sprint takes ~0.5 s to reach full speed
+const DECEL := 26.0             # stopping on the ground
+const AIR_ACCEL := 5.0          # small steering in the air
+const GRAVITY_UP := 14.0        # rising; jump peaks at about 0.9 m
+const GRAVITY_DOWN := 25.0      # falling is faster than rising, less floaty
+const GRAVITY_CUT := 32.0       # rising with Space let go: short hop
+const MAX_FALL := 30.0
+const COYOTE_TIME := 0.10       # can still jump just after running off a ledge
+const JUMP_BUFFER := 0.12       # Space pressed just before landing still jumps
+const HARD_LANDING := 7.5       # fall speed (m/s) that makes a landing heavy
+const STAND_HEIGHT := 1.8
+const CROUCH_HEIGHT := 1.2
+const CAM_HEIGHT := Vector2(1.55, 1.05)   # (standing, crouched)
 
 const FIRE_BUFFER := 0.2        # a click during cooldown still fires right after
 const AIM_TAP_MS := 250          # shorter right-click = toggle aim
@@ -72,6 +92,18 @@ var _aim_held := false
 var _aim_toggled := false
 var _aim_untoggling := false
 var _aim_press_time := 0
+
+var crouching := false
+var _shape: CollisionShape3D
+var _coyote := 0.0
+var _jump_buffer := 0.0
+var _jumped := false             # in the air because of a jump (not a ledge)
+var _was_on_floor := true
+var _air_speed := 0.0            # fastest fall speed during this airtime
+var _land_t := 0.0               # > 0 while the landing squat plays
+var _land_hard := false          # big drop: slows you down for a moment
+var _cam_h := 1.55
+var _lean := Vector2.ZERO        # (pitch, roll) of the body from speed and turns
 
 
 func _ready() -> void:
@@ -173,6 +205,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
+	_pre_move(delta)
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
@@ -186,22 +219,34 @@ func _physics_process(delta: float) -> void:
 	var dir := (_pivot.global_transform.basis * Vector3(input.x, 0, input.y))
 	dir.y = 0
 	dir = dir.normalized()
-	var running := Input.is_action_pressed("run") and not aiming
+	var running := Input.is_action_pressed("run") and not aiming and not crouching
 	var speed := AIM_SPEED if aiming else (RUN_SPEED if running else WALK_SPEED)
+	if crouching:
+		speed = minf(speed, CROUCH_SPEED)
+	if _land_hard and _land_t > 0.2:
+		speed *= 0.4                 # a heavy landing costs a moment
 
 	var combat_facing := aim_t > 0.05 or _arms_up > 0.0
-	if dir != Vector3.ZERO:
-		velocity.x = dir.x * speed
-		velocity.z = dir.z * speed
-		if not combat_facing:
-			_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), 10.0 * delta)
-	else:
-		velocity.x = move_toward(velocity.x, 0, speed)
-		velocity.z = move_toward(velocity.z, 0, speed)
+	var flat := Vector3(velocity.x, 0, velocity.z)
+	var target := dir * speed
+	var accel := DECEL
+	if not is_on_floor():
+		accel = AIR_ACCEL
+	elif dir != Vector3.ZERO:
+		accel = ACCEL_RUN if running and flat.length() > WALK_SPEED * 0.9 else ACCEL_WALK
+		if flat.dot(target) < 0.0:
+			accel = DECEL            # reversing: brake first
+	flat = flat.move_toward(target, accel * delta)
+	velocity.x = flat.x
+	velocity.z = flat.z
+	if dir != Vector3.ZERO and not combat_facing:
+		var turn := 7.0 if running else 10.0
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), turn * delta)
 	if combat_facing and not dead:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, _pivot.rotation.y, 18.0 * delta)
 
 	move_and_slide()
+	_post_move(delta)
 	_update_camera(delta)
 	_update_aim_point()
 	_update_arms(delta)
@@ -240,7 +285,8 @@ func _tick_timers(delta: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	_pivot.global_position = global_position + Vector3(0, 1.55, 0)
+	_cam_h = lerpf(_cam_h, CAM_HEIGHT.y if crouching else CAM_HEIGHT.x, minf(1.0, delta * 10.0))
+	_pivot.global_position = global_position + Vector3(0, _cam_h, 0)
 	var e := aim_t * aim_t * (3.0 - 2.0 * aim_t)  # smoothstep
 	_spring.spring_length = lerpf(CAM_DISTANCE.x, CAM_DISTANCE.y, e)
 	_spring.position.x = lerpf(CAM_SHOULDER.x, CAM_SHOULDER.y, e)
@@ -420,6 +466,8 @@ func _die() -> void:
 
 func respawn() -> void:
 	dead = false
+	if crouching:
+		_set_crouch(false)
 	_aim_toggled = false
 	_fire_queued = 0.0
 	health = MAX_HEALTH
@@ -459,8 +507,17 @@ func _update_animation() -> void:
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
 	var anim := "idle"
 	var anim_speed := 1.0
-	if not is_on_floor():
-		anim = "jump"
+	var blend := 0.15
+	if not is_on_floor() and (_jumped or velocity.y < -2.0):
+		anim = "jump" if velocity.y > 0.5 else "fall"
+		blend = 0.1 if anim == "jump" else 0.3
+	elif _land_t > 0.0:
+		anim = "land"
+		blend = 0.05
+	elif crouching:
+		anim = "crouch_walk" if ground_speed > 0.3 else "crouch_idle"
+		anim_speed = ground_speed / CROUCH_ANIM_SPEED if anim == "crouch_walk" else 1.0
+		blend = 0.2
 	elif ground_speed > (WALK_SPEED + RUN_SPEED) * 0.5:
 		anim = "run"
 		anim_speed = ground_speed / RUN_ANIM_SPEED
@@ -468,5 +525,100 @@ func _update_animation() -> void:
 		anim = "walk"
 		anim_speed = ground_speed / WALK_ANIM_SPEED
 	if _anim.current_animation != anim:
-		_anim.play(anim, 0.15)
+		_anim.play(anim, blend)
 	_anim.speed_scale = anim_speed
+
+
+## Jump timing, gravity and crouch, run before the movement code each tick.
+func _pre_move(delta: float) -> void:
+	if _shape == null:
+		_setup_crouch()
+	var on_floor := is_on_floor()
+	_coyote = COYOTE_TIME if on_floor else maxf(_coyote - delta, 0.0)
+	_jump_buffer = maxf(_jump_buffer - delta, 0.0)
+	_land_t = maxf(_land_t - delta, 0.0)
+	if not dead and Input.is_action_just_pressed("jump"):
+		_jump_buffer = JUMP_BUFFER
+
+	# Crouch while the key is held; stand back up only where there is headroom.
+	var want_crouch := not dead and Input.is_action_pressed("crouch") and on_floor
+	if crouching and _jump_buffer > 0.0:
+		want_crouch = false
+	if want_crouch != crouching and (want_crouch or _can_stand()):
+		_set_crouch(want_crouch)
+
+	if _jump_buffer > 0.0 and _coyote > 0.0 and not crouching and not dead:
+		velocity.y = JUMP_VELOCITY
+		_jump_buffer = 0.0
+		_coyote = 0.0
+		_jumped = true
+		_land_t = 0.0
+
+	# Snappier arc: lighter going up, heavier coming down, and letting go of
+	# Space early cuts the jump short.
+	if velocity.y > 0.0:
+		gravity = GRAVITY_UP if Input.is_action_pressed("jump") or not _jumped else GRAVITY_CUT
+	else:
+		gravity = GRAVITY_DOWN
+	if velocity.y < -MAX_FALL:
+		velocity.y = -MAX_FALL
+
+
+func _post_move(delta: float) -> void:
+	var on_floor := is_on_floor()
+	if not on_floor:
+		_air_speed = maxf(_air_speed, -velocity.y)
+	elif not _was_on_floor:
+		_land_hard = _air_speed > HARD_LANDING
+		var slow := Vector2(velocity.x, velocity.z).length() < WALK_SPEED
+		# Squat on heavy landings, or after a jump from standing/walking; a
+		# running jump lands straight back into the stride.
+		if _land_hard or (_jumped and slow and _air_speed > 3.0):
+			_land_t = 0.4
+		_air_speed = 0.0
+		_jumped = false
+	_was_on_floor = on_floor
+
+	# Body lean: forward when sprinting, into the turn when changing direction.
+	var flat := Vector2(velocity.x, velocity.z)
+	var pitch := clampf(flat.length() / RUN_SPEED, 0.0, 1.0) * 0.06 if on_floor else 0.0
+	var roll := 0.0
+	if on_floor and flat.length() > WALK_SPEED and aim_t < 0.05:
+		var facing := Vector2(-sin(_visual.rotation.y), -cos(_visual.rotation.y))
+		roll = clampf(facing.cross(flat.normalized()) * flat.length() * 0.06, -0.22, 0.22)
+	_lean = _lean.lerp(Vector2(pitch, roll), minf(1.0, delta * 8.0))
+	_visual.rotation.x = -_lean.x
+	_visual.rotation.z = _lean.y
+
+
+func _setup_crouch() -> void:
+	for c in get_children():
+		if c is CollisionShape3D:
+			_shape = c
+	# Ctrl, plus C as a spare: browsers keep some Ctrl shortcuts (Ctrl+W closes the tab).
+	if not InputMap.has_action("crouch"):
+		InputMap.add_action("crouch")
+		for key in [KEY_CTRL, KEY_C]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = key
+			InputMap.action_add_event("crouch", ev)
+
+
+func _set_crouch(on: bool) -> void:
+	crouching = on
+	var h := CROUCH_HEIGHT if on else STAND_HEIGHT
+	var capsule := _shape.shape as CapsuleShape3D
+	capsule.height = h
+	_shape.position.y = h * 0.5
+
+
+func _can_stand() -> bool:
+	var probe := CapsuleShape3D.new()
+	probe.radius = 0.38
+	probe.height = STAND_HEIGHT - 0.05
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = probe
+	q.transform = Transform3D(Basis(), global_position + Vector3(0, STAND_HEIGHT * 0.5 + 0.03, 0))
+	q.collision_mask = Layers.WORLD
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
