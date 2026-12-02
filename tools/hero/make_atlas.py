@@ -1,128 +1,151 @@
-"""Paints the protagonist's 128x128 texture atlas.
-Rows 0-63: head (cylindrical unwrap, front of face at x=64).
-Rows 64-95: hair shell. Rows 96-127: flat colour swatches.
+"""Paints the protagonist's 256x256 texture atlas (layout in palette.py).
 Run with any Python that has Pillow: python3 make_atlas.py <out.png>"""
 import math, random, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
-from palette import SWATCHES, ATLAS, HEAD_Z0, HEAD_Z1, tile_px
+from palette import SWATCHES, ATLAS, HEAD_Z0, HEAD_Z1, HEAD_ROWS, HAIR_Y0, HAIR_Y1, tile_px
 
 C = {n: tuple(int(round(v * 255)) for v in c) for n, c in SWATCHES}
 img = Image.new("RGB", (ATLAS, ATLAS), (0, 0, 0))
 px = img.load()
 rnd = random.Random(7)
+HAIR_HI = (52, 42, 36)       # strand highlight, shared by scalp and locks
 
 
 def put(x, y, col):
     if 0 <= x < ATLAS and 0 <= y < ATLAS:
-        px[x % ATLAS, y] = col
-
-
-def head_y(z):
-    return int((HEAD_Z1 - z) / (HEAD_Z1 - HEAD_Z0) * 64)
+        px[x, y] = col
 
 
 def mix(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
-# --- head band -----------------------------------------------------------
-for x in range(128):
-    dx = abs(x - 64)                  # 0 = middle of face, 64 = back of head
-    for y in range(64):
-        z = HEAD_Z1 - (y + 0.5) / 64 * (HEAD_Z1 - HEAD_Z0)
-        col = C["skin"]
-        # hairline: forehead peak at the middle part, dropping to the nape
-        if dx <= 14:
-            hair_z = 1.712 + (0.012 if dx <= 1 else 0.0) - dx * 0.0004
-        elif dx <= 26:
-            hair_z = 1.706 - (dx - 14) * 0.0035   # temples down toward ears
-        else:
-            hair_z = 1.664 - (dx - 26) * 0.0022   # around the back
-        if z > hair_z:
-            col = C["hair"] if rnd.random() > 0.08 else mix(C["hair"], (90, 70, 55), 0.4)
-        # beard: under the cheekbones, up the sides as sideburns
-        if dx <= 28:
-            if dx <= 10:
-                beard_top = 1.637
-            elif dx <= 22:
-                beard_top = 1.637 + (dx - 10) * 0.0030
-            else:
-                beard_top = 1.673
-            beard_bottom = HEAD_Z0 if dx <= 22 else 1.615
-            if beard_bottom <= z <= beard_top:
-                col = C["beard"] if rnd.random() > 0.15 else mix(C["beard"], C["hair"], 0.12)
-            if 22 < dx <= 28 and z > beard_top and z <= hair_z:
-                col = C["skin"]
-        if dx > 28 and z <= 1.615:
-            col = C["skin_shadow"]    # neck behind the jaw
-        put(x, y, col)
 
-# painted shading: the face is lit from the front, the sides and the underside
-# of the jaw fall into shadow, and the eye sockets sit under the brow
 def shade(col, f):
     return tuple(max(0, min(255, int(c * f))) for c in col)
 
 
-for x in range(128):
-    dx = abs(x - 64)
-    side = 1.0 - 0.30 * min(1.0, max(0.0, (dx - 8) / 22))
-    for y in range(64):
-        z = HEAD_Z1 - (y + 0.5) / 64 * (HEAD_Z1 - HEAD_Z0)
-        f = side
-        if z < 1.575:
-            f *= 0.82                                  # under the jaw
-        if 1.660 <= z <= 1.680 and 4 <= dx <= 14:
-            f *= 0.84                                  # eye sockets
-        if 1.640 <= z <= 1.660 and 10 <= dx <= 18:
-            f *= 1.08                                  # cheekbones catch light
-        px[x, y] = shade(px[x, y], f)
+def hair_px(x, y):
+    """Same strand pattern for the scalp and the locks so they read as one."""
+    r = random.Random(x * 7919 + (y // 3) * 104729).random()
+    return mix(C["hair"], HAIR_HI, 0.6) if r < 0.22 else C["hair"]
 
-# face details (drawn after the base so they sit on top)
-yb = head_y(1.684)
-for x in list(range(54, 61)) + list(range(68, 75)):
-    put(x, yb, C["hair"])
-ye = head_y(1.668)
-for cx in (57, 71):
-    for x in range(cx - 3, cx + 3):
-        put(x, ye, (235, 230, 220))
-    put(cx - 1, ye, (40, 32, 30)); put(cx, ye, (40, 32, 30))
-    put(cx - 1, ye + 1, C["skin_shadow"]); put(cx, ye + 1, C["skin_shadow"])
-for y in range(head_y(1.662), head_y(1.646)):
-    put(62, y, C["skin_shadow"]); put(66, y, C["skin_shadow"])
-put(63, head_y(1.646), C["skin_shadow"]); put(65, head_y(1.646), C["skin_shadow"])
-ym = head_y(1.628)
-for x in range(60, 69):
-    put(x, ym, C["lip"])
-for x in range(58, 71):                # moustache sits just above the mouth
-    put(x, ym - 2, mix(C["beard"], C["hair"], 0.15))
 
-# --- hair shell band (rows 64-95) -----------------------------------------
-# Brushed look: strands run along the hair (vertically here), lighter
-# highlights on top, darker toward the tips, swept away from the middle part.
-HL = (78, 62, 50)
+# --- head (x: a = offset from the middle of the face in 1/128 turns) -------
+def zy(y):
+    return HEAD_Z1 - (y + 0.5) / HEAD_ROWS * (HEAD_Z1 - HEAD_Z0)
+
+
+def hairline(a):
+    """Inverted V at the parting, down the temples into the sideburns, then
+    around the back. Sits under the locks so painted hair never shows past them."""
+    a = abs(a)
+    pts = [(0, 1.740), (6, 1.726), (12, 1.706), (18, 1.686), (24, 1.668), (28, 1.640), (40, 1.600), (64, 1.590)]
+    for (a0, z0), (a1, z1) in zip(pts, pts[1:]):
+        if a <= a1:
+            return z0 + (z1 - z0) * (a - a0) / (a1 - a0)
+    return pts[-1][1]
+
+
+def beard_top(a):
+    a = abs(a)
+    if a <= 3:
+        return 1.640
+    if a <= 6:
+        return 1.636
+    if a <= 22:
+        return 1.636 + (a - 6) * 0.0022
+    return 1.672
+
+
+for x in range(256):
+    a = (x - 128) / 2
+    aa = abs(a)
+    for y in range(HEAD_ROWS):
+        z = zy(y)
+        col = C["skin"]
+        if z > hairline(a):
+            col = hair_px(x, y)
+            if aa < 0.6:
+                col = mix(C["skin"], C["hair"], 0.55)      # the parting
+        elif aa <= 27 and z <= beard_top(a) and (aa <= 22 or z >= 1.612):
+            # trimmed full beard: short vertical strokes, thinner at its edge
+            r = random.Random(x * 31 + (y // 3) * 17).random()   # short vertical strokes
+            col = C["beard"]
+            if r < 0.18:
+                col = shade(C["beard"], 0.88)
+            elif r > 0.92:
+                col = shade(C["beard"], 1.07)
+            if beard_top(a) - z < 0.003 and aa > 6:
+                col = mix(col, C["skin"], 0.45)            # soft cheek edge
+        elif aa > 27 and z <= 1.612:
+            col = C["skin_shadow"]                         # neck behind the jaw
+        # painted light: face lit from the front, sides and jaw underside in shadow
+        f = 1.0 - 0.28 * min(1.0, max(0.0, (aa - 8) / 22))
+        if z < 1.572:
+            f *= 0.85
+        if 1.669 <= z <= 1.680 and 3 <= aa <= 11:
+            f *= 0.88                                      # eye sockets
+        if 1.640 <= z <= 1.658 and 9 <= aa <= 16:
+            f *= 1.06                                      # cheekbones
+        put(x, y, shade(col, f))
+
+
+def yz(z):
+    return int((HEAD_Z1 - z) / (HEAD_Z1 - HEAD_Z0) * HEAD_ROWS)
+
+
+def xa(a):
+    return int(round(128 + a * 2))
+
+
+# eyebrows: thick, slightly arched
+for side in (-1, 1):
+    for a10 in range(35, 106):
+        a = a10 / 10
+        z = 1.6835 + 0.0015 * math.sin((a - 3.5) / 7 * math.pi)
+        for dz in (0, 0.0018):
+            put(xa(side * a), yz(z + dz), mix(C["hair"], C["skin"], 0.15))
+# eyes: white, dark iris toward the middle, heavy upper lid
+for side in (-1, 1):
+    cx = side * 7
+    for x in range(xa(cx - 2.8), xa(cx + 2.8) + 1):
+        for y in range(yz(1.6715), yz(1.6645) + 1):
+            put(x, y, (226, 220, 208))
+    ix = xa(cx - side * 0.4)
+    for x in (ix - 1, ix, ix + 1):
+        for y in range(yz(1.6705), yz(1.6650) + 1):
+            put(x, y, (70, 52, 40))
+    put(ix, yz(1.668), (25, 18, 15))
+    for x in range(xa(cx - 3.0), xa(cx + 3.0) + 1):
+        put(x, yz(1.6722), (45, 32, 28))                   # upper lid line
+        put(x, yz(1.6638), shade(C["skin"], 0.82))         # lower lid shadow
+# nose shading and nostrils
+for y in range(yz(1.668), yz(1.646)):
+    for side in (-1, 1):
+        put(xa(side * 2.4), y, shade(C["skin"], 0.8))
+for side in (-1, 1):
+    put(xa(side * 1.3), yz(1.6435), (95, 60, 50))
+# mouth inside the beard: lip line, a hint of lower lip, darker moustache
+for x in range(xa(-4.2), xa(4.2) + 1):
+    put(x, yz(1.6275), (85, 50, 42))
+    put(x, yz(1.6255), mix(C["lip"], C["beard"], 0.5))
+    for z in (1.632, 1.6335):
+        put(x, yz(z), shade(C["beard"], 0.78))
+
+# --- hair strands for the locks (rows 128-159) -----------------------------
 for x in range(128):
-    for y in range(64, 96):
-        put(x, y, C["hair"])
-for x in range(128):
-    if rnd.random() < 0.55:
-        length = rnd.randint(8, 26)
-        start = rnd.randint(64, 80)
-        lean = -1 if x > 64 else 1        # strands fan out from the part
-        for i in range(length):
-            yy = start + i
-            if yy >= 96:
-                break
-            xx = x - lean * (i // 7)
-            put(xx, yy, mix(C["hair"], HL, 0.25 + 0.35 * rnd.random()))
-for x in range(128):                     # shadowed tips
-    for y in range(90, 96):
-        if rnd.random() < 0.6:
-            put(x, y, mix(C["hair"], (0, 0, 0), 0.35))
-# hair locks use 8px-wide slices of this band; tips (bottom rows) darker
+    for y in range(HAIR_Y0, HAIR_Y1):
+        col = hair_px(x, y)
+        if y >= HAIR_Y1 - 6:
+            col = shade(col, 0.75)                         # tips in shadow
+        if y < HAIR_Y0 + 2:
+            col = shade(col, 1.15)                         # light on the roots
+        put(x, y, col)
 
 # --- flat swatches (rows 96-127, for caps and tiny parts) -----------------
 for i, (name, _) in enumerate(SWATCHES):
-    sx, sy = (i % 16) * 8, 96 + (i // 16) * 8
+    sx, sy = (i % 16) * 8, 160 + (i // 16) * 8
     for x in range(sx, sx + 8):
         for y in range(sy, sy + 8):
             px[x, y] = C[name]

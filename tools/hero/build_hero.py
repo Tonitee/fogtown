@@ -195,7 +195,7 @@ def build_hair():
         thick = [0.010 * (1 - 0.6 * i / (n - 1)) for i in range(n)]
         u0 = (idx % 16) * 8 / ATLAS
         ribbon("head", pts, widths, thick, sides_, nrms,
-               (u0, 1 - 64 / ATLAS, u0 + 7 / ATLAS, 1 - 95 / ATLAS))
+               (u0, 1 - 128.5 / ATLAS, u0 + 7 / ATLAS, 1 - 159.5 / ATLAS))
 
     k = 0
     # side-swept locks from the parting; front ones are shorter (temples),
@@ -209,7 +209,7 @@ def build_hair():
             for i in range(steps):
                 t = i / (steps - 1)
                 ang = t * math.radians(100 if y > -0.06 else 80)
-                x = s * (0.006 + math.sin(ang) * 0.09)
+                x = s * (0.016 + math.sin(ang) * 0.085)
                 z = C.z + math.cos(ang) * 0.12
                 z = z if t < 0.75 else z + (z_end - z) * (t - 0.75) / 0.25
                 path.append((x, y + 0.012 * t, z))   # swept slightly back
@@ -248,7 +248,7 @@ def build_body():
     ]
     # u: back of head at both edges, face in the middle (phi=pi is the front)
     loft("head", (0, 0, HEAD_Z0), (0, 0, HEAD_Z1), head_rings, sides=12,
-         uv=atlas_rect(0, 64, 128, 0), cap1="hair", cap0="beard")
+         uv=atlas_rect(0, 128, 256, 0), cap1="hair", cap0="beard")
 
     build_hair()
 

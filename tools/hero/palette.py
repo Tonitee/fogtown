@@ -26,17 +26,26 @@ def tile_rect(name):
     """Painted 16x32 tile for a material (shading, folds, seams baked in).
     Returns (u0, v_top, u1, v_bottom) in Blender UV space."""
     i = INDEX[name]
-    tx, ty = 128 + (i % 8) * 16, (i // 8) * 32
+    tx, ty = 128 + (i % 8) * 16, 128 + (i // 8) * 32
     return ((tx + 0.5) / ATLAS, 1 - (ty + 0.5) / ATLAS, (tx + 15.5) / ATLAS, 1 - (ty + 31.5) / ATLAS)
 
 
 def tile_px(name):
     i = INDEX[name]
-    return 128 + (i % 8) * 16, (i // 8) * 32
+    return 128 + (i % 8) * 16, 128 + (i // 8) * 32
 
 
 def swatch_uv(name):
     i = INDEX[name]
     px = (i % 16) * 8 + 4
-    py = 96 + (i // 16) * 8 + 4
+    py = 160 + (i // 16) * 8 + 4
     return (px / ATLAS, 1.0 - py / ATLAS)  # Blender UV origin is bottom-left
+
+
+# Atlas layout (256x256):
+#   rows   0-127, x 0-255: head, cylindrical unwrap, face centred at x=128
+#   rows 128-159, x 0-127: hair strands (8 px slice per lock)
+#   rows 160-191, x 0-127: flat swatches (caps, tiny parts)
+#   rows 128-191, x 128-255: painted 16x32 material tiles
+HEAD_ROWS = 128
+HAIR_Y0, HAIR_Y1 = 128, 160
