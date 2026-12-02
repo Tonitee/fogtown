@@ -438,15 +438,15 @@ def pose_idle(p):
 def _gait(p, thigh, knee, arm, elbow, lean, bob, twist, arm_out=0.07, pump=0.25):
     sp, cp = math.sin(p), math.cos(p)
     out = {
-        "hips": {"loc": (0, bob * math.cos(2 * p) - bob, 0), "rot": (0, twist * sp, 0)},
-        "spine": {"rot": (lean, 0, 0)},
+        "hips": {"loc": (0, bob * math.cos(2 * p) - bob, 0), "rot": (lean * 0.5, twist * sp, 0)},
+        "spine": {"rot": (lean * 0.5, 0, 0)},
         "chest": {"rot": (0.02, -twist * 1.4 * sp, 0)},
         "head": {"rot": (-lean * 0.8, twist * 0.6 * sp, 0)},
     }
     for side, k in (("L", 1), ("R", -1)):
         ph = sp * k
         swing_fwd = max(0.0, cp * k)  # leg travelling forward -> bend the knee
-        out[f"thigh.{side}"] = {"rot": (thigh * ph + 0.05, 0, 0)}
+        out[f"thigh.{side}"] = {"rot": (thigh * ph + 0.05 + lean * 0.5, 0, 0)}
         out[f"shin.{side}"] = {"rot": (-(0.08 + knee * swing_fwd), 0, 0)}
         out[f"foot.{side}"] = {"rot": (0.25 * thigh * ph * 0.6, 0, 0)}
         out[f"upper_arm.{side}"] = {"rot": (-arm * ph, 0, arm_out * k)}
@@ -468,13 +468,16 @@ def pose_run(p):
     return out
 
 
+HUNCH_PELVIS = 0.36   # forward pelvis tilt; the jacket hem rides on the pelvis
+
+
 def _crouch(walk_p=None):
     """Sneaking half-crouch: knees half bent, back hunched well forward, head
     up to watch ahead, arms hanging loose in front. Feet stay flat."""
     out = {
-        "hips": {"loc": (0, -0.16, -0.10)},
-        "spine": {"rot": (0.50, 0, 0)},
-        "chest": {"rot": (0.28, 0, 0)},
+        "hips": {"loc": (0, -0.16, -0.10), "rot": (HUNCH_PELVIS, 0, 0)},
+        "spine": {"rot": (0.22, 0, 0)},
+        "chest": {"rot": (0.22, 0, 0)},
         "neck": {"rot": (-0.30, 0, 0)},
         "head": {"rot": (-0.32, 0, 0)},
         "upper_arm.L": {"rot": (0.95, 0, 0.12)},
@@ -488,14 +491,15 @@ def _crouch(walk_p=None):
             ph = math.sin(walk_p) * k
             th += 0.34 * ph
             kn += 0.45 * max(0.0, math.cos(walk_p) * k)       # lift the foot as it swings
-        out[f"thigh.{side}"] = {"rot": (th, 0, 0.10 * k)}     # slightly wide stance
+        # the pelvis tilt swings the legs back, so add it back on the thighs
+        out[f"thigh.{side}"] = {"rot": (th + HUNCH_PELVIS, 0, 0.10 * k)}  # slightly wide stance
         out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
         out[f"foot.{side}"] = {"rot": (kn - th - 0.05, 0, 0)}
     if walk_p is not None:
         sp = math.sin(walk_p)
         out["hips"]["loc"] = (0, -0.16 + 0.015 * math.cos(2 * walk_p), -0.10)
-        out["hips"]["rot"] = (0, 0.06 * sp, 0.03 * math.cos(walk_p))
-        out["chest"]["rot"] = (0.28, -0.06 * sp, 0)
+        out["hips"]["rot"] = (HUNCH_PELVIS, 0.06 * sp, 0.03 * math.cos(walk_p))
+        out["chest"]["rot"] = (0.22, -0.06 * sp, 0)
         for side, k in (("L", 1), ("R", -1)):
             # loose arms that swing a little, opposite to the legs
             out[f"upper_arm.{side}"]["rot"] = (0.95 - 0.18 * sp * k, 0, 0.12 * k)
@@ -505,7 +509,7 @@ def _crouch(walk_p=None):
 
 def pose_crouch_idle(p):
     out = _crouch()
-    out["chest"]["rot"] = (0.28 + 0.02 * math.sin(p), 0, 0)
+    out["chest"]["rot"] = (0.22 + 0.02 * math.sin(p), 0, 0)
     out["hips"]["loc"] = (0, -0.16 + 0.004 * math.sin(p), -0.10)
     return out
 
@@ -548,8 +552,8 @@ def pose_land(p):
     else:
         d = math.cos((t - 0.2) / 0.8 * math.pi / 2) ** 2               # slow rise
     out = {
-        "hips": {"loc": (0, -0.22 * d, -0.04 * d)},
-        "spine": {"rot": (0.35 * d, 0, 0)},
+        "hips": {"loc": (0, -0.22 * d, -0.04 * d), "rot": (0.18 * d, 0, 0)},
+        "spine": {"rot": (0.17 * d, 0, 0)},
         "head": {"rot": (-0.25 * d, 0, 0)},
         "upper_arm.L": {"rot": (0.35 * d, 0, 0.30 * d + 0.07)},
         "upper_arm.R": {"rot": (0.35 * d, 0, -0.30 * d - 0.07)},
@@ -557,7 +561,7 @@ def pose_land(p):
     }
     for side, k in (("L", 1), ("R", -1)):
         th, kn = 0.78 * d, 1.30 * d
-        out[f"thigh.{side}"] = {"rot": (th, 0, 0.06 * k)}
+        out[f"thigh.{side}"] = {"rot": (th + 0.18 * d, 0, 0.06 * k)}
         out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
         out[f"foot.{side}"] = {"rot": (kn - th, 0, 0)}
     return out
