@@ -1,0 +1,70 @@
+"""Atlas layouts shared by make_textures.py (painting) and the Blender builders (UVs).
+
+Every tile is (x, y, w, h) in pixels, top-left origin, like an image editor.
+Alpha in the atlases means one of two things, depending on the shader setting
+on the Godot side (see scripts/world/env_props.gd):
+  * cutout tiles (leaf cards, weeds, fire escape): alpha 0 = hole
+  * paint-mask atlases (car, building): alpha 0 = "body colour" pixels that the
+    per-instance tint recolours, alpha 255 = fixed colour (glass, chrome, trim)
+"""
+
+PLANTS_SIZE = 128
+PLANTS = {
+    "bark":       (0, 0, 32, 64),
+    "bark_dead":  (32, 0, 32, 64),
+    "leaf_blob":  (64, 0, 64, 64),   # opaque leafy mass for canopy lumps
+    "leaf_card":  (0, 64, 64, 64),   # cut-out leaf cluster for ragged edges
+    "pine":       (64, 64, 32, 32),
+    "weed_card":  (96, 64, 32, 32),  # cut-out grass/weed tuft
+    "concrete":   (64, 96, 32, 32),
+    "soil":       (96, 96, 16, 16),
+    "grate":      (112, 96, 16, 16),
+    "pot":        (96, 112, 32, 16),
+}
+
+CAR_SIZE = 128
+CAR = {
+    "side":    (0, 0, 128, 32),    # whole side elevation, front of the car at the left
+    "glass_s": (0, 32, 64, 16),    # side windows (pillars painted in body colour)
+    "glass_f": (64, 32, 32, 16),   # windscreen
+    "glass_r": (96, 32, 32, 16),   # rear window
+    "front":   (0, 48, 64, 24),    # grille, headlights, bumper
+    "rear":    (64, 48, 64, 24),   # tail lights, bumper, plate
+    "paint":   (0, 72, 32, 32),    # bonnet/roof/boot panels
+    "tyre":    (32, 72, 32, 32),   # wheel face: tyre ring + hubcap
+    "tread":   (64, 72, 16, 32),
+    "under":   (80, 72, 16, 16),
+    "chrome":  (96, 72, 16, 16),
+    "bumper":  (80, 88, 32, 16),
+}
+
+BUILDING_SIZE = 256
+BUILDING = {
+    "win":        (0, 0, 64, 64),     # brick bay with a sash window
+    "win_lit":    (64, 0, 64, 64),    # same, warm light behind a drawn blind
+    "win_shade":  (128, 0, 64, 64),   # blind half down
+    "brick":      (192, 0, 64, 64),   # plain brick bay
+    "shop":       (0, 64, 64, 64),    # shop window, sign band above
+    "shop_door":  (64, 64, 64, 64),   # glazed shop door with transom
+    "entry":      (128, 64, 64, 64),  # tenement front door with stoop
+    "side_low":   (192, 64, 64, 64),  # ground-floor side wall: brick, small barred window
+    "cornice":    (0, 128, 64, 16),
+    "belt":       (64, 128, 64, 16),  # stone band between shop and flats
+    "plinth":     (128, 128, 64, 16),
+    "cap":        (192, 128, 64, 16), # parapet coping stone
+    "awning":     (0, 144, 64, 32),
+    "sign":       (64, 144, 64, 32),  # shop sign letters
+    "tank":       (128, 144, 32, 32), # water tower staves
+    "tank_roof":  (160, 144, 32, 32),
+    "roof":       (192, 144, 64, 64), # tar and gravel
+    "escape":     (0, 176, 64, 64),   # fire-escape railing (cut-out)
+    "steel":      (64, 176, 16, 16),
+    "roof_door":  (80, 176, 32, 32),
+    "duct":       (112, 176, 16, 16),
+}
+
+
+def uv_rect(table, size, name):
+    """Tile -> (u0, v0, u1, v1) in Blender UV space (origin bottom-left)."""
+    x, y, w, h = table[name]
+    return (x / size, 1 - (y + h) / size, (x + w) / size, 1 - y / size)

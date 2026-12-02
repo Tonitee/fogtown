@@ -39,7 +39,8 @@ The web export is single-threaded (thread support off), because GitHub Pages can
 ```
 project.godot        Project settings (480x270 internal resolution, nearest filtering)
 scenes/main.tscn     Entry scene
-scripts/main.gd      Builds the test city: fog, ground, streets, buildings
+scripts/main.gd      Builds the test city: streets, sidewalks, tenements, trees, parked cars
+scripts/world/       Sun, sky and fog (sky_light.gd); city prop placement helpers (env_props.gd)
 scripts/player.gd    Player controller, camera, aiming, shooting, health
 scripts/actors/      Enemies (enemy.gd base, gangster.gd, wraith.gd), shared humanoid body, arm aiming
 scripts/combat/      Weapon stats, pickups, effects, synthesised sound effects, physics layers
@@ -47,8 +48,12 @@ scripts/ui/          Retro HUD and its 3x5 pixel font
 shaders/psx.gdshader Retro surface shader with vertex snapping
 shaders/psx_textured.gdshader  Same look with a nearest-filtered texture (characters)
 shaders/ghost.gdshader         Dithered see-through glow for paranormal enemies
+shaders/psx_env.gdshader       City props: atlas with cut-out holes or a per-instance paint colour
+shaders/sky.gdshader           Overcast sky that melts into the fog, with a hazy sun glow
 models/hero/         Protagonist: hero.glb (rig + idle/walk/run/jump), its atlas, and gangster_atlas.png
 tools/hero/          Python scripts that generate the protagonist (see below)
+models/env/          City props: plants.glb, car.glb, building.glb and their texture atlases
+tools/env/           Python scripts that paint the prop atlases and build the props in Blender
 export_presets.cfg   Web export preset
 .github/workflows/   CI that exports the web build and deploys it to Pages
 ```
@@ -79,3 +84,16 @@ blender -b -P tools/hero/build_hero.py -- .        # or: python build_hero.py . 
 NPC outfits reuse the same mesh with a recoloured atlas: `python3 tools/hero/make_atlas.py models/hero/gangster_atlas.png gangster` (colours in `VARIANTS` in `palette.py`).
 
 Add `--render <dir>` to `build_hero.py` to also render turnaround images for a reference sheet.
+
+## Rebuilding the city props
+
+The trees, plants, parked car and tenement are generated from code, like the protagonist:
+
+```
+python3 tools/env/make_textures.py .     # paints models/env/*_atlas.png (needs Pillow)
+python3 tools/env/build_plants.py .      # Blender Python (bpy): models/env/plants.glb
+python3 tools/env/build_car.py .         # models/env/car.glb
+python3 tools/env/build_building.py .    # models/env/building.glb
+```
+
+The car and building atlases use alpha as a paint mask (alpha 0 = recoloured per instance), so their `.import` files keep `fix_alpha_border` off.

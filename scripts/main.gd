@@ -11,8 +11,8 @@ const PickupScript := preload("res://scripts/combat/pickup.gd")
 
 const RESPAWN_DELAY := 3.0
 
-const FOG_COLOR := Color(0.42, 0.44, 0.47)
 const GROUND_SIZE := 200.0
+const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
 var _player: CharacterBody3D
 var _hud: Control
@@ -24,6 +24,7 @@ func _ready() -> void:
 	_add_environment()
 	_add_ground()
 	_add_buildings()
+	_add_street_life()
 	_add_cover()
 	_add_player()
 	_add_enemies()
@@ -75,24 +76,7 @@ func _setup_input() -> void:
 
 
 func _add_environment() -> void:
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = FOG_COLOR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.55, 0.55, 0.6)
-	env.ambient_light_energy = 0.6
-	env.fog_enabled = true
-	env.fog_light_color = FOG_COLOR
-	env.fog_density = 0.045
-	var world_env := WorldEnvironment.new()
-	world_env.environment = env
-	add_child(world_env)
-
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 30, 0)
-	sun.light_color = Color(0.9, 0.85, 0.75)
-	sun.light_energy = 0.8
-	add_child(sun)
+	SkyLight.build(self)
 
 
 func _psx_material(color: Color) -> ShaderMaterial:
@@ -126,32 +110,121 @@ func _add_ground() -> void:
 	_add_static_box(Vector3(8.0, 0.05, GROUND_SIZE), Vector3(0, 0.02, 0), Color(0.2, 0.2, 0.21))
 
 
+## City blocks on a 16 m grid around the two crossing streets. Most lots get
+## a tenement facing the nearest street (brick colour varies per building);
+## the rest are vacant lots with a dead tree or pine, bushes and weeds.
 func _add_buildings() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1999
-	var palette := [
-		Color(0.45, 0.38, 0.33), Color(0.36, 0.4, 0.42),
-		Color(0.5, 0.46, 0.38), Color(0.33, 0.33, 0.36),
+	var bricks := [
+		Color(0.48, 0.27, 0.2), Color(0.42, 0.3, 0.24), Color(0.36, 0.34, 0.31),
+		Color(0.5, 0.36, 0.26), Color(0.4, 0.22, 0.18),
 	]
 	for gx in range(-5, 6):
 		for gz in range(-5, 6):
 			if gx == 0 or gz == 0:
 				continue  # leave the streets clear
-			if rng.randf() < 0.3:
+			# pull each lot 4 m toward the streets so buildings line the sidewalks
+			var pos := Vector3(gx * 16.0 - signf(gx) * 4.0, 0, gz * 16.0 - signf(gz) * 4.0)
+			if rng.randf() < 0.25:
+				_add_vacant_lot(pos, rng)
 				continue
-			var w := rng.randf_range(6.0, 11.0)
-			var d := rng.randf_range(6.0, 11.0)
-			var h := rng.randf_range(4.0, 18.0)
-			var pos := Vector3(gx * 16.0, h * 0.5, gz * 16.0)
-			_add_static_box(Vector3(w, h, d), pos, palette[rng.randi() % palette.size()])
+			var yaw: float
+			if absi(gx) <= absi(gz):
+				yaw = -signf(gx) * PI / 2  # face the north-south street
+			else:
+				yaw = PI if gz > 0 else 0.0  # face the east-west street
+			EnvProps.tenement(self, pos, yaw, bricks[rng.randi() % bricks.size()])
+			# potted plants either side of the shop door
+			var front := Vector3(sin(yaw), 0, cos(yaw))
+			var side := Vector3(cos(yaw), 0, -sin(yaw))
+			for k in [-1.75, 1.75]:
+				EnvProps.add(self, "plants", "pot_plant", pos + front * 5.4 + side * k, rng.randf() * TAU)
+
+
+func _add_vacant_lot(pos: Vector3, rng: RandomNumberGenerator) -> void:
+	var kind := "tree_dead" if rng.randf() < 0.6 else "tree_pine"
+	EnvProps.tree(self, kind, pos + Vector3(rng.randf_range(-2, 2), 0, rng.randf_range(-2, 2)),
+			rng.randf() * TAU, rng.randf_range(0.85, 1.15))
+	for i in 3:
+		var p := pos + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4))
+		EnvProps.add(self, "plants", "bush", p, rng.randf() * TAU,
+				EnvProps.material("plants", true, Color.WHITE, Color(0.85, 0.9, 0.8)), rng.randf_range(0.7, 1.2))
+	for i in 6:
+		var p := pos + Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(-5, 5))
+		EnvProps.add(self, "plants", "weeds", p, rng.randf() * TAU, null, rng.randf_range(0.8, 1.5))
+
+
+## Sidewalks along both streets, lined with street trees in iron grates,
+## the odd dead tree, concrete planters and weeds along the kerb.
+func _add_street_life() -> void:
+	var walk := Color(0.38, 0.37, 0.35)
+	var kerb := Color(0.46, 0.45, 0.42)
+	var half := GROUND_SIZE * 0.5
+	var run := half - 4.0          # each sidewalk stops at the crossing street
+	var mid := 4.0 + run * 0.5
+	for s in [-1.0, 1.0]:
+		for e in [-1.0, 1.0]:
+			_add_flat(Vector3(3.0, 0.06, run), Vector3(s * 5.5, 0.03, e * mid), walk)
+			_add_flat(Vector3(run, 0.06, 3.0), Vector3(e * mid, 0.03, s * 5.5), walk)
+			_add_flat(Vector3(0.25, 0.08, run), Vector3(s * 4.1, 0.04, e * mid), kerb)
+			_add_flat(Vector3(run, 0.08, 0.25), Vector3(e * mid, 0.04, s * 4.1), kerb)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	for along in range(-84, 85, 12):
+		if absi(along) < 10:
+			continue  # keep the crossing open
+		for s in [-1.0, 1.0]:
+			for axis in 2:
+				var p := Vector3(s * 5.6, 0, along + 3.0) if axis == 0 else Vector3(along + 3.0, 0, s * 5.6)
+				var r := rng.randf()
+				if r < 0.08:
+					continue
+				if r < 0.15:
+					EnvProps.tree(self, "tree_dead", p, rng.randf() * TAU, rng.randf_range(0.8, 1.0))
+				else:
+					# tall street trees, crowns leaning out over the road
+					var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
+					var yaw := atan2(to_road.x, to_road.z) + rng.randf_range(-0.5, 0.5)
+					var kind: String = TALL_TREES[rng.randi() % TALL_TREES.size()]
+					var tint := Color(1, 1, 1).lerp(Color(0.82, 0.95, 0.72), rng.randf())
+					EnvProps.tree(self, kind, p, yaw, rng.randf_range(0.85, 1.15), tint)
+				EnvProps.add(self, "plants", "tree_pit", p + Vector3(0, 0.065, 0))
+				# a planter halfway to the next tree, now and then
+				if rng.randf() < 0.25:
+					var q := p + (Vector3(0, 0, 6) if axis == 0 else Vector3(6, 0, 0))
+					EnvProps.add(self, "plants", "planter", q, 0.0 if axis == 1 else PI / 2)
+					EnvProps.add_collider(self, q, 0.0 if axis == 1 else PI / 2,
+							[[Vector3(1.4, 0.5, 0.6), Vector3(0, 0.25, 0)]])
+				# weeds in the gutter
+				for i in rng.randi_range(0, 2):
+					var w := Vector3(s * 4.0, 0, along + rng.randf_range(0, 12)) if axis == 0 \
+							else Vector3(along + rng.randf_range(0, 12), 0, s * 4.0)
+					EnvProps.add(self, "plants", "weeds", w, rng.randf() * TAU, null, rng.randf_range(0.6, 1.0))
+
+
+## Flat visual-only slab (no collision, so it never snags the player).
+func _add_flat(size: Vector3, pos: Vector3, color: Color) -> void:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = _psx_material(color)
+	mesh.mesh = box
+	mesh.position = pos
+	add_child(mesh)
 
 
 ## Cover along the north street, where the combat test happens: parked
 ## cars, crates and barriers between you and the gangsters.
 func _add_cover() -> void:
-	_add_car(Vector3(-2.2, 0, -6.0), 0.0, Color(0.32, 0.12, 0.1))
-	_add_car(Vector3(2.4, 0, -17.0), 0.15, Color(0.15, 0.2, 0.24))
-	_add_car(Vector3(-2.0, 0, -29.0), -0.1, Color(0.22, 0.22, 0.18))
+	_add_car(Vector3(-2.2, 0, -6.0), 0.0, Color(0.36, 0.14, 0.11))
+	_add_car(Vector3(2.4, 0, -17.0), 0.15, Color(0.16, 0.21, 0.25))
+	_add_car(Vector3(-2.0, 0, -29.0), -0.1, Color(0.25, 0.25, 0.19))
+	# parked along the kerbs away from the fight
+	_add_car(Vector3(2.9, 0, 16.0), PI, Color(0.3, 0.29, 0.26))
+	_add_car(Vector3(-2.9, 0, 27.0), 0.0, Color(0.2, 0.24, 0.2))
+	_add_car(Vector3(18.0, 0, 2.9), PI / 2, Color(0.4, 0.33, 0.2))
+	_add_car(Vector3(-20.0, 0, -2.9), -PI / 2, Color(0.14, 0.15, 0.18))
 	var crate := Color(0.42, 0.33, 0.2)
 	for c in [Vector3(1.8, 0.5, -10.5), Vector3(2.8, 0.5, -10.0), Vector3(2.3, 1.5, -10.3),
 			Vector3(-2.6, 0.5, -22.0), Vector3(1.0, 0.5, -34.0), Vector3(-9.0, 0.5, -2.6)]:
@@ -162,42 +235,7 @@ func _add_cover() -> void:
 
 
 func _add_car(pos: Vector3, yaw: float, color: Color) -> void:
-	var car := Node3D.new()
-	car.position = pos
-	car.rotation.y = yaw
-	add_child(car)
-	var body := StaticBody3D.new()
-	car.add_child(body)
-	for part in [[Vector3(1.8, 0.8, 4.2), Vector3(0, 0.6, 0), color],
-			[Vector3(1.6, 0.6, 2.2), Vector3(0, 1.3, 0.2), color.darkened(0.15)],
-			[Vector3(1.62, 0.4, 1.9), Vector3(0, 1.32, 0.2), Color(0.12, 0.14, 0.16)]]:
-		var mesh := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = part[0]
-		box.material = _psx_material(part[2])
-		mesh.mesh = box
-		mesh.position = part[1]
-		body.add_child(mesh)
-	for shape_def in [[Vector3(1.8, 0.8, 4.2), Vector3(0, 0.6, 0)], [Vector3(1.6, 0.6, 2.2), Vector3(0, 1.3, 0.2)]]:
-		var shape := CollisionShape3D.new()
-		var bs := BoxShape3D.new()
-		bs.size = shape_def[0]
-		shape.shape = bs
-		shape.position = shape_def[1]
-		body.add_child(shape)
-	for wx in [-0.9, 0.9]:
-		for wz in [-1.3, 1.3]:
-			var wheel := MeshInstance3D.new()
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.35
-			cyl.bottom_radius = 0.35
-			cyl.height = 0.25
-			cyl.radial_segments = 6
-			cyl.material = _psx_material(Color(0.06, 0.06, 0.06))
-			wheel.mesh = cyl
-			wheel.rotation.z = PI / 2
-			wheel.position = Vector3(wx, 0.35, wz)
-			car.add_child(wheel)
+	EnvProps.car(self, pos, yaw, color)
 
 
 func _add_player() -> void:

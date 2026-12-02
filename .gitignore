@@ -12,3 +12,6 @@ Thumbs.db
 .vscode/
 .idea/
 __pycache__/
+
+# Local screenshot/capture scripts (not part of the game)
+tools/capture/
