@@ -1,7 +1,7 @@
 """Paints the protagonist's 256x256 texture atlas (layout in palette.py).
 Run with any Python that has Pillow: python3 make_atlas.py <out.png> [variant]
 Variants recolour the clothes for NPCs that share the hero's mesh and rig
-(see VARIANTS in palette.py), e.g. python3 make_atlas.py models/hero/gangster_atlas.png gangster"""
+(see VARIANTS in palette.py), e.g. python3 make_atlas.py models/hero/clerk_atlas.png clerk"""
 import math, random, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
