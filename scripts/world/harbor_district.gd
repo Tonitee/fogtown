@@ -18,6 +18,7 @@ extends Node3D
 const ORIGIN := Vector3(-260.0, 0.0, -63.5)
 const GROUND_SHADER := preload("res://shaders/psx_ground.gdshader")
 const LANDMARK_SHADER := preload("res://shaders/psx_landmark.gdshader")
+const WATER_SHADER := preload("res://shaders/psx_water.gdshader")
 const WATER_Y := -1.2
 const VIEW := 110.0           # big buildings stay drawn a bit further than street props
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
@@ -106,12 +107,12 @@ func _add_water_and_land() -> void:
 	var water := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(500, 420)    # stops at the district: no river under downtown or south of it
-	plane.subdivide_width = 60
-	plane.subdivide_depth = 50
-	var wm := StandardMaterial3D.new()
-	wm.albedo_color = Color(0.13, 0.2, 0.24)
-	wm.roughness = 0.35
-	wm.metallic_specular = 0.8
+	plane.subdivide_width = 124       # 4 m cells, so vertex snapping never warps a big quad
+	plane.subdivide_depth = 104
+	var wm := ShaderMaterial.new()
+	wm.shader = WATER_SHADER
+	wm.set_shader_parameter("albedo_texture", load("res://models/env/ground/water.png"))
+	wm.set_shader_parameter("sky_color", SkyLight.FOG_COLOR)
 	plane.material = wm
 	water.mesh = plane
 	water.position = Vector3(-90, WATER_Y, -50)
