@@ -620,6 +620,16 @@ func respawn() -> void:
 	_select(0, true)
 
 
+## Moves the player (door to door, e.g. into the apartment) facing `yaw`,
+## with the camera snapped in behind.
+func teleport(pos: Vector3, yaw: float) -> void:
+	velocity = Vector3.ZERO
+	global_position = pos
+	_visual.rotation.y = yaw
+	_pivot.rotation.y = yaw
+	_pivot.global_position = pos + Vector3(0, _cam_h, 0)
+
+
 ## Ammo box: tops up every weapon's reserve. Returns false when already full.
 func give_ammo() -> bool:
 	var took := false

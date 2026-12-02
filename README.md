@@ -20,11 +20,15 @@ Very early. Right now there is one test scene: a foggy city block where you can 
 | 1 / 2 or mouse wheel | Pistol / shotgun |
 | Esc | Pause menu (resume, settings, controls, restart) |
 
+### Your apartment
+
+You start (and wake up after dying) in your starter flat on the first floor of the apartment block across the street from the deli: an empty main room with three moving boxes and a big window onto the street, a kitchen and a bathroom. Press **E** at the flat's front door to go down to the street, and **E** at the building's lobby door to go back up.
+
 ### Combat test
 
 - **Gangsters** spot you by line of sight, keep their distance, strafe and fire bursts. Headshots do double damage. They drop ammo.
 - **The yurei**, a vengeful ghost in a white burial kimono, floats through walls and flickers in and out of phase. Bullets only hit her while she is solid; hurt her badly and she slips away to flank you. Her touch chills you, and from range she throws the soul flames (hitodama) that circle her.
-- Health comes back on its own once you are out of combat (5 seconds without taking damage, firing, or an enemy fighting you). Ammo boxes sit near the start; there are no health packs. Enemies come back 12 seconds after they die, and everything resets when you respawn.
+- Health comes back on its own once you are out of combat (5 seconds without taking damage, firing, or an enemy fighting you). Ammo boxes sit by the crossing; there are no health packs. Enemies come back 12 seconds after they die, and everything resets when you respawn.
 
 ## Tech
 

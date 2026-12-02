@@ -18,6 +18,7 @@ const GROUND_SIZE := 200.0
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
 var _player: CharacterBody3D
+var _home: Apartment
 var _hud: Control
 var _pause: Control
 var _respawn_left := 0.0
@@ -175,7 +176,8 @@ func _add_buildings() -> void:
 			# pull each lot 4 m toward the streets so buildings line the sidewalks
 			var pos := Vector3(gx * 16.0 - signf(gx) * 4.0, 0, gz * 16.0 - signf(gz) * 4.0)
 			var deli := gx == -1 and gz == 1  # the deli on the corner by spawn
-			if rng.randf() < 0.25 and not deli:
+			var home := gx == 1 and gz == 1   # the player's apartment block, across from the deli
+			if rng.randf() < 0.25 and not deli and not home:
 				_add_vacant_lot(pos, rng)
 				continue
 			var yaw: float
@@ -184,7 +186,13 @@ func _add_buildings() -> void:
 			else:
 				yaw = PI if gz > 0 else 0.0  # face the east-west street
 			var colour_roll := rng.randi()
-			if deli:
+			if home:
+				_home = Apartment.new()
+				_home.position = pos
+				_home.rotation.y = yaw
+				_home.stucco = stuccos[colour_roll % stuccos.size()]
+				add_child(_home)
+			elif deli:
 				EnvProps.tenement_deli(self, pos, yaw, bricks[colour_roll % bricks.size()])
 			elif posmod(gx * 7 + gz * 13, 3) == 0:
 				EnvProps.residential(self, pos, yaw, stuccos[colour_roll % stuccos.size()])
@@ -303,8 +311,10 @@ func _add_car(pos: Vector3, yaw: float, color: Color) -> void:
 func _add_player() -> void:
 	_player = CharacterBody3D.new()
 	_player.set_script(PlayerScript)
-	_player.position = Vector3(0, 1.0, 6.0)
+	# you start (and wake up after dying) in your apartment, facing the window
+	_player.position = _home.spawn_point()
 	add_child(_player)
+	_player.teleport(_home.spawn_point(), _home.spawn_yaw())
 	_player.died.connect(func(): _respawn_left = RESPAWN_DELAY)
 
 

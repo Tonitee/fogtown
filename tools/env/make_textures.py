@@ -2,7 +2,8 @@
 
     python3 tools/env/make_textures.py <repo_root>
 
-Writes models/env/plants_atlas.png, car_atlas.png and building_atlas.png.
+Writes models/env/plants_atlas.png, car_atlas.png, building_atlas.png and the
+residential, deli and apartment atlases.
 Small, hand-painted-looking PS1-era tiles: muted colours, baked shading,
 hard pixel edges. Everything is seeded, so reruns give identical files.
 """
@@ -15,7 +16,8 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
 from layout import (PLANTS, PLANTS_SIZE, CAR, CAR_SIZE, BUILDING, BUILDING_SIZE,  # noqa: E402
-                    RESIDENTIAL, RESIDENTIAL_SIZE, DELI, DELI_SIZE)
+                    RESIDENTIAL, RESIDENTIAL_SIZE, DELI, DELI_SIZE,
+                    APARTMENT, APARTMENT_SIZE)
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 OUT = os.path.join(ROOT, "models", "env")
@@ -859,6 +861,226 @@ def paint_deli():
     return cv
 
 
+# ==================================================================== apartment
+def paint_apartment():
+    cv = Canvas(APARTMENT_SIZE)
+    rnd = random.Random(1103)
+    T = APARTMENT
+
+    # worn floorboards: 4 boards across the tile, staggered joints, dark gaps
+    x0, y0, w, h = T["floor_wood"]
+    for x in range(w):
+        board = x // 8
+        base = [(118, 84, 56), (108, 76, 50), (124, 90, 60), (102, 72, 48)][board % 4]
+        joint = (board * 13 + 5) % h
+        for y in range(h):
+            c = shade(base, 0.9 + 0.2 * math.sin(y * 0.45 + board * 2.1) ** 2 + (rnd.random() - 0.5) * 0.08)
+            if x % 8 == 7 or y == joint:
+                c = (54, 38, 26)
+            if 2 < x % 8 < 5 and (y + board * 5) % 16 < 5:
+                c = shade(c, 1.12)          # scuffed where people walk
+            cv.put(x0 + x, y0 + y, c)
+
+    # kitchen floor: big pale stone tiles, two by two per texture
+    x0, y0, w, h = T["floor_stone"]
+    for y in range(h):
+        for x in range(w):
+            c = (184, 182, 176) if x % 16 == 15 or y % 16 == 15 else (214, 211, 204)
+            cv.put(x0 + x, y0 + y, shade(c, 0.97 + rnd.random() * 0.05))
+
+    cv.noise_rect(*T["ceiling"], (182, 178, 166), 0.06, rnd)
+
+    # plaster walls: faded green-grey, a little uneven; yellowed in the kitchen
+    for tile, base in (("wall", (150, 158, 142)),):
+        x0, y0, w, h = T[tile]
+        for y in range(h):
+            for x in range(w):
+                f = 0.95 + 0.05 * math.sin(x * 0.3 + y * 0.17) + (rnd.random() - 0.5) * 0.05
+                cv.put(x0 + x, y0 + y, shade(base, f))
+
+    x0, y0, w, h = T["skirting"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((70, 52, 38), 1.2 if y == 0 else 0.95))
+    cv.noise_rect(*T["frame"], (196, 190, 172), 0.06, rnd)
+
+    # front door: dark green panels, brass knob, peephole, chain
+    def door(tile, base, peephole):
+        x0, y0, w, h = T[tile]
+        cv.rect(x0, y0, w, h, base)
+        for (px, py, pw, ph) in ((2, 2, 12, 12), (2, 17, 12, 13)):
+            cv.rect(x0 + px, y0 + py, pw, ph, shade(base, 0.82))
+            cv.rect(x0 + px, y0 + py, pw, 1, shade(base, 1.2))
+            cv.rect(x0 + px, y0 + py, 1, ph, shade(base, 1.15))
+        cv.rect(x0 + 12, y0 + 15, 2, 2, (200, 168, 80))             # knob
+        if peephole:
+            cv.put(x0 + 7, y0 + 7, (30, 30, 30))
+            cv.put(x0 + 8, y0 + 7, (30, 30, 30))
+            for i in range(4):
+                cv.put(x0 + 10 + i // 2, y0 + 11 + i, (170, 170, 164))   # chain
+    door("door", (56, 72, 60), True)
+    door("door_bath", (184, 180, 166), False)
+
+    # white handleless kitchen front: one door, grip channel along the top, plinth
+    x0, y0, w, h = T["cabinet"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((216, 216, 214), 0.97 + rnd.random() * 0.04)
+            if x == 0 or x == w - 1:
+                c = (176, 176, 176)                                  # gap to the next front
+            if y in (1, 2):
+                c = (126, 128, 130)                                  # grip channel
+            if y == h - 1:
+                c = (150, 150, 150)                                  # recessed plinth
+            cv.put(x0 + x, y0 + y, c)
+    cv.noise_rect(*T["counter_top"], (232, 232, 228), 0.04, rnd)
+    cv.noise_rect(*T["counter_edge"], (138, 140, 142), 0.06, rnd)
+    x0, y0, w, h = T["hob"]
+    for y in range(h):
+        for x in range(w):
+            c = (26, 26, 28)
+            for cx, cy, r in ((4.5, 4.5, 3), (11, 4.5, 3), (4.5, 11, 3), (11, 11, 3)):
+                if abs(math.hypot(x - cx, y - cy) - r) < 0.5:
+                    c = (60, 60, 64)
+            if x + y == 3:
+                c = (90, 92, 96)                                     # glass glint
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = T["oven"]
+    cv.rect(x0, y0, w, h, (34, 36, 38))
+    cv.rect(x0 + 1, y0 + 4, w - 2, h - 5, (20, 20, 22))             # door glass
+    cv.rect(x0 + 2, y0 + 2, w - 4, 1, (150, 152, 154))              # handle
+    cv.rect(x0 + 6, y0 + 1, 4, 1, (90, 200, 140))                   # clock display
+    cv.rect(*T["frame_black"], (30, 30, 32))
+    x0, y0, w, h = T["frame_black"]
+    cv.rect(x0, y0, w, 1, (52, 52, 56))
+    x0, y0, w, h = T["sink_black"]
+    cv.rect(x0, y0, w, h, (150, 150, 148))
+    cv.rect(x0 + 1, y0 + 1, w - 2, h - 2, (36, 36, 38))
+    cv.rect(x0 + 7, y0 + 7, 2, 2, (70, 70, 72))
+    x0, y0, w, h = T["downlight"]
+    for y in range(h):
+        for x in range(w):
+            d = math.hypot(x - 7.5, y - 7.5)
+            c = (182, 178, 166) if d > 6 else ((200, 200, 198) if d > 4.5 else (255, 250, 236))
+            cv.put(x0 + x, y0 + y, c)
+    # white marble: soft grey veins wandering across
+    x0, y0, w, h = T["marble"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((228, 228, 224), 0.98 + rnd.random() * 0.03))
+    vr = random.Random(9)
+    for v in range(2):
+        x, y = vr.uniform(0, w), 0.0
+        while y < h:
+            px = int(x) % w
+            cv.put(x0 + px, y0 + int(y), (196, 196, 194) if v else (182, 182, 180))
+            x += vr.uniform(-0.6, 1.4)
+            y += vr.uniform(0.4, 0.9)
+    cv.noise_rect(*T["steel"], (166, 170, 172), 0.12, rnd)
+
+    x0, y0, w, h = T["sink"]
+    cv.rect(x0, y0, w, h, (166, 170, 172))
+    cv.rect(x0 + 2, y0 + 2, 12, 12, (112, 116, 118))
+    cv.rect(x0 + 7, y0 + 7, 2, 2, (40, 40, 40))
+    cv.noise_rect(*T["porcelain"], (226, 226, 220), 0.05, rnd)
+
+    # moving box: cardboard, tape down the middle, "FILES" in marker, arrows
+    x0, y0, w, h = T["box_side"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((170, 126, 78), 0.92 + (rnd.random() - 0.5) * 0.08 + (0.06 if y % 6 == 0 else 0))
+            cv.put(x0 + x, y0 + y, c)
+    cv.rect(x0, y0, w, 3, (196, 170, 120))                           # tape over the top edge
+    cv.rect(x0, y0 + h - 2, w, 2, shade((170, 126, 78), 0.75))
+    glyph_text(cv, "FILES", x0 + 2, y0 + 10, (40, 34, 30))
+    for ax in (x0 + 4, x0 + 24):                                      # this-way-up arrows
+        cv.rect(ax + 1, y0 + 21, 1, 6, (40, 34, 30))
+        cv.rect(ax, y0 + 22, 3, 1, (40, 34, 30))
+    x0, y0, w, h = T["box_top"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((176, 132, 82), 0.92 + (rnd.random() - 0.5) * 0.08)
+            if y == 15 or y == 16:
+                c = (110, 78, 46)                                     # flap seam
+            if 13 <= y <= 18:
+                c = mix(c, (210, 186, 136), 0.75)                     # tape
+            cv.put(x0 + x, y0 + y, c)
+
+    x0, y0, w, h = T["mirror"]
+    for y in range(h):
+        for x in range(w):
+            c = mix((150, 166, 170), (96, 108, 114), y / h)
+            if (x + y) % 9 == 0 and y < 9:
+                c = (196, 210, 212)
+            if x in (0, w - 1) or y in (0, h - 1):
+                c = (170, 170, 172)
+            cv.put(x0 + x, y0 + y, c)
+
+    def hexes(tile, period, base, grout, speckle):
+        """Hex-ish Voronoi tiles on a lattice that wraps with the texture."""
+        x0, y0, w, h = T[tile]
+        cells = []
+        for j in range(h // period):
+            for i in range(w // period):
+                cells.append((i * period + (period // 2 if j % 2 else 0), j * period))
+        for y in range(h):
+            for x in range(w):
+                ds = sorted(min(math.hypot((x - cx + dx) , (y - cy + dy))
+                                for dx in (-w, 0, w) for dy in (-h, 0, h)) for cx, cy in cells)
+                c = grout if ds[1] - ds[0] < 1.0 else base
+                if c is base and rnd.random() < speckle:
+                    c = shade((150, 150, 148), 0.8 + rnd.random() * 0.4)    # terrazzo chips
+                cv.put(x0 + x, y0 + y, shade(c, 0.97 + rnd.random() * 0.05))
+
+    hexes("terrazzo", 16, (226, 226, 222), (186, 186, 182), 0.06)
+    hexes("shower_floor", 4, (232, 232, 228), (176, 176, 172), 0.0)
+    x0, y0, w, h = T["shower_floor"]
+    cv.rect(x0 + 6, y0 + 7, 4, 2, (90, 90, 92))                         # drain
+
+    # teal glazed tiles, stacked vertically: 4 across, 2 up per texture
+    x0, y0, w, h = T["teal_tile"]
+    tr = random.Random(31)
+    shades = [tr.uniform(0.85, 1.12) for _ in range(8)]
+    for y in range(h):
+        for x in range(w):
+            k = shades[(x // 4) + 4 * (y // 16)]
+            c = shade((38, 98, 108), k * (1.08 if x % 4 == 0 else 1.0))
+            if x % 4 == 3 or y % 16 == 15:
+                c = (176, 186, 184)
+            cv.put(x0 + x, y0 + y, c)
+
+    # chevron wallpaper: white, black dashes in herringbone columns
+    x0, y0, w, h = T["chevron"]
+    cv.rect(x0, y0, w, h, (234, 234, 230))
+    for col in range(2):
+        for yy in range(0, h, 8):
+            for k in range(6):
+                px = col * 8 + (1 + k if col == 0 else 6 - k)
+                cv.put(x0 + px, y0 + (yy + 6 - k) % h, (30, 30, 32))
+
+    x0, y0, w, h = T["walnut"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((112, 64, 38), 0.88 + 0.18 * math.sin(x * 1.3 + math.sin(y * 0.3) * 1.5) ** 2)
+            if x == 0 or x == w - 1 or y == h - 1:
+                c = (60, 36, 22)
+            cv.put(x0 + x, y0 + y, c)
+    cv.rect(x0 + 3, y0 + 2, 10, 1, (24, 24, 26))                       # black bar handle
+    x0, y0, w, h = T["brass"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((188, 148, 72), 0.95 + 0.1 * (x % 4 == 0) + rnd.random() * 0.06))
+
+    x0, y0, w, h = T["radiator"]
+    for y in range(h):
+        for x in range(w):
+            c = (178, 174, 162) if x % 3 != 2 else (112, 108, 100)
+            cv.put(x0 + x, y0 + y, c)
+    cv.rect(*T["lamp"], (252, 236, 180))
+    cv.noise_rect(*T["sill"], (150, 148, 140), 0.1, rnd)
+    cv.noise_rect(*T["dark"], (40, 38, 36), 0.1, rnd)
+    return cv
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     paint_plants().img.save(os.path.join(OUT, "plants_atlas.png"))
@@ -866,6 +1088,7 @@ def main():
     paint_building().img.save(os.path.join(OUT, "building_atlas.png"))
     paint_residential().img.save(os.path.join(OUT, "residential_atlas.png"))
     paint_deli().img.save(os.path.join(OUT, "deli_atlas.png"))
+    paint_apartment().img.save(os.path.join(OUT, "apartment_atlas.png"))
     print("textures written to", OUT)
 
 
