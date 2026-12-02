@@ -122,3 +122,37 @@ DELI = {
     "frame":       (64, 112, 16, 16),   # dark green shop-front frame
     "window_in":   (80, 112, 48, 16),   # foggy street seen through the glass
 }
+
+# Player's starter apartment (first floor of the home apartment block).
+APARTMENT_SIZE = 128
+APARTMENT = {
+    "floor_wood":  (0, 0, 32, 32),      # worn floorboards, main room
+    "floor_lino":  (32, 0, 32, 32),     # checkered linoleum, kitchen
+    "floor_tile":  (64, 0, 16, 16),     # small white tiles, bathroom
+    "ceiling":     (80, 0, 16, 16),     # flat plaster
+    "wall":        (96, 0, 32, 32),     # faded green-grey plaster
+    "wall_tile":   (64, 16, 16, 16),    # white glazed tiles (bath, splashback)
+    "skirting":    (80, 16, 16, 8),     # dark skirting board
+    "frame":       (80, 24, 16, 8),     # off-white painted wood (windows, doors)
+    "door":        (0, 32, 16, 32),     # front door: panels, peephole, chain
+    "door_bath":   (16, 32, 16, 32),    # plain bathroom door
+    "cabinet":     (32, 32, 32, 16),    # kitchen cupboard fronts
+    "counter_top": (32, 48, 16, 16),    # speckled laminate
+    "stove_top":   (48, 48, 16, 16),    # four burners
+    "stove_front": (64, 32, 16, 16),    # oven door and knobs
+    "fridge":      (80, 32, 16, 32),    # rounded old fridge front
+    "fridge_side": (96, 32, 16, 16),
+    "steel":       (112, 32, 16, 16),
+    "sink":        (96, 48, 16, 16),    # steel basin seen from above
+    "porcelain":   (112, 48, 16, 16),
+    "box_side":    (0, 64, 32, 32),     # cardboard, packing tape, marker scrawl
+    "box_top":     (32, 64, 32, 32),    # flaps taped shut
+    "mirror":      (64, 64, 16, 16),
+    "shower_floor": (80, 64, 16, 16),   # tray with a drain
+    "curtain":     (96, 64, 32, 32),    # mildewy plastic shower curtain
+    "radiator":    (64, 80, 16, 16),
+    "lamp":        (0, 96, 16, 16),     # bare glowing bulb
+    "sill":        (16, 96, 16, 8),     # stone window sill
+    "dark":        (16, 104, 16, 8),    # handles, cord, rubber
+    "wall_kitchen": (32, 96, 32, 32),   # yellowed kitchen paint
+}
