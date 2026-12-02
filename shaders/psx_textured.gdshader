@@ -8,12 +8,24 @@ uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 // Hit flash: rgb = colour, a = strength (0 = off). Set per character.
 uniform vec4 flash = vec4(1.0, 1.0, 1.0, 0.0);
-// Lower = chunkier vertex snapping.
-uniform float snap_resolution = 160.0;
+// Size of the vertex snapping grid in screen pixels (1 = PS1-style whole-pixel
+// wobble). Bigger = chunkier.
+uniform float snap_pixels = 1.0;
 
 void vertex() {
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	clip.xy = round(clip.xy / clip.w * snap_resolution) / snap_resolution * clip.w;
+	// Only snap for the camera. The sun's shadow pass uses an orthographic
+	// projection that follows the camera, and snapping there made shadows jump
+	// around (flicker) every time the view moved.
+	if (!IN_SHADOW_PASS) {
+		vec2 ndc = clip.xy / clip.w;
+		// Skip vertices far off-screen or behind the camera: snapping those
+		// warps big polygons and makes their lighting pop.
+		if (clip.w > 0.0 && max(abs(ndc.x), abs(ndc.y)) < 1.5) {
+			vec2 grid = VIEWPORT_SIZE * 0.5 / snap_pixels;
+			clip.xy = round(ndc * grid) / grid * clip.w;
+		}
+	}
 	POSITION = clip;
 }
 
