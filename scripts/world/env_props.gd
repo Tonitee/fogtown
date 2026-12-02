@@ -8,7 +8,11 @@ const KITS := {
 	"plants": [preload("res://models/env/plants.glb"), preload("res://models/env/plants_atlas.png")],
 	"car": [preload("res://models/env/car.glb"), preload("res://models/env/car_atlas.png")],
 	"building": [preload("res://models/env/building.glb"), preload("res://models/env/building_atlas.png")],
+	"residential": [preload("res://models/env/residential.glb"), preload("res://models/env/residential_atlas.png")],
+	"deli": [preload("res://models/env/deli.glb"), preload("res://models/env/deli_atlas.png")],
 }
+## Where the deli clerk stands, in tenement_deli building space (facing +Z, the door).
+const DELI_CLERK_SPOT := Vector3(-2.9, 0, -0.1)
 ## Past this distance the fog has swallowed a prop anyway, so stop drawing it.
 const VIEW_DISTANCE := 75.0
 
@@ -106,3 +110,48 @@ static func tenement(parent: Node3D, pos: Vector3, yaw: float, brick: Color) -> 
 	add(parent, "building", "tenement", pos, yaw, material("building", false, brick))
 	add(parent, "building", "tenement_escape", pos, yaw, material("building", true))
 	add_collider(parent, pos, yaw, [[Vector3(10, 13.8, 10), Vector3(0, 6.9, 0)]])
+
+
+## The apartment block: 10 m x 10 m footprint, lobby facing +Z at yaw 0.
+static func residential(parent: Node3D, pos: Vector3, yaw: float, stucco: Color) -> void:
+	add(parent, "residential", "residential", pos, yaw, material("residential", false, stucco))
+	add(parent, "residential", "residential_rails", pos, yaw, material("residential", true))
+	add_collider(parent, pos, yaw, [[Vector3(10, 19.0, 10), Vector3(0, 9.5, 0)]])
+
+
+## The tenement with a walk-in deli on the ground floor (doorway in the middle
+## of the front). Adds a Marker3D "DeliClerkSpot" (group "deli_clerk_spot")
+## behind the counter whose -Z axis looks out toward the door.
+static func tenement_deli(parent: Node3D, pos: Vector3, yaw: float, brick: Color) -> Node3D:
+	add(parent, "building", "tenement_deli", pos, yaw, material("building", false, brick))
+	add(parent, "building", "tenement_escape", pos, yaw, material("building", true))
+	add(parent, "deli", "deli_interior", pos, yaw, material("deli"))
+	var basis := Basis(Vector3.UP, yaw)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.82, 0.6)
+	lamp.light_energy = 1.4
+	lamp.omni_range = 6.5
+	lamp.position = pos + basis * Vector3(-2.0, 3.0, 2.2)
+	parent.add_child(lamp)
+	# hollow ground floor: walls, counters, cooler and tables; solid above
+	add_collider(parent, pos, yaw, [
+		[Vector3(10, 9.8, 10), Vector3(0, 8.9, 0)],
+		[Vector3(10, 4, 4.2), Vector3(0, 2, -2.9)],
+		[Vector3(3.5, 4, 6), Vector3(3.25, 2, 2)],
+		[Vector3(0.2, 4, 6), Vector3(-4.9, 2, 2)],
+		[Vector3(4.25, 4, 0.2), Vector3(-2.875, 2, 4.9)],
+		[Vector3(4.25, 4, 0.2), Vector3(2.875, 2, 4.9)],
+		[Vector3(1.5, 1.7, 0.2), Vector3(0, 3.15, 4.9)],
+		[Vector3(3.4, 1.0, 0.6), Vector3(-2.9, 0.5, 0.6)],
+		[Vector3(3.4, 0.9, 0.35), Vector3(-2.9, 0.45, -0.625)],
+		[Vector3(0.75, 2, 1.2), Vector3(1.125, 1, 1.3)],
+		[Vector3(0.8, 0.75, 0.8), Vector3(-4.0, 0.375, 3.8)],
+		[Vector3(0.8, 0.75, 0.8), Vector3(-4.0, 0.375, 2.3)],
+	])
+	var spot := Marker3D.new()
+	spot.name = "DeliClerkSpot"
+	spot.add_to_group("deli_clerk_spot")
+	spot.position = pos + basis * DELI_CLERK_SPOT
+	spot.rotation.y = yaw + PI  # -Z toward the door (+Z in building space)
+	parent.add_child(spot)
+	return spot

@@ -68,3 +68,50 @@ def uv_rect(table, size, name):
     """Tile -> (u0, v0, u1, v1) in Blender UV space (origin bottom-left)."""
     x, y, w, h = table[name]
     return (x / size, 1 - (y + h) / size, (x + w) / size, 1 - y / size)
+
+# Residential apartment block (stucco walls are paint-masked like the brick).
+RESIDENTIAL_SIZE = 256
+RESIDENTIAL = {
+    "win":           (0, 0, 64, 64),     # stucco bay with a sliding aluminium window
+    "win_lit":       (64, 0, 64, 64),
+    "win_shutter":   (128, 0, 64, 64),   # roller shutter half down
+    "plain":         (192, 0, 64, 64),
+    "balc_door":     (0, 64, 64, 64),    # glass sliding door onto a balcony
+    "balc_door_lit": (64, 64, 64, 64),
+    "lobby":         (128, 64, 64, 64),  # glazed lobby door, steel canopy, street number
+    "ground_win":    (192, 64, 64, 64),  # granite cladding with a barred window
+    "rail":          (0, 128, 64, 32),   # balcony railing (cut-out)
+    "slab":          (64, 128, 64, 16),  # balcony slab edge
+    "band":          (64, 144, 64, 16),  # floor band
+    "cladding":      (128, 128, 64, 32), # dark granite plinth
+    "ac":            (192, 128, 32, 32), # air conditioner front
+    "ac_side":       (224, 128, 32, 32),
+    "roof":          (0, 160, 64, 64),
+    "slab_under":    (64, 160, 64, 64),
+    "hut":           (128, 160, 64, 64), # rooftop stair hut with a steel door
+    "steel":         (192, 160, 16, 16),
+    "cap":           (208, 160, 48, 16),
+}
+
+# Deli interior (walk-in shop on the ground floor of one tenement).
+DELI_SIZE = 128
+DELI = {
+    "floor":       (0, 0, 32, 32),      # black and white tiles
+    "wall":        (32, 0, 32, 32),     # cream plaster
+    "wainscot":    (64, 0, 32, 16),     # green glazed tiles, lower wall
+    "trim":        (64, 16, 32, 16),    # dark wood rail
+    "ceiling":     (96, 0, 32, 32),     # pressed tin
+    "counter":     (0, 32, 64, 32),     # wood front with a glass pastry case
+    "counter_top": (64, 32, 32, 16),    # marble
+    "wood":        (96, 32, 32, 32),
+    "shelf":       (0, 64, 64, 32),     # shelves with jars, cans and bread
+    "menu":        (64, 64, 64, 32),    # chalk menu board
+    "coffee":      (0, 96, 32, 32),     # espresso machine front
+    "cooler":      (32, 96, 32, 32),    # drinks fridge
+    "table":       (64, 96, 16, 16),
+    "chrome":      (80, 96, 16, 16),
+    "vinyl":       (96, 96, 16, 16),    # red stool seat
+    "lamp":        (112, 96, 16, 16),   # glowing lampshade
+    "frame":       (64, 112, 16, 16),   # dark green shop-front frame
+    "window_in":   (80, 112, 48, 16),   # foggy street seen through the glass
+}
