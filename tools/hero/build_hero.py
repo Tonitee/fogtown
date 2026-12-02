@@ -60,7 +60,7 @@ def _frame(p0, p1):
 
 
 def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
-         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None):
+         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None, ring_weights=None):
     """Lofts rings along p0->p1.
 
     rings: list of (t, rx, ry[, cx, cy]) with t along the segment (0..1) and
@@ -86,7 +86,9 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
             # phi = 0 points to +ey (the back for upright parts)
             pos = p0 + d * (t * length + off) + ex * (cx + k * rx * math.sin(phi)) + ey * (cy + k * ry * math.cos(phi))
             verts.append(pos)
-            vbone.append(bone)
+            # ring_weights {ring index: {bone: weight}} blends a seam ring
+            # between two bones so neighbouring parts stay joined when bent
+            vbone.append((ring_weights or {}).get(ri, bone))
 
     def vid(ri, s):
         return base + ri * sides + (s % sides)
@@ -123,10 +125,11 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
         fsmooth.append(False)
 
 
-def box(bone, p0, p1, rings, bands, cap0=None, cap1=None):
+def box(bone, p0, p1, rings, bands, cap0=None, cap1=None, ring_weights=None):
     """A loft with 4 sides: ring entries give half-width and half-depth."""
     r = [(t, hw * math.sqrt(2), hd * math.sqrt(2)) + tuple(rest) for (t, hw, hd, *rest) in rings]
-    loft(bone, p0, p1, r, sides=4, bands=bands, cap0=cap0, cap1=cap1, phase=math.pi / 4, smooth=False)
+    loft(bone, p0, p1, r, sides=4, bands=bands, cap0=cap0, cap1=cap1, phase=math.pi / 4, smooth=False,
+         ring_weights=ring_weights)
 
 
 def atlas_rect(px0, py0, px1, py1):
@@ -231,6 +234,10 @@ def build_hair():
         k += 1
 
 
+WAIST = {"hips": 0.5, "spine": 0.5}   # seam between jacket hem and midriff
+RIBS = {"spine": 0.5, "chest": 0.5}   # seam between midriff and chest
+
+
 def build_body():
     # --- head (cylindrical unwrap so the face lives in the texture)
     hz = lambda z: (z - HEAD_Z0) / (HEAD_Z1 - HEAD_Z0)  # noqa: E731
@@ -270,19 +277,23 @@ def build_body():
     loft("hips", (0, 0, 0.80), (0, 0, 1.0), [
         (0.0, 0.150, 0.096), (0.2, 0.165, 0.104), (0.2, 0.202, 0.142), (0.55, 0.198, 0.140),
         (1.0, 0.198, 0.140),
-    ], sides=10, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark")
-    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (1, 0.205, 0.145, 0, -0.004)],
-         sides=10, bands=["jacket"])
+    ], sides=10, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark",
+       ring_weights={4: WAIST})
+    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (0.5, 0.202, 0.143, 0, -0.002),
+                                             (1, 0.205, 0.145, 0, -0.004)],
+         sides=10, bands=["jacket", "jacket"], ring_weights={0: WAIST, 2: RIBS})
     # V-shaped upper body: chest pushed forward, broad sloping shoulders
     loft("chest", (0, 0, 1.20), (0, 0, 1.49), [
         (0.0, 0.205, 0.145, 0, -0.004), (0.35, 0.226, 0.152, 0, -0.010), (0.62, 0.255, 0.144, 0, -0.006),
         (0.80, 0.240, 0.126), (0.92, 0.160, 0.104), (1.0, 0.105, 0.085),
-    ], sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel")
+    ], sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel",
+       ring_weights={0: RIBS})
     # zipper down the front, orange pull at the top, chest pocket on the left
     box("chest", (0, -0.150, 1.20), (0, -0.150, 1.49),
         [(0, 0.007, 0.006), (0.62, 0.007, 0.006, 0, 0.008), (0.86, 0.007, 0.006, 0, 0.026),
-         (1, 0.007, 0.006, 0, 0.06)], ["zipper", "zipper", "zipper"])
-    box("spine", (0, -0.148, 0.84), (0, -0.148, 1.20), [(0, 0.007, 0.006), (1, 0.007, 0.006)], ["zipper"])
+         (1, 0.007, 0.006, 0, 0.06)], ["zipper", "zipper", "zipper"], ring_weights={0: RIBS})
+    box("hips", (0, -0.148, 0.84), (0, -0.148, 1.20), [(0, 0.007, 0.006), (0.444, 0.007, 0.006), (1, 0.007, 0.006)],
+        ["zipper", "zipper"], ring_weights={1: WAIST, 2: RIBS})
     box("chest", (0, -0.155, 1.36), (0, -0.155, 1.41), [(0, 0.008, 0.008), (1, 0.008, 0.006)],
         ["accent"], "accent", "accent")
     box("chest", (0.09, -0.152, 1.27), (0.09, -0.152, 1.35), [(0, 0.040, 0.008), (1, 0.040, 0.008)],
@@ -370,12 +381,14 @@ def make_mesh():
     for b in BONES:
         obj.vertex_groups.new(name=b[0])
     for i, bn in enumerate(vbone):
-        obj.vertex_groups[bn].add([i], 1.0, "REPLACE")
+        for name, w in (bn.items() if isinstance(bn, dict) else ((bn, 1.0),)):
+            obj.vertex_groups[name].add([i], w, "REPLACE")
 
     # sanity check: normals should point away from the bone they ride on
     inward = 0
     for poly in me.polygons:
-        h, t = BONE_POS[vbone[poly.vertices[0]]]
+        bn = vbone[poly.vertices[0]]
+        h, t = BONE_POS[max(bn, key=bn.get) if isinstance(bn, dict) else bn]
         axis = (t - h)
         c = poly.center
         rel = c - h
