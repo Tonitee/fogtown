@@ -8,7 +8,7 @@ const PSX_TEXTURED := preload("res://shaders/psx_textured.gdshader")
 const PSX := preload("res://shaders/psx.gdshader")
 
 
-## Returns {root, anim, skeleton, arms, material, hand_r, head}.
+## Returns {root, anim, skeleton, arms, reload_arms, material, hand_r, hand_l, head}.
 static func build(parent: Node3D, atlas: Texture2D) -> Dictionary:
 	var root := Node3D.new()
 	parent.add_child(root)
@@ -32,15 +32,22 @@ static func build(parent: Node3D, atlas: Texture2D) -> Dictionary:
 	var arms := AimArms.new()
 	arms.influence = 0.0
 	sk.add_child(arms)
+	# Runs after AimArms: the reload choreography wins while it plays.
+	var reload_arms := ReloadArms.new()
+	reload_arms.influence = 0.0
+	sk.add_child(reload_arms)
 
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand.R"
 	sk.add_child(hand)
+	var hand_l := BoneAttachment3D.new()
+	hand_l.bone_name = "hand.L"
+	sk.add_child(hand_l)
 	var head := BoneAttachment3D.new()
 	head.bone_name = "head"
 	sk.add_child(head)
 
-	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "material": mat, "hand_r": hand, "head": head}
+	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "reload_arms": reload_arms, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
 
 
 static func psx_mat(color: Color) -> ShaderMaterial:
@@ -62,7 +69,9 @@ static func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> M
 
 
 ## A low-poly gun held in the right hand. The hand bone's +Y runs down the
-## fingers, so the barrel follows +Y. Returns the muzzle marker.
+## fingers, so the barrel follows +Y and the top of the gun is +Z.
+## Moving parts are named for the reload animations: pistol "Slide" and
+## "Mag", shotgun "Pump". Returns the muzzle marker.
 static func add_gun(hand: Node3D, kind: String) -> Node3D:
 	var gun := Node3D.new()
 	gun.name = "Gun"
@@ -71,12 +80,13 @@ static func add_gun(hand: Node3D, kind: String) -> Node3D:
 	var muzzle := Marker3D.new()
 	if kind == "shotgun":
 		_box(gun, Vector3(0.05, 0.62, 0.06), Vector3(0, 0.28, 0.03), metal)                 # barrel
-		_box(gun, Vector3(0.06, 0.22, 0.07), Vector3(0, 0.12, 0.08), Color(0.32, 0.2, 0.1)) # pump
+		_box(gun, Vector3(0.06, 0.22, 0.07), Vector3(0, 0.12, 0.08), Color(0.32, 0.2, 0.1)).name = "Pump"
 		_box(gun, Vector3(0.06, 0.3, 0.09), Vector3(0, -0.1, -0.02), Color(0.35, 0.22, 0.11)) # stock
 		muzzle.position = Vector3(0, 0.6, 0.03)
 	else:
-		_box(gun, Vector3(0.04, 0.2, 0.05), Vector3(0, 0.1, 0.04), metal)   # slide
+		_box(gun, Vector3(0.04, 0.2, 0.05), Vector3(0, 0.1, 0.04), metal).name = "Slide"
 		_box(gun, Vector3(0.035, 0.05, 0.1), Vector3(0, 0.01, 0.0), Color(0.2, 0.15, 0.1))  # grip
+		_box(gun, Vector3(0.03, 0.04, 0.03), Vector3(0, 0.01, -0.06), Color(0.3, 0.3, 0.32)).name = "Mag"  # base plate
 		muzzle.position = Vector3(0, 0.21, 0.04)
 	gun.add_child(muzzle)
 	return muzzle
@@ -115,3 +125,18 @@ static func add_fedora(head: Node3D, color: Color) -> void:
 	band.mesh = bandm
 	band.position.y = 0.025
 	hat.add_child(band)
+
+
+## Loose magazine / shell meshes for the reload animations.
+static func make_mag() -> Node3D:
+	var n := Node3D.new()
+	_box(n, Vector3(0.03, 0.04, 0.1), Vector3.ZERO, Color(0.14, 0.14, 0.15))
+	_box(n, Vector3(0.032, 0.042, 0.015), Vector3(0, 0, -0.05), Color(0.3, 0.3, 0.32))
+	return n
+
+
+static func make_shell() -> Node3D:
+	var n := Node3D.new()
+	_box(n, Vector3(0.025, 0.06, 0.025), Vector3(0, 0.01, 0), Color(0.62, 0.1, 0.08))
+	_box(n, Vector3(0.027, 0.018, 0.027), Vector3(0, -0.028, 0), Color(0.75, 0.6, 0.25))
+	return n

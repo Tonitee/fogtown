@@ -223,7 +223,7 @@ func _draw_ammo(size: Vector2) -> void:
 		var c := COL_WARN if i < slot.mag else Color(0.2, 0.2, 0.2, 0.8)
 		_px(Rect2(right - 100 + i * (pip_w + 1), y + 8, pip_w, 4), c)
 	if player.reload_left > 0.0:
-		var t: float = 1.0 - player.reload_left / w.reload_time
+		var t: float = 1.0 - player.reload_left / maxf(player.reload_total, 0.01)
 		var cx := size.x / 2.0
 		PixelFont.draw_centered(self, "RELOADING", cx, size.y / 2.0 + 18, COL_WARN)
 		_px(Rect2(cx - 20, size.y / 2.0 + 25, 40, 2), Color(0, 0, 0, 0.6))

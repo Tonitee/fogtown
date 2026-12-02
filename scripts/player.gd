@@ -64,6 +64,7 @@ var aim_t := 0.0                 # 0 = hip, 1 = fully aimed (eased)
 var weapons: Array[Dictionary] = []
 var current := 0
 var reload_left := 0.0           # > 0 while reloading
+var reload_total := 1.0          # length of the current reload (HUD bar)
 var spread_deg := 0.0            # current shot cone, read by the HUD
 ## Hook for life-sim needs (e.g. hunger makes aim shakier). 0 = steady.
 var aim_shake := 0.0
@@ -72,6 +73,7 @@ var _pivot: Node3D
 var _spring: SpringArm3D
 var _cam: Camera3D
 var _body: Dictionary
+var _reload_anim: ReloadAnim
 var _visual: Node3D
 var _anim: AnimationPlayer
 var _muzzles := {}
@@ -132,6 +134,12 @@ func _ready() -> void:
 		_muzzles[w.id] = muzzle
 		_guns[w.id] = muzzle.get_parent()
 		weapons.append({"data": w, "mag": w.mag_size, "reserve": w.start_reserve})
+	_reload_anim = ReloadAnim.new()
+	add_child(_reload_anim)
+	_reload_anim.setup(self, _body)
+	_reload_anim.loaded_magazine.connect(_on_magazine_in)
+	_reload_anim.loaded_shell.connect(_on_shell_in)
+	_reload_anim.finished.connect(func(): reload_left = 0.0)
 	_select(0, true)
 
 	_pivot = Node3D.new()
@@ -285,10 +293,7 @@ func _tick_timers(delta: float) -> void:
 	var air_pen := 0.0 if is_on_floor() else 3.0
 	spread_deg = lerpf(w.spread_hip, w.spread_aim, aim_t) + _bloom + move_pen + air_pen + aim_shake
 
-	if reload_left > 0.0:
-		reload_left -= delta
-		if reload_left <= 0.0:
-			_finish_reload()
+	reload_left = _reload_anim.time_left if _reload_anim.active else 0.0
 
 	if not dead and _since_damage > REGEN_DELAY and health < MAX_HEALTH:
 		health = minf(health + REGEN_RATE * delta, MAX_HEALTH)
@@ -335,7 +340,7 @@ func _select(index: int, instant := false) -> void:
 	if index == current and not instant:
 		return
 	current = index
-	reload_left = 0.0
+	_cancel_reload()
 	for id in _guns:
 		_guns[id].visible = id == weapon().data.id
 	if not instant:
@@ -345,18 +350,37 @@ func _select(index: int, instant := false) -> void:
 
 func _start_reload() -> void:
 	var slot := weapon()
-	if dead or reload_left > 0.0 or slot.mag >= slot.data.mag_size or slot.reserve <= 0:
+	if dead or _reload_anim.active or slot.mag >= slot.data.mag_size or slot.reserve <= 0:
 		return
-	reload_left = slot.data.reload_time
-	Sfx.play(self, "reload")
+	var gun: Node3D = _guns[slot.data.id]
+	if slot.data.id == "shotgun":
+		_reload_anim.start("shotgun", gun, mini(slot.data.mag_size - slot.mag, slot.reserve))
+	else:
+		_reload_anim.start("pistol", gun)
+	reload_total = _reload_anim.total
+	reload_left = reload_total
 
 
-func _finish_reload() -> void:
+func _cancel_reload() -> void:
+	if _reload_anim:
+		_reload_anim.cancel()
 	reload_left = 0.0
+
+
+## Pistol: the fresh magazine is in.
+func _on_magazine_in() -> void:
 	var slot := weapon()
 	var take := mini(slot.data.mag_size - slot.mag, slot.reserve)
 	slot.mag += take
 	slot.reserve -= take
+
+
+## Shotgun: one more shell in the tube.
+func _on_shell_in() -> void:
+	var slot := weapon()
+	if slot.reserve > 0 and slot.mag < slot.data.mag_size:
+		slot.mag += 1
+		slot.reserve -= 1
 
 
 func _poll_web_mouse() -> void:
@@ -406,6 +430,10 @@ func _on_aim_button(pressed: bool) -> void:
 
 ## Returns true when the click was used (fired, or clicked empty).
 func _try_fire() -> bool:
+	# Shotgun shells load one at a time: shooting stops the reload early.
+	if reload_left > 0.0 and weapon().data.id == "shotgun" and weapon().mag > 0:
+		_cancel_reload()
+		_cooldown = maxf(_cooldown, 0.1)
 	if _cooldown > 0.0 or _swap_left > 0.0 or reload_left > 0.0:
 		return false
 	var slot := weapon()
@@ -491,7 +519,7 @@ func apply_damage(amount: float, info: Dictionary) -> Dictionary:
 
 func _die() -> void:
 	dead = true
-	reload_left = 0.0
+	_cancel_reload()
 	_body.arms.influence = 0.0
 	_anim.play("idle", 0.1)
 	_anim.speed_scale = 0.0
