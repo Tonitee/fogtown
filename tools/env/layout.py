@@ -160,3 +160,50 @@ APARTMENT = {
     "walnut":      (80, 32, 16, 32),    # walnut vanity front with a black bar handle
     "brass":       (96, 32, 16, 16),    # brushed brass (taps, mirror rim, sconce)
 }
+
+# Harbor district, batch 1 (the docks): warehouses, gatehouse, flood wall,
+# portal crane, old power station + chimney. 16 px per metre on the facades.
+# Plaster tiles are paint masks (alpha 0 = tinted per warehouse); brick,
+# steel, glass and stone are fixed colours.
+HARBOR_SIZE = 512
+HARBOR = {
+    # 4 m x 8 m facade bays
+    "wh_door":     (0, 0, 64, 128),    # warehouse: roller door + transom, pilasters
+    "wh_win":      (64, 0, 64, 128),   # warehouse: tall arched window
+    "wh_plain":    (128, 0, 64, 128),
+    "wh_end":      (192, 0, 64, 128),  # warehouse end: arched double door
+    "gh_win":      (256, 0, 64, 128),  # gatehouse: rusticated ground floor, pedimented window above
+    "gh_plain":    (320, 0, 64, 128),
+    "ps_win":      (384, 0, 64, 128),  # power station: brick, tall arched steel window
+    "ps_door":     (448, 0, 64, 128),  # power station: brick, big steel door
+    # bands, roofs, details
+    "wh_parapet":  (0, 128, 128, 32),  # 8 m x 2 m cornice + parapet panels
+    "wh_roof":     (128, 128, 64, 64), # corrugated sheet, 4 x 4 m
+    "gh_pass":     (192, 128, 64, 64), # rusticated plaster inside the gate arch
+    "clock":       (256, 128, 64, 64),
+    "gh_roof":     (320, 128, 32, 32), # zinc / green copper
+    "glass":       (352, 160, 32, 32),
+    "gh_cornice":  (352, 128, 64, 16),
+    "stone":       (352, 144, 64, 16),
+    "ps_cornice":  (416, 128, 64, 16), # corbelled brick band
+    "ps_roof":     (416, 144, 32, 32),
+    "brick":       (448, 128, 64, 64), # chimney brick with a dark band
+    "num_1":       (0, 160, 32, 32),   # enamel warehouse number plates
+    "num_2":       (32, 160, 32, 32),
+    "num_3":       (64, 160, 32, 32),
+    "num_4":       (96, 160, 32, 32),
+    "soot":        (384, 176, 32, 16), # chimney top, blackened
+    # flood wall (4 m x 3 m) and gate
+    "wall":        (0, 192, 64, 48),
+    "wall_graf_a": (64, 192, 64, 48),
+    "wall_graf_b": (128, 192, 64, 48),
+    "wall_top":    (192, 192, 64, 16),
+    "gate":        (256, 192, 64, 48), # sliding steel gate, hazard stripe
+    # crane
+    "crane_paint": (320, 192, 32, 32), # worn yellow
+    "crane_rust":  (352, 192, 32, 32),
+    "crane_cab":   (384, 192, 64, 32), # cabin side with windows
+    "crane_dark":  (448, 192, 32, 32), # machinery, black grease
+    "crane_truss": (384, 224, 64, 32), # jib side: lattice painted on
+    "wheel":       (480, 192, 32, 32),
+}
