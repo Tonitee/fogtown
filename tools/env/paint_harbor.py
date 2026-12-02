@@ -5,7 +5,14 @@ import math
 import random
 
 from layout import HARBOR, HARBOR_SIZE
-from make_textures import Canvas, shade, mix, glyph_text
+from make_textures import Canvas, shade, mix, glyph_text, GLYPHS
+
+GLYPHS.update({
+    "P": ["110", "101", "110", "100", "100"], "R": ["110", "101", "110", "101", "101"],
+    "K": ["101", "101", "110", "101", "101"], "H": ["101", "101", "111", "101", "101"],
+    "G": ["011", "100", "101", "101", "011"],
+    "J": ["001", "001", "001", "101", "010"],
+})
 
 PLASTER = (150, 150, 150)
 STONE = (128, 124, 116)
@@ -420,4 +427,394 @@ def paint_harbor():
             d = math.hypot(x - 15.5, y - 15.5)
             c = (30, 30, 30) if d > 14 else (70, 70, 66) if d > 5 else (110, 104, 90)
             cv.put(x0 + x, y0 + y, c)
+    paint_batch2(cv, rnd, plaster, brick, outline_rect, arch_glass, pilasters, plinth)
     return cv
+
+
+def paint_batch2(cv, rnd, plaster, brick, outline_rect, arch_glass, pilasters, plinth):
+    T = HARBOR
+    WHITE = (226, 222, 210)
+    IRON = (40, 42, 44)
+    GREEN = (52, 92, 70)
+
+    def band(x0, y0, w, f, a=0):
+        for x in range(w):
+            cv.put(x0 + x, y0, shade(PLASTER, f), a)
+
+    def balcony(x0, y0, w):
+        cv.rect(x0, y0, w, 2, shade(STONE, 1.0))
+        for x in range(0, w, 3):
+            cv.rect(x0 + x, y0 - 7, 1, 7, IRON)
+        cv.rect(x0, y0 - 8, w, 1, IRON)
+        cv.rect(x0, y0 - 4, w, 1, IRON)
+
+    def french_window(x0, y0, w, h, shutters=GREEN):
+        for y in range(h):
+            for x in range(w):
+                c = mix((70, 82, 90), (26, 30, 36), y / h)
+                if x in (0, w // 2, w - 1) or y in (0, h // 3, 2 * h // 3, h - 1):
+                    c = WHITE
+                cv.put(x0 + x, y0 + y, c)
+        if shutters:
+            for side in (x0 - 7, x0 + w + 1):
+                for y in range(h):
+                    for x in range(6):
+                        c = shade(shutters, 0.85 + 0.25 * (y % 3 == 0))
+                        cv.put(side + x, y0 + y, c)
+
+    def stall_goods(x0, y0, w, h):
+        cols = [(196, 60, 40), (220, 170, 50), (90, 140, 60), (200, 110, 40), (150, 60, 110), (230, 220, 190)]
+        for y in range(0, h, 3):
+            for x in range(0, w, 3):
+                if rnd.random() < 0.8:
+                    cv.rect(x0 + x, y0 + y, 2, 2, cols[rnd.randrange(len(cols))])
+
+    # ---------------------------------------------------------- market bays
+    for name in ("mk_arch", "mk_door", "mk_tower"):
+        x0, y0, w, h = T[name]
+        plaster(x0, y0, w, h, streaks=5)
+        for y in range(64, h - 8):         # rusticated ground floor
+            if (y - 64) % 8 == 7:
+                band(x0, y0 + y, w, 0.72)
+        band(x0, y0 + 60, w, 1.15); band(x0, y0 + 61, w, 1.12); band(x0, y0 + 63, w, 0.7)
+        band(x0, y0 + 4, w, 1.15); band(x0, y0 + 6, w, 0.72)
+        plinth(x0, y0 + h - 8, w)
+    for name in ("mk_arch", "mk_door"):
+        x0, y0, w, h = T[name]
+        pilasters(x0, y0 + 8, w, 52)
+        french_window(x0 + 22, y0 + 16, 20, 34, None)
+        outline_rect(x0 + 19, y0 + 13, 26, 39, shade(PLASTER, 1.15), 0)
+        for t in range(5):
+            cv.rect(x0 + 18 + t * 2, y0 + 11 - t, 28 - t * 4, 1, shade(PLASTER, 1.15), 0)
+        balcony(x0 + 16, y0 + 52, 32)
+    # shop arch: half-rolled green shutter, stall inside
+    x0, y0, w, h = T["mk_arch"]
+    ax, ay, aw, ah = x0 + 12, y0 + 72, 40, 48
+    r = aw / 2
+    for y in range(ah):
+        for x in range(aw):
+            if y < r and (x - r + 0.5) ** 2 + (y - r + 0.5) ** 2 > r * r:
+                continue
+            c = (30, 28, 26)
+            if y < 26:
+                c = shade(GREEN, 0.8 + 0.3 * (y % 3 == 0)) if y > 8 else (40, 44, 40)
+            cv.put(ax + x, ay + y, c)
+    stall_goods(ax + 3, ay + 30, aw - 6, 10)
+    cv.rect(ax, ay + 40, aw, 8, (96, 70, 48))
+    for t in range(-1, 2):
+        cv.rect(x0 + 29 + t, y0 + 68, 6 - 2 * abs(t), 5, shade(STONE, 1.1))
+    # entrance: keystone + market sign over where the arch is cut
+    x0, y0, w, h = T["mk_door"]
+    for t in range(-1, 2):
+        cv.rect(x0 + 29 + t, y0 + 66, 6 - 2 * abs(t), 6, shade(STONE, 1.1))
+    # corner tower: rusticated quoins, oculus up top, tall window below
+    x0, y0, w, h = T["mk_tower"]
+    for y in range(8, h - 8):
+        for x in list(range(0, 6)) + list(range(w - 6, w)):
+            if (y // 6) % 2 == 0 or x in (0, 1, w - 1, w - 2):
+                cv.put(x0 + x, y0 + y, shade(PLASTER, 1.1 if x < 3 or x > w - 4 else 0.85), 0)
+    cx, cy = x0 + 32, y0 + 32
+    for y in range(-14, 15):
+        for x in range(-11, 12):
+            d = (x / 11) ** 2 + (y / 14) ** 2
+            if d < 1:
+                c = (26, 30, 36) if d < 0.7 else shade(STONE, 1.1)
+                cv.put(cx + x, cy + y, c)
+    arch_glass(x0 + 22, y0 + 74, 20, 38, (58, 56, 50), (2, 2))
+
+    # ---------------------------------------------------------- courtyard stall
+    x0, y0, w, h = T["mk_inner"]
+    cv.rect(x0, y0, w, h, (60, 54, 46))
+    awn = [(170, 52, 44), (226, 220, 200)] if rnd.random() < 2 else None
+    for y in range(4, 16):
+        for x in range(w):
+            c = awn[(x // 6) % 2]
+            if y == 15 and x % 6 < 3:
+                c = (40, 36, 32)
+            cv.put(x0 + x, y0 + y, shade(c, 0.9 + 0.1 * (y < 8)))
+    cv.rect(x0, y0, w, 4, shade(PLASTER, 0.9))
+    for y in range(16, 40):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, (36, 32, 28))
+    cv.rect(x0 + 4, y0 + 22, w - 8, 2, (110, 90, 60))         # shelf
+    stall_goods(x0 + 5, y0 + 17, w - 10, 5)
+    stall_goods(x0 + 5, y0 + 25, w - 10, 12)
+    cv.rect(x0 + 6, y0 + 18, 10, 6, (220, 210, 170))           # menu board
+    for x in range(8, 15, 2):
+        cv.put(x0 + x, y0 + 20, (60, 60, 60)); cv.put(x0 + x, y0 + 22, (60, 60, 60))
+    for y in range(40, h - 4):                                  # counter, glass case on top
+        for x in range(w):
+            c = shade((122, 88, 58), 0.85 + 0.2 * ((x // 8) % 2))
+            if y < 46:
+                c = mix((150, 170, 170), (90, 110, 110), (y - 40) / 6)
+            if y == 46:
+                c = (200, 196, 186)
+            cv.put(x0 + x, y0 + y, c)
+    stall_goods(x0 + 4, y0 + 41, w - 8, 4)
+    cv.rect(x0, y0 + h - 4, w, 4, shade(STONE, 0.8))
+
+    # ---------------------------------------------------------- church
+    x0, y0, w, h = T["ch_tower"]
+    plaster(x0, y0, w, h, streaks=4)
+    pilasters(x0, y0, w, h)
+    band(x0, y0 + 6, w, 1.15); band(x0, y0 + 8, w, 0.7)
+    band(x0, y0 + 62, w, 1.15); band(x0, y0 + 64, w, 0.7)
+    ax, ay, aw, ah = x0 + 16, y0 + 14, 32, 42                  # belfry
+    for y in range(ah):
+        for x in range(aw):
+            if y < 16 and (x - 15.5) ** 2 + (y - 15.5) ** 2 > 16 * 16:
+                continue
+            c = (24, 22, 22)
+            if abs(math.hypot(x - 15.5, y - 15.5) - 16) < 1.3 and y < 16 or x in (0, aw - 1):
+                c = shade(STONE, 1.1)
+            cv.put(ax + x, ay + y, c)
+    for y in range(18):                                          # bell
+        half = 3 + y // 3
+        cv.rect(ax + 16 - half, ay + 18 + y, half * 2, 1, (120, 96, 50) if y % 5 else (90, 70, 36))
+    cv.rect(ax - 2, ay + ah, aw + 4, 2, shade(STONE, 1.0))
+    arch_glass(x0 + 26, y0 + 80, 12, 26, (58, 56, 50), (2, 2))
+    x0, y0, w, h = T["ch_front"]
+    plaster(x0, y0, w, h, streaks=6)
+    for px in (0, 30, 94, 124):
+        for y in range(10, h - 8):
+            for x in range(4):
+                cv.put(x0 + px + x, y0 + y, shade(PLASTER, 1.12 if x < 2 else 0.88), 0)
+    band(x0, y0 + 6, w, 1.15); band(x0, y0 + 8, w, 0.7)
+    cx, cy = x0 + 64, y0 + 34                                    # rose window
+    for y in range(-18, 19):
+        for x in range(-18, 19):
+            d = math.hypot(x, y)
+            if d < 18:
+                if d > 15:
+                    c = shade(STONE, 1.1)
+                else:
+                    a = math.atan2(y, x)
+                    c = [(120, 40, 50), (50, 70, 120), (180, 140, 60)][int((a + math.pi) / (math.pi / 4)) % 3]
+                    if d < 4 or int(d) % 6 == 0 or abs(math.sin(a * 4)) < 0.12:
+                        c = shade(STONE, 0.9)
+                cv.put(cx + x, cy + y, c)
+    ax, ay, aw = x0 + 46, y0 + 62, 36                            # portal
+    for y in range(h - 8 - (ay - y0)):
+        for x in range(aw):
+            r = aw / 2
+            if y < r and (x - r + 0.5) ** 2 + (y - r + 0.5) ** 2 > r * r:
+                continue
+            c = shade((92, 60, 38), 0.85 + 0.12 * ((x // 4) % 2))
+            if x == aw // 2 or (y - 20) % 14 == 0:
+                c = (50, 34, 22)
+            if abs(math.hypot(x - r + 0.5, y - r + 0.5) - r) < 2 and y < r or x < 2 or x > aw - 3:
+                c = shade(STONE, 1.05)
+            cv.put(ax + x, ay + y, c)
+    plinth(x0, y0 + h - 8, w)
+
+    # ---------------------------------------------------------- colonial houses
+    for name in ("col_shop", "col_shop_b", "col_win"):
+        x0, y0, w, h = T[name]
+        plaster(x0, y0, w, h, streaks=4)
+        for y in range(h):     # rendered corner strips
+            for x in (0, 1, w - 2, w - 1):
+                cv.put(x0 + x, y0 + y, shade(PLASTER, 1.12), 0)
+    x0, y0, w, h = T["col_shop"]                     # arched wooden door + shop window
+    dx, dy = x0 + 6, y0 + 18
+    for y in range(h - 4 - 18):
+        for x in range(18):
+            if y < 9 and (x - 8.5) ** 2 + (y - 8.5) ** 2 > 81:
+                continue
+            c = shade((100, 66, 40), 0.85 + 0.15 * (x % 6 < 3))
+            if y < 9:
+                c = (40, 46, 52)
+            if x in (0, 17) or x == 9:
+                c = shade(STONE, 1.0) if x != 9 else (50, 34, 22)
+            cv.put(dx + x, dy + y, c)
+    for y in range(26):
+        for x in range(28):
+            c = mix((80, 92, 100), (30, 34, 40), y / 26)
+            if x in (0, 27) or y in (0, 25) or x == 14:
+                c = WHITE
+            cv.put(x0 + 30 + x, y0 + 26 + y, c)
+    stall_goods(x0 + 32, y0 + 44, 24, 6)
+    cv.rect(x0 + 28, y0 + 16, 32, 7, (120, 40, 36))
+    glyph_text(cv, "LOJA", x0 + 33, y0 + 17, (230, 214, 170), 1)
+    cv.rect(x0, y0 + h - 4, w, 4, shade(STONE, 0.85))
+    x0, y0, w, h = T["col_shop_b"]                   # green door + barred window
+    for y in range(40):
+        for x in range(16):
+            c = shade(GREEN, 0.85 + 0.2 * (y % 8 < 2))
+            if x in (0, 15) or y == 0:
+                c = shade(STONE, 1.05)
+            cv.put(x0 + 40 + x, y0 + 20 + y, c)
+    for y in range(22):
+        for x in range(18):
+            c = mix((70, 82, 90), (26, 30, 36), y / 22)
+            if x % 4 == 0:
+                c = IRON
+            if x in (0, 17) or y in (0, 21):
+                c = shade(STONE, 1.05)
+            cv.put(x0 + 10 + x, y0 + 22 + y, c)
+    cv.rect(x0, y0 + h - 4, w, 4, shade(STONE, 0.85))
+    x0, y0, w, h = T["col_win"]
+    french_window(x0 + 22, y0 + 14, 20, 40)
+    outline_rect(x0 + 21, y0 + 13, 22, 42, shade(STONE, 1.05))
+    balcony(x0 + 14, y0 + 56, 36)
+    band(x0, y0 + 2, w, 1.12, 0)
+    x0, y0, w, h = T["col_azulejo"]                  # blue and white tiles, fixed colour
+    for y in range(h):
+        for x in range(w):
+            tx, ty = x % 8, y % 8
+            c = (222, 222, 214)
+            if (tx in (3, 4) or ty in (3, 4)) or abs(tx - ty) < 1 or abs(tx + ty - 7) < 1:
+                c = (46, 78, 142)
+            if tx == 7 or ty == 7:
+                c = (190, 192, 188)
+            cv.put(x0 + x, y0 + y, shade(c, 0.95 + rnd.random() * 0.08))
+    for y in range(44):
+        for x in range(26):
+            cv.put(x0 + 19 + x, y0 + 10 + y, shade(STONE, 1.15))
+    french_window(x0 + 22, y0 + 13, 20, 40, None)
+    balcony(x0 + 14, y0 + 56, 36)
+    x0, y0, w, h = T["col_cornice"]
+    for y in range(h):
+        f = (1.2, 1.15, 0.75, 1.1, 1.05, 1.0, 0.95, 0.7, 1.1, 1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.6)[y]
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade(PLASTER, f), 0)
+    x0, y0, w, h = T["tile_roof"]
+    for y in range(h):
+        for x in range(w):
+            row = y // 8
+            k = (x + (4 if row % 2 else 0)) % 8
+            c = shade((160, 82, 52), (0.75, 0.9, 1.05, 1.12, 1.1, 1.0, 0.88, 0.7)[k] * (0.9 + 0.12 * ((y % 8) / 8)))
+            if y % 8 == 7:
+                c = shade(c, 0.6)
+            if rnd.random() < 0.05:
+                c = mix(c, (70, 80, 60), 0.5)      # moss
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = T["mansard"]
+    for y in range(h):
+        for x in range(w):
+            k = (x + (2 if (y // 4) % 2 else 0)) % 4
+            c = shade((74, 80, 88), 0.85 + 0.08 * k + (rnd.random() - 0.5) * 0.08)
+            if y % 4 == 3:
+                c = (44, 46, 50)
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = T["azulejo_cap"]
+    for y in range(h):
+        for x in range(w):
+            c = (46, 78, 142) if (x // 4 + y // 4) % 2 else (210, 212, 204)
+            cv.put(x0 + x, y0 + y, shade(c, 0.9 + rnd.random() * 0.15))
+    for name, txt, bg, fg in (("police", "POLICIA", (34, 62, 120), (236, 236, 230)),
+                              ("sign_market", "MERCADO", (40, 70, 52), (220, 186, 90))):
+        x0, y0, w, h = T[name]
+        cv.rect(x0, y0, w, h, bg)
+        outline_rect(x0 + 1, y0 + 1, w - 2, h - 2, fg)
+        tw = len(txt) * 4 * 2 - 2
+        glyph_text(cv, txt, x0 + (w - tw // 1) // 2 + 1, y0 + 3, fg, 2) if tw <= w - 4 else glyph_text(cv, txt, x0 + 4, y0 + 5, fg, 1)
+
+    # ---------------------------------------------------------- freighter
+    x0, y0, w, h = T["hull"]
+    for y in range(h):
+        for x in range(w):
+            if y < 44:
+                c = shade((112, 46, 36), 0.85 + 0.15 * (y % 16 == 0) + (rnd.random() - 0.5) * 0.08)
+            elif y < 47:
+                c = (214, 210, 200)
+            else:
+                c = shade((30, 30, 32), 0.9 + rnd.random() * 0.2)
+            if x % 32 == 31 and y < 44:
+                c = shade(c, 0.75)               # plate seams
+            cv.put(x0 + x, y0 + y, c)
+    for _ in range(26):                          # rust weeping from the deck edge and seams
+        sx = rnd.randrange(w)
+        for y in range(rnd.randrange(0, 12), rnd.randrange(14, 44)):
+            r_, g_, b_, _ = cv.get(x0 + sx, y0 + y)
+            cv.put(x0 + sx, y0 + y, mix((r_, g_, b_), (150, 86, 44), 0.55))
+    for y in (50, 54, 58):
+        cv.rect(x0 + 58, y0 + y, 3, 2, (214, 210, 200))
+    x0, y0, w, h = T["hatch"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((70, 92, 78), 0.85 + 0.25 * (x % 8 < 2) + (rnd.random() - 0.5) * 0.1)
+            if y % 32 == 0:
+                c = (40, 44, 40)
+            if rnd.random() < 0.12:
+                c = mix(c, (140, 80, 44), 0.7)
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = T["deck"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((96, 100, 92), 0.9 + (rnd.random() - 0.5) * 0.12)
+            if x % 32 == 0 or y % 32 == 0:
+                c = (64, 66, 62)
+            if rnd.random() < 0.06:
+                c = mix(c, (140, 80, 44), 0.7)
+            cv.put(x0 + x, y0 + y, c)
+    for name in ("bridge_win", "bridge_wall"):
+        x0, y0, w, h = T[name]
+        for y in range(h):
+            for x in range(w):
+                c = shade((206, 204, 196), 0.9 + (rnd.random() - 0.5) * 0.08)
+                if y == h - 1:
+                    c = (120, 110, 100)
+                cv.put(x0 + x, y0 + y, c)
+        for _ in range(8):
+            sx = rnd.randrange(w)
+            for y in range(rnd.randrange(h // 2), h):
+                r_, g_, b_, _ = cv.get(x0 + sx, y0 + y)
+                cv.put(x0 + sx, y0 + y, mix((r_, g_, b_), (150, 90, 50), 0.4))
+    x0, y0, w, h = T["bridge_win"]
+    for y in range(8, 20):
+        for x in range(2, w - 2):
+            c = mix((70, 86, 96), (24, 28, 34), (y - 8) / 12)
+            if x % 10 < 2:
+                c = (60, 60, 58)
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = T["bridge_wall"]
+    for px in (12, 32, 52):
+        for y in range(-4, 5):
+            for x in range(-4, 5):
+                d = math.hypot(x, y)
+                if d < 4.5:
+                    cv.put(x0 + px + x, y0 + 13 + y, (60, 60, 58) if d > 3.2 else (40, 52, 60))
+    x0, y0, w, h = T["funnel"]
+    for y in range(h):
+        for x in range(w):
+            c = (34, 32, 32) if y < 12 else (168, 50, 40) if y < 34 else (40, 40, 40)
+            if 34 <= y < 38:
+                c = (214, 210, 200)
+            cv.put(x0 + x, y0 + y, shade(c, 0.9 + (rnd.random() - 0.5) * 0.1))
+    for k in range(5):                         # made-up company mark: white five-point star
+        a = -math.pi / 2 + k * 2 * math.pi / 5
+        for r_ in range(0, 8):
+            cv.put(int(x0 + 16 + math.cos(a) * r_), int(y0 + 23 + math.sin(a) * r_), (232, 228, 218))
+    # ---------------------------------------------------------- ferry + pier
+    x0, y0, w, h = T["ferry_side"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((222, 222, 216), 0.94 + rnd.random() * 0.06)
+            if 6 <= y < 16:
+                c = mix((70, 90, 104), (28, 34, 42), (y - 6) / 10)
+                if x % 16 < 2:
+                    c = (200, 200, 196)
+            if y >= 24:
+                c = (40, 66, 110)
+            if y == 22:
+                c = (190, 60, 50)
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = T["ferry_top"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((200, 200, 194), 0.9 + rnd.random() * 0.1 - (0.15 if (x % 16 == 0 or y % 16 == 0) else 0)))
+    x0, y0, w, h = T["planks"]
+    for y in range(h):
+        for x in range(w):
+            board = y // 4
+            c = shade([(112, 90, 66), (100, 80, 58), (118, 96, 70)][board % 3], 0.85 + rnd.random() * 0.15)
+            if y % 4 == 3:
+                c = (40, 34, 28)
+            cv.put(x0 + x, y0 + y, c)
+    x0, y0, w, h = T["pile"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((70, 58, 46), 0.8 + 0.25 * (x % 5 < 2) + (rnd.random() - 0.5) * 0.1)
+            if y > h - 10:
+                c = mix(c, (50, 70, 60), 0.5)
+            cv.put(x0 + x, y0 + y, c)

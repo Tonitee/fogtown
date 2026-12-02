@@ -21,6 +21,19 @@ Objects:
                         pivot (0, 0, 9), jib reaching out to -Y
   power_station         24 x 28 m brick turbine hall, 16 m walls, roof to 23 m
   chimney               50 m brick chimney on a 6 m square base
+
+Batch 2 (river + old town):
+  freighter             60 x 11 m rusted cargo ship; origin on the waterline
+                        at mid-ship, deck at 4.5 m, bow toward -Y
+  ferry                 22 x 7 m island ferry (catamaran), origin on the waterline
+  pier                  5 x 16 m timber pier, deck at 0, piles down to -3 m
+  market                40 x 32 m old market: two-storey wings round a
+                        26 x 18 m courtyard, walk-in arches mid-front and
+                        mid-sides, corner towers with slate mansards
+  colonial_a / _b / _c  8 x 10 m old town houses: two storeys, three storeys,
+                        two storeys with a tiled front; tinted per house
+  town_hall             24 x 14 m old town hall with the police post door
+  church                hilltop church, 16 m front with two bell towers
 """
 import math
 import os
@@ -46,6 +59,8 @@ def facade(p, a, b, z0, z1, tiles, sub=None):
     a, b = Vector((a[0], a[1], 0)), Vector((b[0], b[1], 0))
     n = len(tiles)
     for k, tile in enumerate(tiles):
+        if tile is None:
+            continue
         pa = a + (b - a) * (k / n)
         pb = a + (b - a) * ((k + 1) / n)
         p.quad(pa + UP * z0, pb + UP * z0, pb + UP * z1, pa + UP * z1, tile, sub=sub)
@@ -100,7 +115,7 @@ def beam(p, a, b, w, tile, h=None, ends=True):
 
 
 def box(p, lo, hi, tile, sides=("-y", "+y", "+x", "-x", "+z")):
-    p.box(lo, hi, {s: (tile[s] if isinstance(tile, dict) else tile) for s in sides})
+    p.box(lo, hi, tile if isinstance(tile, dict) else {s: tile for s in sides})
 
 
 # =================================================================== warehouse
@@ -373,12 +388,349 @@ def chimney():
     return p
 
 
+# =================================================================== batch 2 helpers
+class Wall:
+    """A vertical wall plane: starts at a (x, y), runs along unit `d`, faces
+    outward to the right of d. Local coords (u along the wall, z up)."""
+
+    def __init__(self, p, a, b):
+        self.p = p
+        self.a = Vector((a[0], a[1], 0))
+        self.b = Vector((b[0], b[1], 0))
+        self.len = (self.b - self.a).length
+        self.d = (self.b - self.a).normalized()
+        self.n = Vector((self.d.y, -self.d.x, 0))
+
+    def w(self, u, z, off=0.0):
+        return self.a + self.d * u + UP * z + self.n * off
+
+    def piece(self, pts_uz, tile, box_uz, off=0.0):
+        """Polygon given in (u, z), ccw seen from outside; UVs map box_uz
+        (u0, z0, u1, z1) onto the whole tile."""
+        u0, v0, u1, v1 = self.p.rect(tile)
+        bu0, bz0, bu1, bz1 = box_uz
+        uvs = [(u0 + (u1 - u0) * (u - bu0) / (bu1 - bu0), v0 + (v1 - v0) * (z - bz0) / (bz1 - bz0)) for u, z in pts_uz]
+        self.p.face([self.w(u, z, off) for u, z in pts_uz], uvs)
+
+    def bays(self, z0, z1, tiles, u0=0.0, u1=None, sub=None):
+        u1 = self.len if u1 is None else u1
+        n = len(tiles)
+        for k, t in enumerate(tiles):
+            if t is None:
+                continue
+            ua = u0 + (u1 - u0) * k / n
+            ub = u0 + (u1 - u0) * (k + 1) / n
+            self.p.quad(self.w(ua, z0), self.w(ub, z0), self.w(ub, z1), self.w(ua, z1), t, sub=sub)
+
+    def arch_bay(self, ua, ub, z0, z1, tile, half, spring, segs=8):
+        """Bay ua..ub with an arched opening (half-width `half`, centred)."""
+        c = (ua + ub) / 2
+        box_ = (ua, z0, ub, z1)
+        self.piece([(ua, z0), (c - half, z0), (c - half, spring), (ua, spring)], tile, box_)
+        self.piece([(c + half, z0), (ub, z0), (ub, spring), (c + half, spring)], tile, box_)
+        self.piece([(ua, spring), (c - half, spring), (c - half, z1), (ua, z1)], tile, box_)
+        self.piece([(c + half, spring), (ub, spring), (ub, z1), (c + half, z1)], tile, box_)
+        pts = [(c - math.cos(math.pi * i / segs) * half, spring + math.sin(math.pi * i / segs) * half) for i in range(segs + 1)]
+        for i in range(segs):
+            (au, az), (bu, bz) = pts[i], pts[i + 1]
+            self.piece([(au, az), (bu, bz), (bu, z1), (au, z1)], tile, box_)
+        for i in range(segs):   # stone arch ring
+            (au, az), (bu, bz) = pts[i], pts[i + 1]
+            ka = Vector((au - c, az - spring, 0)).normalized() * 0.4
+            kb = Vector((bu - c, bz - spring, 0)).normalized() * 0.4
+            self.piece([(au, az), (bu, bz), (bu + kb.x, bz + kb.y), (au + ka.x, az + ka.y)], "stone", (au, az, bu + 0.1, az + 0.5), off=0.05)
+        return pts
+
+
+def passage(p, wall, uc, half, spring, depth, tile, segs=8):
+    """Arched tunnel through a wall: from `wall` inward for `depth` metres."""
+    inward = -wall.n
+    pts = [(uc - math.cos(math.pi * i / segs) * half, spring + math.sin(math.pi * i / segs) * half) for i in range(segs + 1)]
+    def W(u, z, t):
+        return wall.w(u, z) + inward * t
+    steps = max(1, round(depth / 4))
+    for k in range(steps):
+        ta, tb = depth * k / steps, depth * (k + 1) / steps
+        face_out(p, [W(uc - half, 0, ta), W(uc - half, 0, tb), W(uc - half, spring, tb), W(uc - half, spring, ta)], tile, wall.d)
+        face_out(p, [W(uc + half, 0, tb), W(uc + half, 0, ta), W(uc + half, spring, ta), W(uc + half, spring, tb)], tile, -wall.d)
+        for i in range(segs):
+            (au, az), (bu, bz) = pts[i], pts[i + 1]
+            mid_u, mid_z = (au + bu) / 2, (az + bz) / 2
+            toward = wall.d * (uc - mid_u) + UP * (spring - mid_z)
+            face_out(p, [W(au, az, ta), W(au, az, tb), W(bu, bz, tb), W(bu, bz, ta)], tile, toward)
+
+
+def gable_roof(p, x0, x1, y0, y1, z_eave, z_ridge, tile, ov=0.4, along_x=True, seg=4.0):
+    """Pitched roof, ridge along X (or Y), split into `seg` m strips."""
+    if along_x:
+        n = max(1, round((x1 - x0 + 2 * ov) / seg))
+        ym = (y0 + y1) / 2
+        for k in range(n):
+            xa = x0 - ov + (x1 - x0 + 2 * ov) * k / n
+            xb = x0 - ov + (x1 - x0 + 2 * ov) * (k + 1) / n
+            p.quad(Vector((xa, y0 - ov, z_eave - 0.2)), Vector((xb, y0 - ov, z_eave - 0.2)), Vector((xb, ym, z_ridge)), Vector((xa, ym, z_ridge)), tile)
+            p.quad(Vector((xb, y1 + ov, z_eave - 0.2)), Vector((xa, y1 + ov, z_eave - 0.2)), Vector((xa, ym, z_ridge)), Vector((xb, ym, z_ridge)), tile)
+        tri(p, [(x1, y0, z_eave), (x1, y1, z_eave), (x1, ym, z_ridge)], "col_win", (0.05, 0.85, 0.95, 0.97))
+        tri(p, [(x0, y1, z_eave), (x0, y0, z_eave), (x0, ym, z_ridge)], "col_win", (0.05, 0.85, 0.95, 0.97))
+    else:
+        n = max(1, round((y1 - y0 + 2 * ov) / seg))
+        xm = (x0 + x1) / 2
+        for k in range(n):
+            ya = y0 - ov + (y1 - y0 + 2 * ov) * k / n
+            yb = y0 - ov + (y1 - y0 + 2 * ov) * (k + 1) / n
+            p.quad(Vector((x0 - ov, yb, z_eave - 0.2)), Vector((x0 - ov, ya, z_eave - 0.2)), Vector((xm, ya, z_ridge)), Vector((xm, yb, z_ridge)), tile)
+            p.quad(Vector((x1 + ov, ya, z_eave - 0.2)), Vector((x1 + ov, yb, z_eave - 0.2)), Vector((xm, yb, z_ridge)), Vector((xm, ya, z_ridge)), tile)
+
+
+def pyramid(p, cx, cy, half, z0, z1, tile):
+    top = Vector((cx, cy, z1))
+    c = [Vector((cx - half, cy - half, z0)), Vector((cx + half, cy - half, z0)),
+         Vector((cx + half, cy + half, z0)), Vector((cx - half, cy + half, z0))]
+    for i in range(4):
+        tri(p, [c[i], c[(i + 1) % 4], top], tile)
+
+
+def flat(p, x0, y0, x1, y1, z, tile, seg=4.0):
+    nx = max(1, round((x1 - x0) / seg)); ny = max(1, round((y1 - y0) / seg))
+    for i in range(nx):
+        for j in range(ny):
+            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
+            ya, yb = y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny
+            p.quad(Vector((xa, ya, z)), Vector((xb, ya, z)), Vector((xb, yb, z)), Vector((xa, yb, z)), tile)
+
+
+# =================================================================== freighter
+def hull_halfwidth(y):
+    if y > -16:
+        return 5.5 if y < 27 else 5.5 - (y - 27) * 0.35        # slight tuck at the stern
+    t = (-16 - y) / 14.5                                       # bow: 0 at y=-16, 1 at the stem
+    return max(0.05, 5.5 * (1 - t ** 1.6))
+
+
+def freighter():
+    p = new("freighter")
+    ys = [-30.5, -29, -27, -25, -22, -19, -16] + [-12 + 4 * k for k in range(10)] + [30.0]
+    DECK, KEEL = 4.5, -2.5
+    for i in range(len(ys) - 1):
+        ya, yb = ys[i], ys[i + 1]
+        wa, wb = hull_halfwidth(ya), hull_halfwidth(yb)
+        ka, kb = wa * 0.85, wb * 0.85
+        # sides (+x and -x), bulwark 1 m above the deck, deck
+        face_out(p, [(ka, ya, KEEL), (kb, yb, KEEL), (wb, yb, DECK + 1.0), (wa, ya, DECK + 1.0)], "hull", (1, 0, 0))
+        face_out(p, [(-kb, yb, KEEL), (-ka, ya, KEEL), (-wa, ya, DECK + 1.0), (-wb, yb, DECK + 1.0)], "hull", (-1, 0, 0))
+        face_out(p, [(-wa + 0.2, ya, DECK), (-wb + 0.2, yb, DECK), (-wb + 0.2, yb, DECK + 1.0), (-wa + 0.2, ya, DECK + 1.0)], "deck", (1, 0, 0))
+        face_out(p, [(wb - 0.2, yb, DECK), (wa - 0.2, ya, DECK), (wa - 0.2, ya, DECK + 1.0), (wb - 0.2, yb, DECK + 1.0)], "deck", (-1, 0, 0))
+        for sx0, sx1 in ((-1, 0), (0, 1)):
+            face_out(p, [(wa * sx0, ya, DECK), (wa * sx1, ya, DECK), (wb * sx1, yb, DECK), (wb * sx0, yb, DECK)], "deck", (0, 0, 1))
+    # transom (stern)
+    w = hull_halfwidth(30.0)
+    face_out(p, [(-w, 30, DECK + 1.0), (w, 30, DECK + 1.0), (w * 0.85, 30, KEEL), (-w * 0.85, 30, KEEL)], "hull", (0, 1, 0))
+    # hatch covers
+    for yc in (-19.5, -10.5, -1.5, 7.5):
+        box(p, (-3.6, yc - 3.5, DECK), (3.6, yc + 3.5, DECK + 1.3), "hatch")
+    # derrick posts and booms between the hatches
+    for yc in (-15.0, -6.0, 3.0):
+        for sx in (-1.2, 1.2):
+            beam(p, (sx, yc, DECK), (sx, yc, DECK + 9.0), 0.45, "ferry_top")
+        beam(p, (-1.2, yc, DECK + 8.0), (1.2, yc, DECK + 8.0), 0.3, "ferry_top")
+        beam(p, (0, yc, DECK + 1.5), (0, yc - 6.5, DECK + 7.5), 0.25, "crane_dark")
+        beam(p, (-1.2, yc, DECK + 9.0), (0, yc - 6.5, DECK + 7.5), 0.06, "crane_dark", ends=False)
+    beam(p, (0, -25.5, DECK + 1.0), (0, -25.5, DECK + 11.0), 0.35, "ferry_top")     # foremast
+    box(p, (-1.6, -28.0, DECK), (1.6, -24.0, DECK + 1.6), "deck")                      # forecastle locker
+    # bridge house aft
+    box(p, (-4.6, 18.5, DECK), (4.6, 27.5, DECK + 4.0), {"-y": "bridge_wall", "+y": "bridge_wall", "+x": "bridge_wall", "-x": "bridge_wall", "+z": "deck"})
+    box(p, (-4.0, 19.0, DECK + 4.0), (4.0, 26.5, DECK + 7.0), {"-y": "bridge_win", "+y": "bridge_wall", "+x": "bridge_wall", "-x": "bridge_wall", "+z": "deck"})
+    box(p, (-3.2, 19.3, DECK + 7.0), (3.2, 24.0, DECK + 9.6), {"-y": "bridge_win", "+y": "bridge_wall", "+x": "bridge_win", "-x": "bridge_win", "+z": "deck"})
+    box(p, (-5.6, 19.3, DECK + 7.0), (5.6, 21.0, DECK + 7.25), "deck", ("-y", "+y", "+x", "-x", "+z", "-z"))   # bridge wings
+    box(p, (-1.3, 23.0, DECK + 7.0), (1.3, 26.2, DECK + 12.5), {"-y": "funnel", "+y": "funnel", "+x": "funnel", "-x": "funnel", "+z": "crane_dark"})
+    beam(p, (0, 21.5, DECK + 9.6), (0, 21.5, DECK + 13.5), 0.15, "crane_dark")           # radar mast
+    box(p, (-0.9, 21.3, DECK + 13.0), (0.9, 21.7, DECK + 13.2), "crane_dark", ("-y", "+y", "+x", "-x", "+z", "-z"))
+    # lifeboat on davits, port side
+    box(p, (-5.4, 22.0, DECK + 4.5), (-4.4, 26.0, DECK + 5.4), {"-y": "funnel", "+y": "funnel", "+x": "ferry_top", "-x": "ferry_top", "+z": "ferry_top"})
+    return p
+
+
+# =================================================================== ferry + pier
+def ferry():
+    p = new("ferry")
+    for sx in (-2.6, 2.6):
+        x0, x1 = sx - 0.9, sx + 0.9
+        box(p, (x0, -9.0, -0.8), (x1, 11.0, 1.3), {"+y": "ferry_side", "+x": "ferry_side", "-x": "ferry_side"})
+        # pointed bow
+        tip = Vector((sx, -11.5, 1.3)); tipb = Vector((sx, -10.5, -0.8))
+        face_out(p, [(x0, -9.0, -0.8), tipb, tip, (x0, -9.0, 1.3)], "ferry_side", (-1, -0.5, 0))
+        face_out(p, [tipb, (x1, -9.0, -0.8), (x1, -9.0, 1.3), tip], "ferry_side", (1, -0.5, 0))
+        tri(p, [(x1, -9.0, 1.3), (x0, -9.0, 1.3), tip], "ferry_top")
+    box(p, (-3.6, -9.0, 1.3), (3.6, 11.0, 1.7), "ferry_top", ("-y", "+y", "+x", "-x", "+z", "-z"))
+    box(p, (-3.2, -6.5, 1.7), (3.2, 8.5, 4.3), {"-y": "ferry_side", "+y": "ferry_side", "+x": "ferry_side", "-x": "ferry_side", "+z": "ferry_top"})
+    box(p, (-1.7, -6.0, 4.3), (1.7, -2.0, 6.0), {"-y": "bridge_win", "+y": "bridge_wall", "+x": "bridge_win", "-x": "bridge_win", "+z": "ferry_top"})
+    beam(p, (0, -3.0, 6.0), (0, -3.0, 7.5), 0.1, "crane_dark")
+    return p
+
+
+def pier():
+    p = new("pier")
+    flat(p, -2.5, -8, 2.5, 8, 0.0, "planks", seg=2.5)
+    for sx in (-2.5, 2.5):
+        face_out(p, [(sx, -8, -0.4), (sx, 8, -0.4), (sx, 8, 0.0), (sx, -8, 0.0)], "planks", (sx, 0, 0))
+    face_out(p, [(-2.5, -8, -0.4), (2.5, -8, -0.4), (2.5, -8, 0), (-2.5, -8, 0)], "planks", (0, -1, 0))
+    for y in range(-7, 9, 4):
+        for sx in (-2.2, 2.2):
+            beam(p, (sx, y, -3.0), (sx, y, 0.9 if y == -7 else -0.4), 0.35, "pile")
+    for y in (-4, 4):
+        beam(p, (2.25, y, 0.0), (2.25, y, 0.5), 0.3, "crane_dark")
+    return p
+
+
+# =================================================================== market
+MK_X, MK_Y, MK_CX, MK_CY, MK_H = 20.0, 16.0, 13.0, 9.0, 8.0
+TW = 6.0          # corner towers are 6 x 6 m
+
+
+def market():
+    p = new("market")
+    X, Y, H = MK_X, MK_Y, MK_H
+    half, spring = 1.6, 3.6
+    # outer walls between the towers: 7 bays front/back (door in the middle), 5 on the sides
+    for a, b, nb in (((-X + TW, -Y), (X - TW, -Y), 7), ((X - TW, Y), (-X + TW, Y), 7),
+                     ((X, -Y + TW), (X, Y - TW), 5), ((-X, Y - TW), (-X, -Y + TW), 5)):
+        w = Wall(p, a, b)
+        bw = w.len / nb
+        mid = nb // 2
+        for k in range(nb):
+            if k == mid:
+                w.arch_bay(k * bw, (k + 1) * bw, 0, H, "mk_door", half, spring)
+            else:
+                w.bays(0, H, ["mk_arch"], k * bw, (k + 1) * bw)
+        # market sign over the entrance
+        uc = (mid + 0.5) * bw
+        w.piece([(uc - 1.6, 5.65), (uc + 1.6, 5.65), (uc + 1.6, 6.45), (uc - 1.6, 6.45)], "sign_market", (uc - 1.6, 5.65, uc + 1.6, 6.45), off=0.06)
+        depth = (X - MK_CX) if abs(a[0] - b[0]) < 1e-6 else (Y - MK_CY)
+        passage(p, w, uc, half, spring, depth, "gh_pass")
+        # cornice on top
+        w.bays(H, H + 0.6, ["gh_cornice"] * (nb * 1))
+    # courtyard walls, seen from the courtyard (outside = toward the centre)
+    for a, b, nb in (((MK_CX, -MK_CY), (-MK_CX, -MK_CY), 7), ((-MK_CX, MK_CY), (MK_CX, MK_CY), 7),
+                     ((-MK_CX, -MK_CY), (-MK_CX, MK_CY), 5), ((MK_CX, MK_CY), (MK_CX, -MK_CY), 5)):
+        w = Wall(p, a, b)
+        bw = w.len / nb
+        mid = nb // 2
+        for k in range(nb):
+            if k == mid:
+                w.arch_bay(k * bw, (k + 1) * bw, 0, H, "mk_arch", half, spring)
+                continue
+            w.bays(0, 4.0, ["mk_inner"], k * bw, (k + 1) * bw)
+            w.bays(4.0, H, ["mk_arch"], k * bw, (k + 1) * bw, sub=(0, 0.5, 1, 1))
+        w.bays(H, H + 0.6, ["gh_cornice"] * nb)
+    # wing roofs (flat, behind the cornice) between outer and courtyard walls
+    for (x0, y0, x1, y1) in ((-X, -Y, X, -MK_CY), (-X, MK_CY, X, Y), (-X, -MK_CY, -MK_CX, MK_CY), (MK_CX, -MK_CY, X, MK_CY)):
+        flat(p, x0, y0, x1, y1, H + 0.6, "ps_roof")
+    # corner towers: 12 m, slate mansard to 15.5 m
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x0, x1 = sorted((sx * X, sx * (X - TW)))
+            y0, y1 = sorted((sy * Y, sy * (Y - TW)))
+            ring_walls(p, x0, y0, x1, y1, 0, 8, ["mk_tower"], ["mk_tower"], ["mk_tower"], ["mk_tower"])
+            ring_walls(p, x0, y0, x1, y1, 8, 11.4, ["mk_tower"], ["mk_tower"], ["mk_tower"], ["mk_tower"], sub=(0, 0.52, 1, 0.95))
+            ring_walls(p, x0 - 0.3, y0 - 0.3, x1 + 0.3, y1 + 0.3, 11.4, 12.0, ["gh_cornice"], ["gh_cornice"], ["gh_cornice"], ["gh_cornice"])
+            flat(p, x0 - 0.3, y0 - 0.3, x1 + 0.3, y1 + 0.3, 12.0, "mansard", seg=6.6)
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            # mansard: steep lower slope then a low pyramid
+            lo = [Vector((x0 - 0.1, y0 - 0.1, 12.0)), Vector((x1 + 0.1, y0 - 0.1, 12.0)), Vector((x1 + 0.1, y1 + 0.1, 12.0)), Vector((x0 - 0.1, y1 + 0.1, 12.0))]
+            hi = [Vector((cx + (v.x - cx) * 0.7, cy + (v.y - cy) * 0.7, 14.6)) for v in lo]
+            for i in range(4):
+                j = (i + 1) % 4
+                p.quad(lo[i], lo[j], hi[j], hi[i], "mansard")
+            pyramid(p, cx, cy, (x1 - x0 + 0.2) * 0.35, 14.6, 15.6, "mansard")
+            beam(p, (cx, cy, 15.4), (cx, cy, 16.6), 0.12, "crane_dark")
+    return p
+
+
+# =================================================================== old town
+def colonial(name, floors, upper_tile, ground=("col_shop", "col_shop_b")):
+    p = new(name)
+    x0, x1, y0, y1 = -4.0, 4.0, -5.0, 5.0
+    fh = 4.0
+    H = fh * floors
+    w = Wall(p, (x0, y0), (x1, y0))
+    w.bays(0, fh, list(ground))
+    for f in range(1, floors):
+        w.bays(fh * f, fh * (f + 1), [upper_tile, upper_tile])
+    w.bays(H, H + 0.5, ["col_cornice", "col_cornice"])
+    back = Wall(p, (x1, y1), (x0, y1))
+    back.bays(0, fh, ["col_shop_b", "col_win"], sub=None)
+    for f in range(1, floors):
+        back.bays(fh * f, fh * (f + 1), ["col_win", "col_win"])
+    back.bays(H, H + 0.5, ["col_cornice", "col_cornice"])
+    # party walls (plain, they're hidden in a row; shown at the row ends)
+    for a, b in (((x1, y0), (x1, y1)), ((x0, y1), (x0, y0))):
+        sw = Wall(p, a, b)
+        for f in range(floors):
+            sw.bays(fh * f, fh * (f + 1), ["col_win"] * 2, sub=(0.0, 0.02, 0.3, 0.2))
+        sw.bays(H, H + 0.5, ["col_cornice", "col_cornice"])
+    gable_roof(p, x0, x1, y0, y1, H + 0.5, H + 3.0, "tile_roof", ov=0.35, along_x=True)
+    return p
+
+
+def town_hall():
+    p = new("town_hall")
+    x0, x1, y0, y1 = -12.0, 12.0, -7.0, 7.0
+    front = Wall(p, (x0, y0), (x1, y0))
+    front.bays(0, 8, ["gh_win", "gh_win", None, None, "gh_win", "gh_win"])
+    front.bays(0, 8, ["wh_end", "wh_end"], -4.0 - x0, 4.0 - x0)
+    front.piece([(10.2, 5.7), (13.8, 5.7), (13.8, 6.6), (10.2, 6.6)], "police", (10.2, 5.7, 13.8, 6.6), off=0.07)
+    ring_walls(p, x0, y0, x1, y1, 0, 8, [None] * 6, ["gh_plain", "gh_win", "gh_plain"], ["gh_win"] * 6, ["gh_plain", "gh_win", "gh_plain"])
+    c = 0.35
+    ring_walls(p, x0 - c, y0 - c, x1 + c, y1 + c, 8, 8.6, ["gh_cornice"] * 6, ["gh_cornice"] * 3, ["gh_cornice"] * 6, ["gh_cornice"] * 3)
+    ring_walls(p, x0, y0, x1, y1, 8.6, 10.4, ["gh_plain"] * 6, ["gh_plain"] * 3, ["gh_plain"] * 6, ["gh_plain"] * 3, sub=(0, 0.55, 1, 0.75))
+    ring_walls(p, x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, 10.4, 10.7, ["stone"] * 6, ["stone"] * 3, ["stone"] * 6, ["stone"] * 3)
+    flat(p, x0 - 0.15, y0 - 0.15, x1 + 0.15, y1 + 0.15, 10.7, "gh_roof", seg=6)
+    # pediment over the middle, flag pole
+    tri(p, [(-6.5, y0 - 0.2, 10.7), (6.5, y0 - 0.2, 10.7), (0, y0 - 0.2, 13.2)], "gh_plain", (0.05, 0.6, 0.95, 0.72))
+    face_out(p, [(-6.7, y0 - 0.25, 10.55), (6.7, y0 - 0.25, 10.55), (6.7, y0 - 0.25, 10.75), (-6.7, y0 - 0.25, 10.75)], "stone", (0, -1, 0))
+    beam(p, (0, y0 + 0.5, 10.7), (0, y0 + 0.5, 15.5), 0.1, "crane_dark")
+    # steps up to the door
+    for k in range(3):
+        box(p, (-4.0 + k * 0.1, y0 - 1.2 + k * 0.4, k * 0.18), (4.0 - k * 0.1, y0, (k + 1) * 0.18), "stone", ("-y", "+x", "-x", "+z"))
+    return p
+
+
+def church():
+    p = new("church")
+    # front: towers x -8..-4 and 4..8 (y -2..2), centre x -4..4 at y = -2
+    for tx0 in (-8.0, 4.0):
+        tx1 = tx0 + 4.0
+        ring_walls(p, tx0, -2.0, tx1, 2.0, 0, 8, ["gh_plain"], ["gh_plain"], ["gh_plain"], ["gh_plain"])
+        ring_walls(p, tx0, -2.0, tx1, 2.0, 8, 16, ["ch_tower"], ["ch_tower"], ["ch_tower"], ["ch_tower"])
+        ring_walls(p, tx0 - 0.25, -2.25, tx1 + 0.25, 2.25, 16, 16.5, ["gh_cornice"], ["gh_cornice"], ["gh_cornice"], ["gh_cornice"])
+        flat(p, tx0 - 0.25, -2.25, tx1 + 0.25, 2.25, 16.5, "stone")
+        pyramid(p, tx0 + 2.0, 0.0, 1.9, 16.5, 20.0, "azulejo_cap")
+        beam(p, (tx0 + 2.0, 0, 19.8), (tx0 + 2.0, 0, 21.0), 0.1, "crane_dark")
+        beam(p, (tx0 + 1.6, 0, 20.6), (tx0 + 2.4, 0, 20.6), 0.08, "crane_dark")
+    front = Wall(p, (-4.0, -2.0), (4.0, -2.0))
+    front.bays(0, 8, ["ch_front"])
+    front.bays(8, 10.5, ["gh_plain"], sub=(0, 0.55, 1, 0.75))
+    tri(p, [(-4.3, -2.05, 10.5), (4.3, -2.05, 10.5), (0, -2.05, 13.0)], "gh_plain", (0.05, 0.6, 0.95, 0.72))
+    face_out(p, [(-4.5, -2.1, 10.3), (4.5, -2.1, 10.3), (4.5, -2.1, 10.55), (-4.5, -2.1, 10.55)], "stone", (0, -1, 0))
+    beam(p, (0, -2.1, 13.0), (0, -2.1, 14.4), 0.12, "crane_dark")
+    beam(p, (-0.5, -2.1, 13.9), (0.5, -2.1, 13.9), 0.1, "crane_dark")
+    # nave behind
+    ring_walls(p, -6.0, 2.0, 6.0, 26.0, 0, 8, [], ["wh_win"] * 6, ["wh_plain"] * 3, ["wh_win"] * 6)
+    gable_roof(p, -6.0, 6.0, 2.0, 26.0, 8.0, 12.0, "tile_roof", ov=0.4, along_x=False)
+    tri(p, [(6.0, 26.0, 8.0), (-6.0, 26.0, 8.0), (0, 26.0, 12.0)], "wh_plain", (0.1, 0.5, 0.9, 0.85))
+    face_out(p, [(-4.0, 2.0, 8.0), (4.0, 2.0, 8.0), (4.0, 2.0, 10.5), (-4.0, 2.0, 10.5)], "wh_plain", (0, -1, 0))
+    return p
+
+
 def build():
     parts = [warehouse(i) for i in range(1, 5)]
     parts += [gatehouse(), floodwall("floodwall", "wall"), floodwall("floodwall_graf_a", "wall_graf_a"),
               floodwall("floodwall_graf_b", "wall_graf_b"), floodwall_post(),
               gate_leaf("floodwall_gate_8m", 8.0), gate_leaf("floodwall_gate_4m", 4.0),
-              crane_portal(), crane_top(), power_station(), chimney()]
+              crane_portal(), crane_top(), power_station(), chimney(),
+              freighter(), ferry(), pier(), market(),
+              colonial("colonial_a", 2, "col_win"), colonial("colonial_b", 3, "col_win", ("col_shop_b", "col_shop")),
+              colonial("colonial_c", 2, "col_azulejo"), town_hall(), church()]
     return parts
 
 
