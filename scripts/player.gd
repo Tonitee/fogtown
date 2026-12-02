@@ -2,9 +2,11 @@ extends CharacterBody3D
 ## The protagonist: movement, third-person camera and gunplay.
 ## WASD / arrows move, Shift runs, Space jumps (hold for a higher jump),
 ## Ctrl or C crouches (hold).
-## Right mouse aims over the shoulder (hold, or tap to toggle), left mouse shoots, R reloads,
-## 1 / 2 or the mouse wheel switch weapons.
-## E talks / orders / picks up, F eats what you're holding, G drops it.
+## Right mouse aims over the shoulder (hold, or tap to toggle), left mouse shoots, R reloads.
+## Hold Tab (or Q) for the weapon wheel; 1-4 or the mouse wheel switch
+## directly: 1 / 2 your two guns, 3 the medkit, 4 bare fists.
+## E talks / orders / picks up (guns on the ground too), F eats what you're
+## holding, G drops it, or drops the gun in your hand when it's empty.
 ## E next to a car gets in (driving controls are in scripts/vehicles/car.gd);
 ## E again, once it has nearly stopped, gets out.
 ## Click the game to capture the mouse; Esc releases it.
@@ -73,8 +75,12 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9
 var health := MAX_HEALTH
 var dead := false
 var aim_t := 0.0                 # 0 = hip, 1 = fully aimed (eased)
+## Four slots, wheel order (see Weapons.SLOT_*): two guns, medkit, fists.
+## Gun slot: {data, mag, reserve}; an empty gun slot has data = {}.
+## Medkit slot: {data, count}. Fists: {data}.
 var weapons: Array[Dictionary] = []
 var current := 0
+var _last_gun := Weapons.SLOT_GUN1     # gun slot a new gun replaces when your hands are empty
 var reload_left := 0.0           # > 0 while reloading
 var reload_total := 1.0          # length of the current reload (HUD bar)
 var spread_deg := 0.0            # current shot cone, read by the HUD
@@ -153,17 +159,20 @@ func _ready() -> void:
 	add_child(_visual)
 	_body = Humanoid.build(_visual, HERO_ATLAS)
 	_anim = _body.anim
-	for w in Weapons.ALL:
-		var muzzle := Humanoid.add_gun(_body.hand_r, w.id)
-		_muzzles[w.id] = muzzle
-		_guns[w.id] = muzzle.get_parent()
-		weapons.append({"data": w, "mag": w.mag_size, "reserve": w.start_reserve})
+	for id in ["pistol", "shotgun", "smg", "sniper", "medkit"]:
+		var muzzle := Humanoid.add_gun(_body.hand_r, id)
+		_muzzles[id] = muzzle
+		_guns[id] = muzzle.get_parent()
+	weapons = [_gun_slot(Weapons.PISTOL), _gun_slot(Weapons.SHOTGUN),
+		{"data": Weapons.MEDKIT, "count": Weapons.MEDKIT.start_count}, {"data": Weapons.FISTS}]
 	_reload_anim = ReloadAnim.new()
 	add_child(_reload_anim)
 	_reload_anim.setup(self, _body)
 	_reload_anim.loaded_magazine.connect(_on_magazine_in)
 	_reload_anim.loaded_shell.connect(_on_shell_in)
 	_reload_anim.finished.connect(func(): reload_left = 0.0)
+	_reload_anim.struck.connect(_on_punch_lands)
+	_reload_anim.used_item.connect(_on_medkit_used)
 	_select(0, true)
 	hands = FoodHands.new()
 	add_child(hands)
@@ -198,6 +207,32 @@ func camera() -> Camera3D:
 
 func weapon() -> Dictionary:
 	return weapons[current]
+
+
+func _gun_slot(data: Dictionary, mag := -1, reserve := -1) -> Dictionary:
+	return {"data": data, "mag": data.mag_size if mag < 0 else mag, "reserve": data.start_reserve if reserve < 0 else reserve}
+
+
+## True when the slot holds a gun (not fists, medkit or an empty gun slot).
+func slot_is_gun(i: int) -> bool:
+	return Weapons.is_gun(weapons[i].data)
+
+
+## Slots the wheel and the number keys can pick right now.
+func slot_usable(i: int) -> bool:
+	return not weapons[i].data.is_empty()
+
+
+## Weapon wheel / number keys / touch: switch to slot i if it holds something.
+func select_slot(i: int) -> void:
+	if dead or vehicle or i < 0 or i >= weapons.size() or not slot_usable(i):
+		return
+	_select(i)
+
+
+## Zoomed in through a scope far enough that the HUD shows the scope view.
+func scoped() -> bool:
+	return weapon().data.get("scope", false) and aim_t > 0.8 and not dead
 
 
 func is_aiming() -> bool:
@@ -248,29 +283,38 @@ func _unhandled_input(event: InputEvent) -> void:
 	if dead:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := lerpf(MOUSE_SENSITIVITY, AIM_SENSITIVITY, aim_t) * GameSettings.mouse_sensitivity
+		var sens := lerpf(MOUSE_SENSITIVITY, AIM_SENSITIVITY, aim_t) * GameSettings.mouse_sensitivity * _zoom_sens()
 		var dy: float = -event.relative.y if GameSettings.invert_y else event.relative.y
 		_pivot.rotate_y(-event.relative.x * sens)
 		_spring.rotation.x = clamp(_spring.rotation.x - dy * sens, deg_to_rad(-70), deg_to_rad(40))
+	elif WeaponWheel.open:
+		pass                     # the wheel takes the mouse and number keys while it's up
 	elif event.is_action_pressed("interact"):
 		if interact_target and is_instance_valid(interact_target):
 			interact_target.interact(self)
 	elif event.is_action_pressed("eat"):
 		hands.eat()
 	elif event.is_action_pressed("drop_item"):
-		hands.drop()
+		if hands.holding():
+			hands.drop()
+		else:
+			drop_gun()
 	elif hands.holding():
 		pass                     # gun is put away while your hand is full
 	elif event.is_action_pressed("reload"):
 		_start_reload()
 	elif event.is_action_pressed("weapon_1"):
-		_select(0)
+		select_slot(0)
 	elif event.is_action_pressed("weapon_2"):
-		_select(1)
+		select_slot(1)
+	elif event.is_action_pressed("weapon_3"):
+		select_slot(2)
+	elif event.is_action_pressed("weapon_4"):
+		select_slot(3)
 	elif event.is_action_pressed("weapon_next"):
-		_select((current + 1) % weapons.size())
+		_cycle(1)
 	elif event.is_action_pressed("weapon_prev"):
-		_select((current + weapons.size() - 1) % weapons.size())
+		_cycle(-1)
 
 
 func _physics_process(delta: float) -> void:
@@ -328,7 +372,9 @@ func _physics_process(delta: float) -> void:
 	_find_interactable()
 	if not dead and TouchControls.playing() and not hands.holding():
 		var w: Dictionary = weapon().data
-		if _fire_queued > 0.0 or (w.automatic and _fire_held):
+		if WeaponWheel.open:
+			_fire_queued = 0.0
+		elif _fire_queued > 0.0 or (w.automatic and _fire_held):
 			if _try_fire():
 				_fire_queued = 0.0
 
@@ -371,9 +417,14 @@ func _update_camera(delta: float) -> void:
 	_cam_h = lerpf(_cam_h, CAM_HEIGHT.y if crouching else CAM_HEIGHT.x, minf(1.0, delta * 10.0))
 	_pivot.global_position = global_position + Vector3(0, _cam_h, 0)
 	var e := aim_t * aim_t * (3.0 - 2.0 * aim_t)  # smoothstep
-	_spring.spring_length = lerpf(CAM_DISTANCE.x, CAM_DISTANCE.y, e)
-	_spring.position.x = lerpf(CAM_SHOULDER.x, CAM_SHOULDER.y, e)
-	_cam.fov = lerpf(CAM_FOV.x, CAM_FOV.y, e)
+	var w: Dictionary = weapon().data
+	_spring.spring_length = lerpf(CAM_DISTANCE.x, w.get("aim_distance", CAM_DISTANCE.y), e)
+	_spring.position.x = lerpf(CAM_SHOULDER.x, w.get("aim_shoulder", CAM_SHOULDER.y), e)
+	_cam.fov = lerpf(CAM_FOV.x, w.get("aim_fov", CAM_FOV.y), e)
+	# Looking down a scope: the camera goes to the eye, so hide the body
+	# (the HUD draws the scope ring instead).
+	if vehicle == null:
+		_visual.visible = not scoped()
 	# Recoil kicked the view up when firing; most of it settles back.
 	if _recoil > 0.0:
 		var step := minf(_recoil, delta * 0.35)
@@ -396,8 +447,14 @@ func _update_aim_point() -> void:
 	_aim_point = hit.position if hit else from + fwd * 100.0
 
 
+## Slower turning while zoomed in through a scope.
+func _zoom_sens() -> float:
+	return lerpf(1.0, weapon().data.get("aim_fov", CAM_FOV.y) / CAM_FOV.y, aim_t)
+
+
 func _update_arms(delta: float) -> void:
-	var target := 1.0 if (aim_t > 0.3 or _arms_up > 0.0) and not dead and _swap_left <= 0.0 and reload_left <= 0.0 else 0.0
+	var gun_up := (aim_t > 0.3 or _arms_up > 0.0) and slot_is_gun(current)
+	var target := 1.0 if gun_up and not dead and _swap_left <= 0.0 and reload_left <= 0.0 else 0.0
 	var arms: AimArms = _body.arms
 	arms.influence = move_toward(arms.influence, target, delta * 8.0)
 	var chest := global_position + Vector3(0, 1.35, 0)
@@ -408,23 +465,44 @@ func _select(index: int, instant := false) -> void:
 	if index == current and not instant:
 		return
 	current = index
+	if slot_is_gun(index):
+		_last_gun = index
 	_cancel_reload()
-	for id in _guns:
-		_guns[id].visible = id == weapon().data.id
+	_show_held()
 	if not instant:
 		_swap_left = 0.35
 		Sfx.play(self, "swap")
 
 
+## Shows the model for the current slot (nothing for fists, nothing while
+## the hand holds food).
+func _show_held() -> void:
+	var id: String = weapon().data.get("id", "")
+	for gid in _guns:
+		_guns[gid].visible = gid == id and not (hands and hands.holding())
+
+
+## Mouse wheel: next / previous slot that holds something.
+func _cycle(step: int) -> void:
+	var i := current
+	for n in weapons.size():
+		i = posmod(i + step, weapons.size())
+		if slot_usable(i):
+			select_slot(i)
+			return
+
+
 func _start_reload() -> void:
+	if not slot_is_gun(current):
+		return
 	var slot := weapon()
 	if dead or _reload_anim.active or slot.mag >= slot.data.mag_size or slot.reserve <= 0:
 		return
 	var gun: Node3D = _guns[slot.data.id]
-	if slot.data.id == "shotgun":
-		_reload_anim.start("shotgun", gun, mini(slot.data.mag_size - slot.mag, slot.reserve))
+	if slot.data.reload == "shell":
+		_reload_anim.start(slot.data.id, gun, mini(slot.data.mag_size - slot.mag, slot.reserve))
 	else:
-		_reload_anim.start("pistol", gun)
+		_reload_anim.start(slot.data.id, gun)
 	reload_total = _reload_anim.total
 	reload_left = reload_total
 
@@ -435,16 +513,20 @@ func _cancel_reload() -> void:
 	reload_left = 0.0
 
 
-## Pistol: the fresh magazine is in.
+## Pistol / SMG: the fresh magazine is in.
 func _on_magazine_in() -> void:
+	if not slot_is_gun(current):
+		return
 	var slot := weapon()
 	var take := mini(slot.data.mag_size - slot.mag, slot.reserve)
 	slot.mag += take
 	slot.reserve -= take
 
 
-## Shotgun: one more shell in the tube.
+## Shotgun / rifle: one more round in.
 func _on_shell_in() -> void:
+	if not slot_is_gun(current):
+		return
 	var slot := weapon()
 	if slot.reserve > 0 and slot.mag < slot.data.mag_size:
 		slot.mag += 1
@@ -474,7 +556,7 @@ func debug_text() -> String:
 	var t := "WEB HOOK %s  GODOT CLICKS L%d R%d" % ["ON" if _web_mouse else "OFF", debug_events.left, debug_events.right]
 	if _web_mouse and not _web_last.is_empty():
 		t += "  PAGE CLICKS L%d R%d HELD %d" % [_web_last.left_presses, _web_last.right_presses, _web_last.buttons]
-	t += "  AIM %s  MAG %d" % ["ON" if is_aiming() else "OFF", weapon().mag]
+	t += "  AIM %s  MAG %d" % ["ON" if is_aiming() else "OFF", weapon().get("mag", 0)]
 	return t
 
 
@@ -491,7 +573,7 @@ func touch_look(rel: Vector2) -> void:
 	if vehicle:
 		vehicle.look(rel, TOUCH_LOOK * GameSettings.mouse_sensitivity)
 		return
-	var sens := lerpf(TOUCH_LOOK, TOUCH_AIM_LOOK, aim_t) * GameSettings.mouse_sensitivity
+	var sens := lerpf(TOUCH_LOOK, TOUCH_AIM_LOOK, aim_t) * GameSettings.mouse_sensitivity * _zoom_sens()
 	_pivot.rotate_y(-rel.x * sens)
 	_spring.rotation.x = clamp(_spring.rotation.x - rel.y * sens, deg_to_rad(-70), deg_to_rad(40))
 
@@ -527,8 +609,13 @@ func _on_aim_button(pressed: bool) -> void:
 
 ## Returns true when the click was used (fired, or clicked empty).
 func _try_fire() -> bool:
-	# Shotgun shells load one at a time: shooting stops the reload early.
-	if reload_left > 0.0 and weapon().data.id == "shotgun" and weapon().mag > 0:
+	match weapon().data.id:
+		"fists":
+			return _punch()
+		"medkit":
+			return _use_medkit()
+	# Shells / rifle rounds load one at a time: shooting stops the reload early.
+	if reload_left > 0.0 and weapon().data.reload == "shell" and weapon().mag > 0:
 		_cancel_reload()
 		_cooldown = maxf(_cooldown, 0.1)
 	if _cooldown > 0.0 or _swap_left > 0.0 or reload_left > 0.0:
@@ -575,11 +662,13 @@ func _try_fire() -> bool:
 		else:
 			Fx.impact(self, hit.position, hit.normal, "dust")
 
-	Fx.muzzle_flash(self, muzzle, (_aim_point - muzzle).normalized(), w.id == "shotgun")
+	Fx.muzzle_flash(self, muzzle, (_aim_point - muzzle).normalized(), w.id == "shotgun" or w.id == "sniper")
 	Sfx.play(self, w.sound, null, -2.0)
+	if w.id == "sniper" and slot.mag > 0:
+		get_tree().create_timer(0.45, false).timeout.connect(func(): Sfx.play(self, "bolt", null, -4.0))
 	_spring.rotation.x = minf(_spring.rotation.x + w.recoil, deg_to_rad(40))
 	_recoil += w.recoil * 0.7
-	_shake = maxf(_shake, 0.5 if w.id == "shotgun" else 0.25)
+	_shake = maxf(_shake, 0.5 if w.id == "shotgun" or w.id == "sniper" else (0.12 if w.automatic else 0.25))
 	_bloom += w.bloom
 	weapon_fired.emit()
 	if any_hit:
@@ -588,6 +677,167 @@ func _try_fire() -> bool:
 	if slot.mag == 0:
 		_start_reload()
 	return true
+
+
+# --- fists, medkit ---------------------------------------------------------------------
+## Fists: throw a punch toward where the camera looks; the hit lands when
+## the arm is fully out (ReloadAnim "punch" -> _on_punch_lands).
+func _punch() -> bool:
+	if _cooldown > 0.0 or _swap_left > 0.0 or _reload_anim.active:
+		return false
+	_cooldown = weapon().data.cooldown
+	_since_damage = 0.0
+	_visual.rotation.y = _pivot.rotation.y
+	_reload_anim.start("punch", null)
+	Sfx.play(self, "whiff", null, -8.0)
+	return true
+
+
+func _on_punch_lands() -> void:
+	var w: Dictionary = Weapons.FISTS
+	var fwd := -_pivot.global_basis.z
+	fwd.y = 0
+	fwd = fwd.normalized()
+	var best: Node3D = null
+	var best_d := INF
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.get("dead"):
+			continue
+		var to: Vector3 = (e as Node3D).global_position - global_position
+		to.y = 0
+		var d := to.length()
+		if d > w.reach or d < 0.01:
+			continue
+		if fwd.dot(to / d) < 0.5:      # within about 60 degrees of straight ahead
+			continue
+		if d < best_d:
+			best_d = d
+			best = e
+	if best == null:
+		return
+	var chest := best.global_position + Vector3(0, 1.3, 0)
+	var result: Dictionary = best.apply_damage(w.damage, {
+		"position": chest, "normal": -fwd, "direction": fwd, "source": self,
+	})
+	if result.get("hit", false):
+		_shake = maxf(_shake, 0.3)
+		Sfx.play(self, "punch", null, -2.0)
+		hit_confirmed.emit(result.get("killed", false), false)
+		if result.get("killed", false):
+			Sfx.play(self, "kill", null, -4.0, 0.0)
+
+
+## Medkit: patch up over a second and a half. Not at full health, not
+## without kits.
+func _use_medkit() -> bool:
+	var slot := weapon()
+	if _cooldown > 0.0 or _swap_left > 0.0 or _reload_anim.active:
+		return false
+	_cooldown = slot.data.cooldown
+	if slot.count <= 0:
+		Sfx.play(self, "click")
+		_hud_message("NO MEDKITS")
+		return true
+	if health >= MAX_HEALTH:
+		_hud_message("HEALTH IS FULL")
+		return true
+	_reload_anim.start("heal", _guns["medkit"])
+	return true
+
+
+func _on_medkit_used() -> void:
+	var slot := weapon()
+	if slot.data.get("id") != "medkit" or slot.count <= 0:
+		return
+	slot.count -= 1
+	heal(slot.data.heal)
+	picked_up.emit("medkit")
+
+
+# --- guns on the ground --------------------------------------------------------------
+func _first_gun() -> int:
+	for i in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+		if slot_is_gun(i):
+			return i
+	return Weapons.SLOT_FISTS
+
+
+## The gun slot already holding this kind of gun, or -1.
+func gun_slot_of(id: String) -> int:
+	for i in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+		if weapons[i].data.get("id", "") == id:
+			return i
+	return -1
+
+
+## G with empty hands: put the gun you're holding down on the street.
+func drop_gun() -> void:
+	if dead or not slot_is_gun(current) or _reload_anim.active:
+		return
+	var slot := weapon()
+	WeaponPickup.spawn(self, slot.data.id, slot.mag, slot.reserve, _drop_spot())
+	weapons[current] = {"data": {}}
+	Sfx.play(self, "drop")
+	_select(_first_gun() if _first_gun() != current else Weapons.SLOT_FISTS)
+	_show_held()
+
+
+## E on a gun lying on the ground. Same gun as one you carry: take its
+## ammo. A free gun slot: it goes there. Both full: it replaces the gun
+## in your hand (or the last one you held), which drops where you stand.
+func take_weapon(p: WeaponPickup) -> void:
+	if dead:
+		return
+	var have := gun_slot_of(p.gun_id)
+	if have >= 0:
+		absorb_ammo(p, true)
+		return
+	var target := -1
+	for i in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+		if not slot_is_gun(i):
+			target = i
+			break
+	if target < 0:
+		target = current if slot_is_gun(current) else _last_gun
+		var old := weapons[target]
+		WeaponPickup.spawn(self, old.data.id, old.mag, old.reserve, _drop_spot())
+	var data: Dictionary = Weapons.BY_ID[p.gun_id]
+	weapons[target] = _gun_slot(data, p.mag, p.reserve)
+	p.queue_free()
+	Sfx.play(self, "pickup")
+	picked_up.emit(p.gun_id)
+	if current == target:
+		current = -1                 # force the swap so the new model shows
+	_select(target)
+
+
+## Walking over (or E on) a gun you already carry empties its rounds into
+## your reserve. The gun itself stays on the ground. Returns true if any
+## ammo was taken.
+func absorb_ammo(p: WeaponPickup, from_button := false) -> bool:
+	var i := gun_slot_of(p.gun_id)
+	if i < 0 or dead:
+		return false
+	var slot := weapons[i]
+	var room: int = slot.data.max_reserve - slot.reserve
+	var take := mini(room, p.mag + p.reserve)
+	if take <= 0:
+		if from_button:
+			_hud_message("AMMO FULL" if p.mag + p.reserve > 0 else "EMPTY")
+		return false
+	slot.reserve += take
+	var from_mag := mini(take, p.mag)
+	p.mag -= from_mag
+	p.reserve -= take - from_mag
+	Sfx.play(self, "pickup")
+	picked_up.emit("ammo")
+	return true
+
+
+func _drop_spot() -> Vector3:
+	var fwd := -_visual.global_basis.z
+	fwd.y = 0
+	return global_position + fwd.normalized() * 0.7 + Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2))
 
 
 func _cone(basis: Basis, deg: float) -> Vector3:
@@ -645,10 +895,15 @@ func respawn() -> void:
 	_body.root.rotation = Vector3.ZERO
 	_body.root.position = Vector3.ZERO
 	_anim.speed_scale = 1.0
-	for slot in weapons:
-		slot.mag = slot.data.mag_size
-		slot.reserve = slot.data.start_reserve
-	_select(0, true)
+	# You keep the guns you carried; ammo and medkits are topped back up.
+	for i in weapons.size():
+		var slot: Dictionary = weapons[i]
+		if slot_is_gun(i):
+			slot.mag = slot.data.mag_size
+			slot.reserve = maxi(slot.reserve, slot.data.start_reserve)
+		elif slot.data.get("id") == "medkit":
+			slot.count = maxi(slot.count, slot.data.start_count)
+	_select(_first_gun(), true)
 
 
 ## Moves the player (door to door, e.g. into the apartment) facing `yaw`,
@@ -664,7 +919,10 @@ func teleport(pos: Vector3, yaw: float) -> void:
 ## Ammo box: tops up every weapon's reserve. Returns false when already full.
 func give_ammo() -> bool:
 	var took := false
-	for slot in weapons:
+	for i in weapons.size():
+		if not slot_is_gun(i):
+			continue
+		var slot: Dictionary = weapons[i]
 		var add: int = slot.data.mag_size * 2
 		var before: int = slot.reserve
 		slot.reserve = mini(slot.reserve + add, slot.data.max_reserve)
@@ -699,8 +957,7 @@ func _on_ate(id: String) -> void:
 ## Gun away while the hand holds food, back out once it's gone.
 func _on_hands_changed() -> void:
 	_cancel_reload()
-	for id in _guns:
-		_guns[id].visible = not hands.holding() and id == weapon().data.id
+	_show_held()
 	if hands.holding():
 		_aim_toggled = false
 		_fire_queued = 0.0

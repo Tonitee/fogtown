@@ -69,6 +69,18 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _shot(rng, 0.22, 0.55, 140.0, 0.9)
 		"shotgun":
 			return _shot(rng, 0.45, 0.35, 85.0, 1.0)
+		"smg":
+			return _shot(rng, 0.12, 0.5, 160.0, 0.7)
+		"sniper":
+			return _concat([_shot(rng, 0.6, 0.65, 70.0, 1.0)])
+		"bolt":
+			return _concat([_click(rng, 0.04), _silence(0.12), _tone(260.0, 0.03, 0.2, false), _click(rng, 0.05)])
+		"punch":
+			return _shot(rng, 0.1, 0.08, 75.0, 0.9)
+		"whiff":
+			return _whoosh(rng, 0.14)
+		"bandage":
+			return _concat([_click(rng, 0.03), _whoosh(rng, 0.2)])
 		"enemy_gun":
 			return _shot(rng, 0.25, 0.3, 110.0, 0.8)
 		"hit":

@@ -30,6 +30,7 @@ static var touched := false
 
 var player: Node3D
 var pause_menu: Control
+var wheel: WeaponWheel
 
 var _buttons: Array = []         # this frame's layout: [{id, pos, r, label, scale, col}]
 var _held := {}                  # finger index -> button id
@@ -39,6 +40,8 @@ var _stick_vec := Vector2.ZERO
 var _look_finger := -1          # the one finger turning the camera
 var _last_pos := {}              # finger index -> last position seen
 var _crouch_on := false
+var _wheel_finger := -1          # finger that opened the weapon wheel from GUN
+var _wheel_origin := Vector2.ZERO
 var _last_touch_ms := -100000
 
 
@@ -117,6 +120,9 @@ func _touch(event: InputEvent) -> void:
 	if i == _stick_finger:
 		_stick_vec = ((pos - _stick_origin) / STICK_RANGE).limit_length(1.0)
 		_apply_stick()
+	elif i == _wheel_finger:
+		if wheel:
+			wheel.touch_drag(pos - _wheel_origin)
 	elif i == _look_finger:
 		var d := (pos - last).limit_length(MAX_LOOK_STEP)
 		if player and player.has_method("touch_look"):
@@ -125,6 +131,9 @@ func _touch(event: InputEvent) -> void:
 
 func _finger_down(i: int, pos: Vector2) -> void:
 	_last_pos[i] = pos
+	if wheel and WeaponWheel.open and _wheel_finger < 0 and _button_at(pos).get("id", "") != "swap":
+		if wheel.touch_tap(pos):
+			return
 	var b := _button_at(pos)
 	if not b.is_empty():
 		_held[i] = b.id
@@ -132,6 +141,9 @@ func _finger_down(i: int, pos: Vector2) -> void:
 		# Sliding the thumb on FIRE also looks, unless another finger already is.
 		if b.id == "fire" and _look_finger < 0:
 			_look_finger = i
+		if b.id == "swap" and WeaponWheel.open:
+			_wheel_finger = i
+			_wheel_origin = pos
 		return
 	_stick_origin = _stick_home(get_viewport_rect().size)
 	if pos.distance_to(_stick_origin) <= STICK_GRAB and _stick_finger < 0 and not player.dead:
@@ -153,6 +165,10 @@ func _finger_up(i: int) -> void:
 		_apply_stick()
 	if i == _look_finger:
 		_look_finger = -1
+	if i == _wheel_finger:
+		_wheel_finger = -1
+		if wheel:
+			wheel.touch_release()
 	_last_pos.erase(i)
 
 
@@ -161,6 +177,7 @@ func _release_all() -> void:
 		_press(_held[i], false)
 	_held.clear()
 	_look_finger = -1
+	_wheel_finger = -1
 	_last_pos.clear()
 	if _stick_finger >= 0 or _stick_vec != Vector2.ZERO:
 		_stick_finger = -1
@@ -207,7 +224,8 @@ func _press(id: String, down: bool) -> void:
 		"reload":
 			_tap(KEY_R, down)
 		"swap":
-			_tap(KEY_2 if player.current == 0 else KEY_1, down)
+			if down and wheel:
+				wheel.touch_open()
 		"interact", "back", "exit":
 			_tap(KEY_E, down)
 		"eat":
@@ -280,13 +298,19 @@ func _layout(size: Vector2) -> Array:
 		return out
 	if player.get("_transition"):
 		return out
+	if WeaponWheel.open:
+		out.append(_btn("swap", swap, 10, "GUN", 1, COL_WARN))
+		return out
 	if player.hands.holding():
 		out.append(_btn("eat", fire, 19, "EAT", 2, COL_FOOD))
 		out.append(_btn("drop", aim, 14, "DROP", 1, COL_FOOD))
 	else:
-		out.append(_btn("fire", fire, 19, "FIRE", 2, COL_TEXT))
+		var id: String = player.weapon().data.get("id", "")
+		var fire_label := "PUNCH" if id == "fists" else ("HEAL" if id == "medkit" else "FIRE")
+		out.append(_btn("fire", fire, 19, fire_label, 1 if fire_label.length() > 4 else 2, COL_TEXT))
 		out.append(_btn("aim", aim, 14, "AIM", 2, COL_TEXT))
-		out.append(_btn("reload", reload, 12, "RELOAD", 1, COL_TEXT))
+		if player.slot_is_gun(player.current):
+			out.append(_btn("reload", reload, 12, "RELOAD", 1, COL_TEXT))
 		out.append(_btn("swap", swap, 10, "GUN", 1, COL_DIM))
 	out.append(_btn("jump", jump, 13, "JUMP", 1, COL_TEXT))
 	out.append(_btn("crouch", crouch, 13, "CROUCH", 1, COL_TEXT))
@@ -303,6 +327,8 @@ func _is_down(id: String) -> bool:
 	if id == "crouch":
 		return _crouch_on
 	if id == "aim" and player and player.is_aiming():
+		return true
+	if id == "swap" and WeaponWheel.open:
 		return true
 	return _held.values().has(id)
 

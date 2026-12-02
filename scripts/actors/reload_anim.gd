@@ -13,14 +13,40 @@ extends Node
 ## Hand positions are in character space (x right, y up from the feet,
 ## z forward). All timings and positions are first guesses for review.
 
-signal loaded_magazine        # pistol: magazine is in
-signal loaded_shell           # shotgun: one shell is in
+signal loaded_magazine        # pistol / smg: magazine is in
+signal loaded_shell           # shotgun / sniper: one round is in
+signal struck                 # punch: fist at full reach
+signal used_item              # medkit: dressing applied
 signal finished
 
 const PISTOL_TIME := 1.25
 const SHOTGUN_INTRO := 0.3
 const SHOTGUN_SHELL := 0.5
 const SHOTGUN_PUMP := 0.45
+const PUNCH_TIME := 0.34
+const HEAL_TIME := 1.4
+
+## Punch: [time 0..1, right fist]; the left stays up in a guard.
+const PUNCH_RIGHT := [
+	[0.00, Vector3(0.13, 1.36, 0.18)],
+	[0.32, Vector3(0.03, 1.44, 0.64)],     # full reach: the hit lands here
+	[0.45, Vector3(0.04, 1.43, 0.6)],
+	[1.00, Vector3(0.13, 1.36, 0.18)],
+]
+const GUARD_LEFT := Vector3(-0.13, 1.4, 0.24)
+
+## Medkit: the right hand holds the open tin, the left takes a dressing
+## and presses it to the chest twice.
+const R_MEDKIT := Vector3(0.1, 1.14, 0.3)
+const HEAL_LEFT := [
+	[0.00, Vector3(-0.02, 1.14, 0.32)],
+	[0.18, Vector3(0.06, 1.18, 0.32)],     # into the tin
+	[0.35, Vector3(-0.08, 1.36, 0.13)],    # press to the chest
+	[0.5, Vector3(-0.04, 1.3, 0.15)],
+	[0.65, Vector3(-0.09, 1.38, 0.12)],
+	[0.85, Vector3(-0.05, 1.32, 0.14)],
+	[1.00, Vector3(-0.02, 1.14, 0.32)],
+]
 
 # Where the right hand holds the gun while reloading.
 const R_PISTOL := Vector3(0.08, 1.2, 0.34)
@@ -76,14 +102,23 @@ func setup(owner3d: Node3D, body: Dictionary) -> void:
 	_body = body
 
 
-## kind: "pistol" or "shotgun". shells = how many the shotgun will load.
+## kind: a gun id (pistol, smg: magazine; shotgun, sniper: round by round),
+## "punch" or "heal". shells = how many rounds the shotgun / rifle will load.
 func start(kind: String, gun: Node3D, shells := 1) -> void:
 	_kind = kind
 	_gun = gun
 	_t = 0.0
 	_shells = shells
 	_events_done.clear()
-	total = PISTOL_TIME if kind == "pistol" else SHOTGUN_INTRO + shells * SHOTGUN_SHELL + SHOTGUN_PUMP
+	match kind:
+		"pistol", "smg":
+			total = PISTOL_TIME
+		"punch":
+			total = PUNCH_TIME
+		"heal":
+			total = HEAL_TIME
+		_:
+			total = SHOTGUN_INTRO + shells * SHOTGUN_SHELL + SHOTGUN_PUMP
 	time_left = total
 	active = true
 
@@ -105,10 +140,15 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	time_left = maxf(total - _t, 0.0)
-	if _kind == "pistol":
-		_pistol(arms)
-	else:
-		_shotgun(arms)
+	match _kind:
+		"pistol", "smg":
+			_pistol(arms)
+		"punch":
+			_punch(arms)
+		"heal":
+			_heal(arms)
+		_:
+			_shotgun(arms)
 	if _t >= total:
 		active = false
 		_reset_parts()
@@ -136,7 +176,7 @@ func _pistol(arms: ReloadArms) -> void:
 	var slide := _part("Slide")
 	if slide:
 		var back := smoothstep(0.82, 0.88, u) * (1.0 - smoothstep(0.9, 0.95, u))
-		slide.position.y = 0.1 - back * 0.045
+		slide.position.y = slide.get_meta("base_y", 0.1) - back * 0.045
 	if _once("rack", u >= 0.9):
 		Sfx.play(_owner3d, "rack", null, -3.0)
 
@@ -157,7 +197,7 @@ func _shotgun(arms: ReloadArms) -> void:
 		var u := fmod(t, SHOTGUN_SHELL) / SHOTGUN_SHELL
 		arms.left_target = _sample(SHELL_LEFT, u)
 		if _once("grab%d" % i, u >= 0.4):
-			_hold(Humanoid.make_shell())
+			_hold(Humanoid.make_round() if _kind == "sniper" else Humanoid.make_shell())
 		if _once("load%d" % i, u >= 0.9):
 			_release_held()
 			loaded_shell.emit()
@@ -168,9 +208,33 @@ func _shotgun(arms: ReloadArms) -> void:
 	var pump := _part("Pump")
 	if pump:
 		var back := smoothstep(0.1, 0.4, p) * (1.0 - smoothstep(0.45, 0.75, p))
-		pump.position.y = 0.12 - back * 0.09
+		pump.position.y = pump.get_meta("base_y", 0.12) - back * 0.09
 	if _once("pump", p >= 0.3):
-		Sfx.play(_owner3d, "pump", null, -2.0)
+		Sfx.play(_owner3d, "bolt" if _kind == "sniper" else "pump", null, -2.0)
+
+
+func _punch(arms: ReloadArms) -> void:
+	var u := _t / PUNCH_TIME
+	arms.right_target = _sample(PUNCH_RIGHT, u)
+	arms.right_hand_dir = Vector3(0.0, 0.25, 1.0)
+	arms.right_pole = Vector3(1.0, -1.0, -0.4)
+	arms.left_target = GUARD_LEFT
+	arms.left_pole = Vector3(-1.0, -1.0, -0.4)
+	if _once("hit", u >= 0.32):
+		struck.emit()
+
+
+func _heal(arms: ReloadArms) -> void:
+	var u := _t / HEAL_TIME
+	arms.right_target = R_MEDKIT
+	arms.right_hand_dir = Vector3(-0.3, 1.0, 0.4)
+	arms.right_pole = Vector3(0.6, -1.0, -0.6)
+	arms.left_pole = Vector3(-0.8, -1.0, -0.4)
+	arms.left_target = _sample(HEAL_LEFT, u)
+	if _once("open", u >= 0.15):
+		Sfx.play(_owner3d, "bandage", null, -3.0)
+	if _once("apply", u >= 0.8):
+		used_item.emit()
 
 
 ## Smoothly interpolates [t, Vector3] keys.
@@ -238,9 +302,7 @@ func _reset_parts() -> void:
 	var mag := _part("Mag")
 	if mag:
 		mag.visible = true
-	var slide := _part("Slide")
-	if slide:
-		slide.position.y = 0.1
-	var pump := _part("Pump")
-	if pump:
-		pump.position.y = 0.12
+	for part in ["Slide", "Pump"]:
+		var n := _part(part)
+		if n:
+			n.position.y = n.get_meta("base_y", n.position.y)

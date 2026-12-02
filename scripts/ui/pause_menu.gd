@@ -14,7 +14,7 @@ const COL_PANEL := Color(0.04, 0.04, 0.05, 0.85)
 const ROW_H := 16.0
 const TOUCH_CONTROLS := [
 	["LEFT THUMB", "MOVE (PUSH FAR TO RUN)"], ["RIGHT SWIPE", "LOOK AROUND"],
-	["FIRE", "SHOOT (SLIDE TO AIM)"], ["AIM", "AIM (HOLD OR TAP)"], ["RELOAD / GUN", "RELOAD / SWITCH"],
+	["FIRE", "SHOOT (SLIDE TO AIM)"], ["AIM", "AIM (HOLD OR TAP)"], ["RELOAD", "RELOAD"], ["GUN", "WEAPON WHEEL (SLIDE OR TAP)"],
 	["JUMP", "JUMP"], ["CROUCH", "CROUCH ON / OFF"], ["E", "TALK / ORDER / CAR"],
 	["EAT / DROP", "WHEN HOLDING FOOD"], ["1 2 BACK", "SHOP AND JOB MENUS"], ["BRAKE", "HANDBRAKE IN A CAR"],
 	["II", "PAUSE"],
@@ -234,7 +234,8 @@ func _draw() -> void:
 			var lines := TOUCH_CONTROLS if TouchControls.active else [
 				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP / HANDBRAKE"], ["C / CTRL", "CROUCH"],
 				["RIGHT MOUSE", "AIM (HOLD OR TAP)"], ["LEFT MOUSE", "SHOOT"], ["R", "RELOAD"],
-				["1 2 / WHEEL", "SWITCH GUN"], ["E", "TALK / ORDER / PICK UP / CAR"], ["F / G", "EAT / DROP FOOD"],
+				["TAB / Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
+				["E", "TALK / ORDER / PICK UP / CAR"], ["F / G", "EAT / DROP FOOD OR GUN"],
 				["ESC", "PAUSE"], ["F3", "INPUT DEBUG"],
 			]
 			var ly := panel.position.y + 36

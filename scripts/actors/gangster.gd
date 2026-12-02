@@ -1,19 +1,16 @@
 class_name Gangster
 extends Enemy
-## A street gangster with a pistol. Spots the player by line of sight,
-## keeps a medium distance, strafes, and fires short bursts.
-## Drops an ammo box on death.
+## A street gangster with a gun (weapon_id: pistol, smg, shotgun or sniper;
+## see Weapons.ENEMY for how each one fights). Spots the player by line of
+## sight, keeps its preferred distance, strafes, and fires bursts.
+## Drops its gun on death, with the rounds it had left.
 
 const ATLAS := preload("res://models/gangster/gangster_atlas.png")
 const BODY := preload("res://models/gangster/gangster.glb")
-const PickupScript := preload("res://scripts/combat/pickup.gd")
 
-const SIGHT_RANGE := 30.0
 const MOVE_SPEED := 2.6
-const PREFERRED := Vector2(7.0, 14.0)   # min / max distance it likes to keep
-const DAMAGE := 6.0
-const MAG := 10
-const BURST := 3
+
+@export var weapon_id := "pistol"
 
 enum State { IDLE, COMBAT, SEARCH }
 
@@ -31,8 +28,9 @@ var _strafe := 1.0
 var _strafe_timer := 0.0
 var _burst_left := 0
 var _shot_timer := 0.0
-var _mag := MAG
+var _mag := 10
 var _reload := 0.0
+var _w: Dictionary            # Weapons.ENEMY[weapon_id]
 var _idle_yaw := 0.0
 
 
@@ -48,7 +46,9 @@ func _build() -> void:
 	shape.position.y = 0.9
 	add_child(shape)
 	_body = Humanoid.build(self, ATLAS, BODY)   # own suit + fedora mesh, hero rig
-	_muzzle = Humanoid.add_gun(_body.hand_r, "pistol")
+	_w = Weapons.ENEMY[weapon_id]
+	_mag = _w.mag
+	_muzzle = Humanoid.add_gun(_body.hand_r, weapon_id)
 	_idle_yaw = rotation.y
 	# The body node turns; the CharacterBody itself stays unrotated.
 	_body.root.rotation.y = rotation.y
@@ -80,7 +80,7 @@ func _think(delta: float) -> void:
 	_los_timer -= delta
 	if _los_timer <= 0.0:
 		_los_timer = 0.2
-		_sees = not p_dead and global_position.distance_to(player.global_position) < SIGHT_RANGE and _can_see(player)
+		_sees = not p_dead and global_position.distance_to(player.global_position) < _w.sight and _can_see(player)
 	if _sees:
 		if state != State.COMBAT:
 			_react = randf_range(0.5, 0.9)
@@ -104,9 +104,9 @@ func _think(delta: float) -> void:
 			if _sees:
 				var fwd := to.normalized()
 				var side := fwd.cross(Vector3.UP) * _strafe
-				if dist > PREFERRED.y:
+				if dist > _w.keep.y:
 					move = fwd + side * 0.3
-				elif dist < PREFERRED.x:
+				elif dist < _w.keep.x:
 					move = -fwd + side * 0.5
 				else:
 					move = side
@@ -147,13 +147,13 @@ func _shoot_logic(delta: float) -> void:
 	if _reload > 0.0:
 		_reload -= delta
 		if _reload <= 0.0:
-			_mag = MAG
+			_mag = _w.mag
 		return
 	_shot_timer -= delta
 	if _shot_timer > 0.0:
 		return
 	if _burst_left <= 0:
-		_burst_left = BURST
+		_burst_left = _w.burst
 	_fire()
 	_burst_left -= 1
 	_mag -= 1
@@ -161,7 +161,7 @@ func _shoot_logic(delta: float) -> void:
 		_reload = 2.2
 		_burst_left = 0
 		Sfx.play(self, "reload", global_position, -4.0)
-	_shot_timer = 0.2 if _burst_left > 0 else randf_range(1.3, 2.2)
+	_shot_timer = _w.gap if _burst_left > 0 else randf_range(_w.pause.x, _w.pause.y)
 
 
 func _fire() -> void:
@@ -170,20 +170,24 @@ func _fire() -> void:
 	var dist := from.distance_to(target)
 	# Inaccuracy grows with distance and with how fast the player is moving.
 	var p_speed := Vector2(player.velocity.x, player.velocity.z).length() if player is CharacterBody3D else 0.0
-	var miss := 0.25 + dist * 0.03 + p_speed * 0.12
-	target += Vector3(randf_range(-1, 1), randf_range(-0.8, 0.8), randf_range(-1, 1)) * miss
-	var dir := (target - from).normalized()
-	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 60.0, Layers.WORLD | Layers.PLAYER, [get_rid()])
-	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var end: Vector3 = hit.position if hit else from + dir * 60.0
-	Fx.tracer(self, from, end, Color(1.0, 0.6, 0.35))
-	Fx.muzzle_flash(self, from, dir)
-	Sfx.play(self, "enemy_gun", from, -1.0)
-	if hit:
-		if hit.collider.has_method("apply_damage"):
-			hit.collider.apply_damage(DAMAGE, {"source": self, "kind": "bullet"})
-		else:
-			Fx.impact(self, hit.position, hit.normal, "dust")
+	var miss: float = (0.25 + dist * 0.03 + p_speed * 0.12) * _w.miss
+	var aim := target + Vector3(randf_range(-1, 1), randf_range(-0.8, 0.8), randf_range(-1, 1)) * miss
+	for i in _w.pellets:
+		var dir := (aim - from).normalized()
+		if _w.pellets > 1:
+			aim = target + Vector3(randf_range(-1, 1), randf_range(-0.8, 0.8), randf_range(-1, 1)) * miss
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 60.0, Layers.WORLD | Layers.PLAYER, [get_rid()])
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		var end: Vector3 = hit.position if hit else from + dir * 60.0
+		if i < 3:
+			Fx.tracer(self, from, end, Color(1.0, 0.6, 0.35))
+		if hit:
+			if hit.collider.has_method("apply_damage"):
+				hit.collider.apply_damage(_w.damage, {"source": self, "kind": "bullet"})
+			else:
+				Fx.impact(self, hit.position, hit.normal, "dust")
+	Fx.muzzle_flash(self, from, (target - from).normalized(), _w.pellets > 1 or weapon_id == "sniper")
+	Sfx.play(self, _w.sound, from, -1.0)
 
 
 func _animate(speed: float) -> void:
@@ -200,12 +204,13 @@ func _on_death(info: Dictionary) -> void:
 	var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(_body.root, "rotation:x", deg_to_rad(-85), 0.55)
 	tw.parallel().tween_property(_body.root, "position:y", 0.2, 0.55)
-	var drop := Area3D.new()
-	drop.set_script(PickupScript)
-	drop.set("kind", "ammo")
-	drop.set("respawns", false)
-	get_tree().current_scene.add_child(drop)
-	drop.global_position = global_position + Vector3(0.6, 0.0, 0.3)
+	# The gun falls where it stood, with what was left in the magazine
+	# plus a spare magazine or two (guess).
+	var data: Dictionary = Weapons.BY_ID[weapon_id]
+	var in_mag := clampi(_mag, 0, data.mag_size) if _reload <= 0.0 else 0
+	var spare: int = data.mag_size * randi_range(1, 2)
+	WeaponPickup.spawn(self, weapon_id, in_mag, spare, global_position + Vector3(0.6, 0.0, 0.3))
+	_muzzle.get_parent().visible = false
 
 
 func _on_reset() -> void:
@@ -213,8 +218,9 @@ func _on_reset() -> void:
 	_body.root.rotation = Vector3(0, _idle_yaw, 0)
 	_body.root.position = Vector3.ZERO
 	_body.anim.speed_scale = 1.0
-	_mag = MAG
+	_mag = _w.mag
 	_reload = 0.0
+	_muzzle.get_parent().visible = true
 	_burst_left = 0
 
 
