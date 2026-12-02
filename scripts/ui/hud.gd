@@ -16,6 +16,7 @@ const COL_CASH := Color(0.62, 0.8, 0.5)
 
 var player: Node3D
 var respawn_in := 0.0          # set by main while the death screen shows
+var show_start := true         # title screen until the first click
 var show_debug := false        # F3: input debug line
 
 var _hit := 0.0
@@ -129,7 +130,7 @@ func _draw() -> void:
 		PixelFont.draw(self, player.debug_text(), Vector2(3, 2), COL_WARN)
 	if player.dead:
 		_draw_death(size)
-	elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	elif show_start and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_draw_start(size)
 
 
@@ -377,7 +378,7 @@ func _draw_start(size: Vector2) -> void:
 		"LEFT MOUSE SHOOT",
 		"R RELOAD   1 2 OR WHEEL SWITCH GUN",
 		"E TALK   F EAT   G DROP",
-		"ESC FREE THE MOUSE",
+		"ESC PAUSE AND SETTINGS",
 	]
 	for i in lines.size():
 		PixelFont.draw_centered(self, lines[i], cx, y + 56 + i * 9, COL_TEXT)

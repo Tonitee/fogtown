@@ -198,6 +198,16 @@ func is_aiming() -> bool:
 	return not dead and not hands.holding() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (_aim_held or _aim_toggled)
 
 
+func _notification(what: int) -> void:
+	# Coming back from the pause menu: forget buttons held when it opened.
+	if what == NOTIFICATION_UNPAUSED:
+		_aim_held = false
+		_aim_toggled = false
+		_fire_held = false
+		_fire_queued = 0.0
+		_web_last = {}   # the click on RESUME must not fire a shot
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# The first click only grabs the mouse, so it never fires a shot.
@@ -207,11 +217,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if menu and menu.menu_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		_aim_held = false
-		_aim_toggled = false
-		return
+	# Esc is handled by the pause menu (scripts/ui/pause_menu.gd).
 	# Mouse buttons are read straight from the events (not polled once per
 	# physics tick), so a quick click is never lost, even in slow browsers or
 	# while the other button is held.
@@ -231,9 +237,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if dead:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens := lerpf(MOUSE_SENSITIVITY, AIM_SENSITIVITY, aim_t)
+		var sens := lerpf(MOUSE_SENSITIVITY, AIM_SENSITIVITY, aim_t) * GameSettings.mouse_sensitivity
+		var dy: float = -event.relative.y if GameSettings.invert_y else event.relative.y
 		_pivot.rotate_y(-event.relative.x * sens)
-		_spring.rotation.x = clamp(_spring.rotation.x - event.relative.y * sens, deg_to_rad(-70), deg_to_rad(40))
+		_spring.rotation.x = clamp(_spring.rotation.x - dy * sens, deg_to_rad(-70), deg_to_rad(40))
 	elif event.is_action_pressed("interact"):
 		if interact_target and is_instance_valid(interact_target):
 			interact_target.interact(self)

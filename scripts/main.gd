@@ -8,6 +8,7 @@ const PSX_SHADER := preload("res://shaders/psx.gdshader")
 const GROUND_SHADER := preload("res://shaders/psx_ground.gdshader")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/ui/hud.gd")
+const PauseScript := preload("res://scripts/ui/pause_menu.gd")
 const PickupScript := preload("res://scripts/combat/pickup.gd")
 
 const RESPAWN_DELAY := 3.0
@@ -17,6 +18,7 @@ const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
 var _player: CharacterBody3D
 var _hud: Control
+var _pause: Control
 var _respawn_left := 0.0
 
 
@@ -368,6 +370,16 @@ func _add_hud() -> void:
 	_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_hud)
 	_hud.setup(_player)
+
+	var pause_layer := CanvasLayer.new()
+	pause_layer.layer = 10
+	add_child(pause_layer)
+	_pause = Control.new()
+	_pause.set_script(PauseScript)
+	_pause.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause_layer.add_child(_pause)
+	_pause.player = _player
+	_pause.started.connect(func(): _hud.show_start = false)
 
 
 func _on_enemy_killed(enemy: Node) -> void:

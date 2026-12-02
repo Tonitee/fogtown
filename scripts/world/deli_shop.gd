@@ -207,7 +207,7 @@ func menu_input(event: InputEvent) -> bool:
 			_order(Food.ORDER[0])
 		KEY_2:
 			_order(Food.ORDER[1])
-		KEY_E, KEY_ESCAPE, KEY_BACKSPACE:
+		KEY_E, KEY_BACKSPACE:
 			close_menu()
 		_:
 			return false

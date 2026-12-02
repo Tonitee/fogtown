@@ -18,7 +18,7 @@ Very early. Right now there is one test scene: a foggy city block where you can 
 | Left mouse | Shoot |
 | R | Reload |
 | 1 / 2 or mouse wheel | Pistol / shotgun |
-| Esc | Release mouse |
+| Esc | Pause menu (resume, settings, controls, restart) |
 
 ### Combat test
 
@@ -44,7 +44,7 @@ scripts/world/       Sun, sky and fog (sky_light.gd); city prop placement helper
 scripts/player.gd    Player controller, camera, aiming, shooting, health
 scripts/actors/      Enemies (enemy.gd base, gangster.gd, wraith.gd), shared humanoid body, arm aiming
 scripts/combat/      Weapon stats, pickups, effects, synthesised sound effects, physics layers
-scripts/ui/          Retro HUD and its 3x5 pixel font
+scripts/ui/          Retro HUD, pause menu, saved settings, and the 3x5 pixel font
 shaders/psx.gdshader Retro surface shader with vertex snapping
 shaders/psx_textured.gdshader  Same look with a nearest-filtered texture (characters)
 shaders/ghost.gdshader         Dithered see-through glow for paranormal enemies
