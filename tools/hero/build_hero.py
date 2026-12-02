@@ -518,6 +518,11 @@ def main():
     if "--render" in ARGS:
         import render_sheet
         render_sheet.render(rig, body, ARGS[ARGS.index("--render") + 1])
+    if "--anims" in ARGS:
+        import render_sheet
+        if "--render" not in ARGS:
+            render_sheet.render(rig, body, ARGS[ARGS.index("--anims") + 1] + "/sheet")
+        render_sheet.render_anims(rig, ARGS[ARGS.index("--anims") + 1])
 
 
 if __name__ == "__main__":

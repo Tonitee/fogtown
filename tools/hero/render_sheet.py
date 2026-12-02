@@ -60,3 +60,27 @@ def render(rig, body, out_dir):
         sc.render.filepath = os.path.join(out_dir, f"{name}.png")
         bpy.ops.render.render(write_still=True)
     rig.animation_data.action = None
+
+
+def render_anims(rig, out_dir, yaw=-35):
+    """Renders every other frame of each action from a three-quarter view."""
+    os.makedirs(out_dir, exist_ok=True)
+    sc = bpy.context.scene
+    sc.cycles.samples = 8
+    sc.render.resolution_x, sc.render.resolution_y = 240, 420
+    cam = sc.camera
+    cam.data.ortho_scale = 2.0
+    a = math.radians(yaw)
+    target = Vector((0, 0, 0.9))
+    offset = Vector((-math.sin(a) * 6, -math.cos(a) * 6, 0.6))
+    cam.location = target + offset
+    cam.rotation_euler = (-offset).to_track_quat("-Z", "Y").to_euler()
+    for t in rig.animation_data.nla_tracks:
+        t.mute = True
+    for act in bpy.data.actions:
+        rig.animation_data.action = act
+        start, end = (int(v) for v in act.frame_range)
+        for f in range(start, end, 2):
+            sc.frame_set(f)
+            sc.render.filepath = os.path.join(out_dir, f"{act.name}_{f:03d}.png")
+            bpy.ops.render.render(write_still=True)
