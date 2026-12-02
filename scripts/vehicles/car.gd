@@ -298,7 +298,7 @@ func _physics_process(delta: float) -> void:
 
 	var input := Vector2.ZERO
 	var handbrake := false
-	if driver and engine_on and driver.is_seated() and not driver.dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if driver and engine_on and driver.is_seated() and not driver.dead and TouchControls.playing():
 		input.x = Input.get_axis("move_right", "move_left")      # + = steer left
 		input.y = Input.get_axis("move_back", "move_forward")    # + = throttle
 		handbrake = Input.is_action_pressed("jump")
