@@ -17,6 +17,24 @@ SWATCHES = [
     ("jacket_dark",  (0.11, 0.11, 0.13)),
     ("lip",          (0.62, 0.40, 0.34)),
 ]
+# Recoloured outfits for NPCs that reuse the hero's mesh and rig.
+VARIANTS = {
+    # 1930s-style gangster: dark brown pinstripe suit, charcoal trousers,
+    # blood-red tie/accents, dark stubble instead of the blond beard.
+    "gangster": {
+        "jacket":       (0.20, 0.16, 0.13),
+        "jacket_panel": (0.33, 0.28, 0.23),
+        "jacket_dark":  (0.12, 0.10, 0.08),
+        "accent":       (0.55, 0.09, 0.08),
+        "zipper":       (0.70, 0.64, 0.50),
+        "denim":        (0.22, 0.22, 0.24),
+        "denim_dark":   (0.14, 0.14, 0.16),
+        "beard":        (0.20, 0.15, 0.12),
+        "skin":         (0.80, 0.62, 0.50),
+        "skin_shadow":  (0.66, 0.50, 0.40),
+        "shoe":         (0.20, 0.12, 0.07),
+    },
+}
 INDEX = {name: i for i, (name, _) in enumerate(SWATCHES)}
 ATLAS = 256
 HEAD_Z0, HEAD_Z1 = 1.545, 1.775   # head texture covers this height band

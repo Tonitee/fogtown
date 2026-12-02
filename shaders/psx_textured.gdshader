@@ -6,6 +6,8 @@ render_mode diffuse_lambert, specular_disabled, cull_disabled;
 
 uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
+// Hit flash: rgb = colour, a = strength (0 = off). Set per character.
+uniform vec4 flash = vec4(1.0, 1.0, 1.0, 0.0);
 // Lower = chunkier vertex snapping.
 uniform float snap_resolution = 160.0;
 
@@ -16,5 +18,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = texture(albedo_texture, UV).rgb * tint;
+	vec3 base = texture(albedo_texture, UV).rgb * tint;
+	ALBEDO = mix(base, flash.rgb, flash.a);
+	EMISSION = flash.rgb * flash.a * 0.8;
 }

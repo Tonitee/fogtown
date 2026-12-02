@@ -6,7 +6,7 @@ A compact-world 3D RPG set in a single dense city, where the streets themselves 
 
 ## Status
 
-Very early. Right now there is one test scene: a foggy city block where you can walk the protagonist around.
+Very early. Right now there is one test scene: a foggy city block where you can walk the protagonist around and test combat against three gangsters and a wraith.
 
 | Control | Action |
 | --- | --- |
@@ -14,7 +14,17 @@ Very early. Right now there is one test scene: a foggy city block where you can 
 | Shift | Run |
 | Space | Jump |
 | Click | Capture mouse to look around |
+| Right mouse (hold) | Aim over the shoulder |
+| Left mouse | Shoot |
+| R | Reload |
+| 1 / 2 or mouse wheel | Pistol / shotgun |
 | Esc | Release mouse |
+
+### Combat test
+
+- **Gangsters** spot you by line of sight, keep their distance, strafe and fire bursts. Headshots do double damage. They drop ammo.
+- **The wraith** floats through walls and flickers in and out of phase. Bullets only hit it while it is solid; hurt it badly and it slips away to flank you. Its touch chills you.
+- You heal slowly after 5 seconds without taking damage. Ammo boxes and a first-aid kit sit near the start. Enemies come back 12 seconds after they die, and everything resets when you respawn.
 
 ## Tech
 
@@ -30,10 +40,14 @@ The web export is single-threaded (thread support off), because GitHub Pages can
 project.godot        Project settings (480x270 internal resolution, nearest filtering)
 scenes/main.tscn     Entry scene
 scripts/main.gd      Builds the test city: fog, ground, streets, buildings
-scripts/player.gd    Player controller, animation switching and third-person orbit camera
+scripts/player.gd    Player controller, camera, aiming, shooting, health
+scripts/actors/      Enemies (enemy.gd base, gangster.gd, wraith.gd), shared humanoid body, arm aiming
+scripts/combat/      Weapon stats, pickups, effects, synthesised sound effects, physics layers
+scripts/ui/          Retro HUD and its 3x5 pixel font
 shaders/psx.gdshader Retro surface shader with vertex snapping
 shaders/psx_textured.gdshader  Same look with a nearest-filtered texture (characters)
-models/hero/         Protagonist: hero.glb (rig + idle/walk/run/jump) and its 128 px atlas
+shaders/ghost.gdshader         Dithered see-through glow for paranormal enemies
+models/hero/         Protagonist: hero.glb (rig + idle/walk/run/jump), its atlas, and gangster_atlas.png
 tools/hero/          Python scripts that generate the protagonist (see below)
 export_presets.cfg   Web export preset
 .github/workflows/   CI that exports the web build and deploys it to Pages
@@ -61,5 +75,7 @@ The protagonist is generated from code, not hand-modelled, so tweaks are edits t
 python3 tools/hero/make_atlas.py models/hero/hero_atlas.png
 blender -b -P tools/hero/build_hero.py -- .        # or: python build_hero.py . with the bpy module
 ```
+
+NPC outfits reuse the same mesh with a recoloured atlas: `python3 tools/hero/make_atlas.py models/hero/gangster_atlas.png gangster` (colours in `VARIANTS` in `palette.py`).
 
 Add `--render <dir>` to `build_hero.py` to also render turnaround images for a reference sheet.

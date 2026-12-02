@@ -1,11 +1,17 @@
 """Paints the protagonist's 256x256 texture atlas (layout in palette.py).
-Run with any Python that has Pillow: python3 make_atlas.py <out.png>"""
+Run with any Python that has Pillow: python3 make_atlas.py <out.png> [variant]
+Variants recolour the clothes for NPCs that share the hero's mesh and rig
+(see VARIANTS in palette.py), e.g. python3 make_atlas.py models/hero/gangster_atlas.png gangster"""
 import math, random, sys, os
 sys.path.insert(0, os.path.dirname(__file__))
 from PIL import Image
-from palette import SWATCHES, ATLAS, HEAD_Z0, HEAD_Z1, HEAD_ROWS, HAIR_Y0, HAIR_Y1, tile_px
+from palette import SWATCHES, VARIANTS, ATLAS, HEAD_Z0, HEAD_Z1, HEAD_ROWS, HAIR_Y0, HAIR_Y1, tile_px
 
-C = {n: tuple(int(round(v * 255)) for v in c) for n, c in SWATCHES}
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
+_cols = dict(SWATCHES)
+if VARIANT:
+    _cols.update(VARIANTS[VARIANT])
+C = {n: tuple(int(round(v * 255)) for v in c) for n, c in _cols.items()}
 img = Image.new("RGB", (ATLAS, ATLAS), (0, 0, 0))
 px = img.load()
 rnd = random.Random(7)
