@@ -29,6 +29,7 @@ func _ready() -> void:
 	_add_environment()
 	_add_ground()
 	_add_buildings()
+	add_child(HarborDistrict.new())   # west of downtown, along the avenue
 	_add_street_life()
 	_add_cover()
 	_add_player()
