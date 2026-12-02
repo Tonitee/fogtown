@@ -15,6 +15,8 @@ extends Control
 const TAG := &"touch_button"
 const STICK_RANGE := 26.0        # HUD pixels from centre to full tilt
 const RUN_TILT := 0.92           # stick pushed this far = run
+const STICK_GRAB := 46.0         # a touch this close to the stick's centre grabs it
+const MAX_LOOK_STEP := 24.0      # HUD pixels per event; stray spikes are cut to this
 const COL_TEXT := Color(0.92, 0.89, 0.8)
 const COL_DIM := Color(0.6, 0.58, 0.52)
 const COL_WARN := Color(0.95, 0.75, 0.25)
@@ -34,7 +36,8 @@ var _held := {}                  # finger index -> button id
 var _stick_finger := -1
 var _stick_origin := Vector2.ZERO
 var _stick_vec := Vector2.ZERO
-var _look_fingers := {}          # finger index -> true
+var _look_finger := -1          # the one finger turning the camera
+var _last_pos := {}              # finger index -> last position seen
 var _crouch_on := false
 var _last_touch_ms := -100000
 
@@ -107,34 +110,37 @@ func _touch(event: InputEvent) -> void:
 		else:
 			_finger_up(i)
 		return
-	# Drag
+	# Drag. Movement is measured from our own last position for this finger:
+	# the browser's `relative` can carry a big leftover jump on a new touch.
+	var last: Vector2 = _last_pos.get(i, pos)
+	_last_pos[i] = pos
 	if i == _stick_finger:
 		_stick_vec = ((pos - _stick_origin) / STICK_RANGE).limit_length(1.0)
-		# The stick follows a finger that slides past its edge.
-		var over := (pos - _stick_origin).length() - STICK_RANGE
-		if over > 0.0:
-			_stick_origin += (pos - _stick_origin).normalized() * over
 		_apply_stick()
-	elif _look_fingers.has(i) or _held.get(i, "") == "fire":
-		# Sliding the thumb on FIRE aims while shooting, like a look swipe.
+	elif i == _look_finger:
+		var d := (pos - last).limit_length(MAX_LOOK_STEP)
 		if player and player.has_method("touch_look"):
-			player.touch_look(event.relative)
+			player.touch_look(d)
 
 
 func _finger_down(i: int, pos: Vector2) -> void:
+	_last_pos[i] = pos
 	var b := _button_at(pos)
 	if not b.is_empty():
 		_held[i] = b.id
 		_press(b.id, true)
+		# Sliding the thumb on FIRE also looks, unless another finger already is.
+		if b.id == "fire" and _look_finger < 0:
+			_look_finger = i
 		return
-	var size := get_viewport_rect().size
-	if pos.x < size.x * 0.42 and _stick_finger < 0 and not player.dead:
+	_stick_origin = _stick_home(get_viewport_rect().size)
+	if pos.distance_to(_stick_origin) <= STICK_GRAB and _stick_finger < 0 and not player.dead:
 		_stick_finger = i
-		_stick_origin = pos
-		_stick_vec = Vector2.ZERO
+		_stick_vec = ((pos - _stick_origin) / STICK_RANGE).limit_length(1.0)
 		_apply_stick()
 	else:
-		_look_fingers[i] = true
+		# One finger steers the camera at a time; the newest one takes over.
+		_look_finger = i
 
 
 func _finger_up(i: int) -> void:
@@ -145,14 +151,17 @@ func _finger_up(i: int) -> void:
 		_stick_finger = -1
 		_stick_vec = Vector2.ZERO
 		_apply_stick()
-	_look_fingers.erase(i)
+	if i == _look_finger:
+		_look_finger = -1
+	_last_pos.erase(i)
 
 
 func _release_all() -> void:
 	for i in _held.keys():
 		_press(_held[i], false)
 	_held.clear()
-	_look_fingers.clear()
+	_look_finger = -1
+	_last_pos.clear()
 	if _stick_finger >= 0 or _stick_vec != Vector2.ZERO:
 		_stick_finger = -1
 		_stick_vec = Vector2.ZERO
@@ -330,7 +339,7 @@ func _draw_button(b: Dictionary) -> void:
 
 func _draw_stick(size: Vector2) -> void:
 	var moving := _stick_finger >= 0
-	var origin := _stick_origin if moving else Vector2(52, size.y - 78)
+	var origin := _stick_home(size)
 	var a := 0.9 if moving else 0.45
 	draw_circle(origin, STICK_RANGE + 2, Color(COL_FILL, COL_FILL.a * a), true, -1.0, false)
 	draw_arc(origin, STICK_RANGE + 2, 0.0, TAU, 48, Color(COL_TEXT, 0.5 * a), 1.0, false)
@@ -342,6 +351,11 @@ func _draw_stick(size: Vector2) -> void:
 		PixelFont.draw_centered(self, "MOVE", origin.x, origin.y - 2, Color(COL_DIM, 0.8))
 	elif running:
 		PixelFont.draw_centered(self, "RUN", origin.x, origin.y - STICK_RANGE - 10, COL_WARN)
+
+
+## The move stick stays in one place, bottom left, clear of health and cash.
+func _stick_home(size: Vector2) -> Vector2:
+	return Vector2(50, size.y - 76)
 
 
 func _draw_rotate_hint(size: Vector2) -> void:
