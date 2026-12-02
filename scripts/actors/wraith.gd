@@ -218,3 +218,7 @@ func _on_reset() -> void:
 	_awake = false
 	_phase_hp = max_health
 	_phase_timer = randf_range(SOLID_TIME.x, SOLID_TIME.y)
+
+
+func is_engaging() -> bool:
+	return not dead and _awake and player != null and global_position.distance_to(player.global_position) < 20.0

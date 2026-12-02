@@ -94,6 +94,11 @@ func _face(dir: Vector3, node: Node3D, delta: float, rate := 10.0) -> void:
 	node.rotation.y = lerp_angle(node.rotation.y, atan2(-dir.x, -dir.z), rate * delta)
 
 
+## True while this enemy is actively fighting the player (blocks health regen).
+func is_engaging() -> bool:
+	return false
+
+
 # --- for subclasses ---------------------------------------------------------
 func _build() -> void:
 	pass

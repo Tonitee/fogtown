@@ -12,7 +12,7 @@ const PISTOL := {
 	"mag_size": 12,
 	"start_reserve": 48,
 	"max_reserve": 96,
-	"reload_time": 1.2,
+	"reload_time": 1.25,   # set by the animation (scripts/actors/reload_anim.gd)
 	"spread_hip": 2.8,
 	"spread_aim": 0.45,
 	"bloom": 0.9,          # extra spread added per shot, recovers over time
@@ -31,7 +31,7 @@ const SHOTGUN := {
 	"mag_size": 6,
 	"start_reserve": 18,
 	"max_reserve": 36,
-	"reload_time": 2.0,
+	"reload_time": 0.5,    # per shell, plus a short intro and the pump
 	"spread_hip": 6.5,
 	"spread_aim": 4.0,
 	"bloom": 0.0,
