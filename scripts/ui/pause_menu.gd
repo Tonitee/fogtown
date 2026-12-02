@@ -224,7 +224,8 @@ func _draw() -> void:
 			var lines := [
 				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP"], ["C / CTRL", "CROUCH"],
 				["RIGHT MOUSE", "AIM (HOLD OR TAP)"], ["LEFT MOUSE", "SHOOT"], ["R", "RELOAD"],
-				["1 2 / WHEEL", "SWITCH GUN"], ["ESC", "PAUSE"], ["F3", "INPUT DEBUG"],
+				["1 2 / WHEEL", "SWITCH GUN"], ["E", "TALK / ORDER / PICK UP"], ["F / G", "EAT / DROP FOOD"],
+				["ESC", "PAUSE"], ["F3", "INPUT DEBUG"],
 			]
 			var ly := panel.position.y + 36
 			for l in lines:

@@ -2,6 +2,8 @@ extends Control
 ## Retro combat HUD, drawn by hand at the 480x270 internal resolution:
 ## crosshair that opens with spread, hit markers, health, ammo, damage
 ## direction arrows, enemy health bars, kill feed and the death screen.
+## Life sim: cash, a fullness line under health, what's in your hand,
+## E prompts, the deli order menu and NPC subtitles.
 
 const COL_TEXT := Color(0.92, 0.89, 0.8)
 const COL_DIM := Color(0.6, 0.58, 0.52)
@@ -9,6 +11,8 @@ const COL_WARN := Color(0.95, 0.75, 0.25)
 const COL_RED := Color(0.9, 0.18, 0.15)
 const COL_GREEN := Color(0.36, 0.78, 0.3)
 const COL_PANEL := Color(0.05, 0.05, 0.06, 0.55)
+const COL_FOOD := Color(0.86, 0.6, 0.22)
+const COL_CASH := Color(0.62, 0.8, 0.5)
 
 var player: Node3D
 var respawn_in := 0.0          # set by main while the death screen shows
@@ -25,13 +29,38 @@ var _feed: Array = []          # [{text, t, color}]
 var _kills := 0
 var _shown_health := 100.0
 var _t := 0.0
+var _sub_speaker := ""
+var _sub_text := ""
+var _sub_t := 0.0
+var _cash_flash := 0.0
 
 
 func setup(p: Node3D) -> void:
+	add_to_group("hud")
 	player = p
 	p.hit_confirmed.connect(_on_hit)
 	p.damaged.connect(_on_damaged)
-	p.picked_up.connect(func(_kind: String): message("+AMMO", COL_TEXT))
+	p.picked_up.connect(_on_picked_up)
+	p.cash_changed.connect(_on_cash)
+	p.ate.connect(func(id: String): message("ATE " + Food.MENU[id].name if id == "toast" else "DRANK COFFEE", COL_FOOD))
+
+
+## A line of dialogue at the bottom of the screen.
+func subtitle(speaker: String, text: String) -> void:
+	_sub_speaker = speaker
+	_sub_text = text
+	_sub_t = 1.5 + text.length() * 0.06
+
+
+func _on_picked_up(kind: String) -> void:
+	if kind == "ammo":
+		message("+AMMO", COL_TEXT)
+
+
+func _on_cash(amount: int) -> void:
+	_cash_flash = 1.0
+	if amount > 0:
+		message("+$%d" % amount, COL_CASH)
 
 
 func message(text: String, color := COL_TEXT) -> void:
@@ -76,6 +105,8 @@ func _process(delta: float) -> void:
 	for f in _feed:
 		f.t -= delta
 	_feed = _feed.filter(func(f): return f.t > 0.0)
+	_sub_t = maxf(_sub_t - delta, 0.0)
+	_cash_flash = maxf(_cash_flash - delta * 1.5, 0.0)
 	if player:
 		_shown_health = move_toward(_shown_health, player.health, delta * 60.0)
 	queue_redraw()
@@ -93,6 +124,7 @@ func _draw() -> void:
 	_draw_health(size)
 	_draw_ammo(size)
 	_draw_feed(size)
+	_draw_life(size)
 	if show_debug:
 		_px(Rect2(0, 0, size.x, 9), Color(0, 0, 0, 0.6))
 		PixelFont.draw(self, player.debug_text(), Vector2(3, 2), COL_WARN)
@@ -225,6 +257,69 @@ func _draw_ammo(size: Vector2) -> void:
 		PixelFont.draw(self, label, Vector2(right - PixelFont.width(label), y - 22 + i * 7), COL_TEXT if sel else Color(COL_DIM, 0.6))
 
 
+# --- life sim: cash, fullness, hands, prompts, shop menu, subtitles --------------
+func _draw_life(size: Vector2) -> void:
+	# Fullness: a thin amber line under the health line; pulses when hungry.
+	var r := Rect2(8, size.y - 7, 110, 2)
+	var full: float = player.fullness / player.MAX_FULLNESS
+	_px(r.grow(1), Color(0, 0, 0, 0.6))
+	_px(r, Color(0.12, 0.11, 0.1, 0.85))
+	var col := COL_FOOD
+	if player.fullness < player.HUNGRY:
+		col = COL_FOOD.lerp(COL_RED, 0.5 + 0.5 * sin(_t * 5.0))
+		PixelFont.draw(self, "HUNGRY", Vector2(122, size.y - 10), col)
+	_px(Rect2(r.position, Vector2(r.size.x * full, r.size.y)), col)
+	# Cash, above the health line.
+	var cash_col := COL_TEXT.lerp(COL_CASH, _cash_flash)
+	PixelFont.draw(self, "$", Vector2(8, size.y - 24), COL_CASH, 2)
+	PixelFont.draw(self, str(player.cash), Vector2(17, size.y - 24), cash_col, 2)
+	if player.dead:
+		return
+	var cx := size.x / 2.0
+	# What's in your hand, and what you can do with it.
+	var hands: FoodHands = player.hands
+	if hands.holding():
+		var name: String = Food.MENU[hands.held_id].name
+		var line := name + "    F EAT   G DROP" if hands.state == FoodHands.State.HOLD else name
+		var w := PixelFont.width(line) + 10
+		_px(Rect2(cx - w / 2.0, size.y - 21, w, 11), COL_PANEL)
+		PixelFont.draw_centered(self, line, cx, size.y - 18, COL_FOOD)
+	elif player.interact_text != "":
+		var w := PixelFont.width(player.interact_text) + 10
+		_px(Rect2(cx - w / 2.0, size.y - 21, w, 11), COL_PANEL)
+		PixelFont.draw_centered(self, player.interact_text, cx, size.y - 18, COL_TEXT)
+	if player.menu:
+		_draw_menu(size)
+	if _sub_t > 0.0:
+		var c := COL_TEXT
+		c.a = clampf(_sub_t * 2.0, 0.0, 1.0)
+		var line := _sub_speaker + ": " + _sub_text
+		var w := PixelFont.width(line) + 10
+		_px(Rect2(cx - w / 2.0, size.y - 46, w, 11), Color(0, 0, 0, 0.5 * c.a))
+		PixelFont.draw(self, _sub_speaker + ":", Vector2(cx - w / 2.0 + 5, size.y - 43), Color(COL_WARN, c.a))
+		PixelFont.draw(self, _sub_text, Vector2(cx - w / 2.0 + 5 + PixelFont.width(_sub_speaker + ": "), size.y - 43), c)
+
+
+## The deli's order board: one line per item, greyed out when you can't pay.
+func _draw_menu(size: Vector2) -> void:
+	var entries: Array = player.menu.menu_entries()
+	var w := 120.0
+	var h := 30.0 + entries.size() * 10.0
+	var pos := Vector2(size.x / 2.0 + 40, size.y / 2.0 - h / 2.0 - 10)
+	_px(Rect2(pos, Vector2(w, h)), Color(0.07, 0.05, 0.04, 0.85))
+	_px(Rect2(pos, Vector2(w, 1)), COL_FOOD)
+	_px(Rect2(pos + Vector2(0, h - 1), Vector2(w, 1)), COL_FOOD)
+	PixelFont.draw(self, "DELI", pos + Vector2(6, 5), COL_FOOD, 2)
+	var y := pos.y + 19
+	for e in entries:
+		var c := COL_TEXT if e.affordable else COL_DIM
+		PixelFont.draw(self, "%s  %s" % [e.key, e.name], Vector2(pos.x + 6, y), c)
+		var price := "$%d" % e.price
+		PixelFont.draw(self, price, Vector2(pos.x + w - 6 - PixelFont.width(price), y), c if e.affordable else COL_RED)
+		y += 10
+	PixelFont.draw(self, "E  LEAVE", Vector2(pos.x + 6, y + 1), COL_DIM)
+
+
 # --- kill feed / messages ------------------------------------------------------
 func _draw_feed(size: Vector2) -> void:
 	var label := "KILLS %d" % _kills
@@ -282,6 +377,7 @@ func _draw_start(size: Vector2) -> void:
 		"RIGHT MOUSE AIM  HOLD OR TAP",
 		"LEFT MOUSE SHOOT",
 		"R RELOAD   1 2 OR WHEEL SWITCH GUN",
+		"E TALK   F EAT   G DROP",
 		"ESC PAUSE AND SETTINGS",
 	]
 	for i in lines.size():

@@ -30,6 +30,7 @@ func _ready() -> void:
 	_add_street_life()
 	_add_cover()
 	_add_player()
+	_add_shops()
 	_add_enemies()
 	_add_pickups()
 	_add_hud()
@@ -327,6 +328,13 @@ func _add_player() -> void:
 	_player.position = Vector3(0, 1.0, 6.0)
 	add_child(_player)
 	_player.died.connect(func(): _respawn_left = RESPAWN_DELAY)
+
+
+## The deli clerk, behind the counter inside the corner deli.
+func _add_shops() -> void:
+	var shop := DeliShop.new()
+	shop.player = _player
+	add_child(shop)
 
 
 func _add_enemies() -> void:

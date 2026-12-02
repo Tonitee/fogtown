@@ -37,6 +37,8 @@ var _idle_yaw := 0.0
 
 func _build() -> void:
 	display_name = "GANGSTER"
+	cash_chance = 0.6
+	cash_range = Vector2i(4, 12)
 	var shape := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = 0.4

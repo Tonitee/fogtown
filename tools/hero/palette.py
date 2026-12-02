@@ -34,6 +34,25 @@ VARIANTS = {
         "skin_shadow":  (0.66, 0.50, 0.40),
         "shoe":         (0.20, 0.12, 0.07),
     },
+    # Deli counter clerk: white short-order shirt, maroon trim (matches the
+    # coffee cups), charcoal work trousers, greying hair and moustache.
+    # His apron and paper cap are separate props (scripts/world/deli_shop.gd).
+    "clerk": {
+        "jacket":       (0.80, 0.79, 0.74),
+        "jacket_panel": (0.86, 0.85, 0.80),
+        "jacket_dark":  (0.62, 0.61, 0.57),
+        "accent":       (0.50, 0.15, 0.14),
+        "zipper":       (0.70, 0.70, 0.66),
+        "denim":        (0.24, 0.23, 0.22),
+        "denim_dark":   (0.16, 0.16, 0.15),
+        "hair":         (0.36, 0.34, 0.32),
+        "beard":        (0.52, 0.50, 0.47),
+        "skin":         (0.78, 0.58, 0.46),
+        "skin_shadow":  (0.64, 0.46, 0.36),
+        "watch_band":   (0.78, 0.58, 0.46),
+        "watch_face":   (0.78, 0.58, 0.46),
+        "shoe":         (0.10, 0.09, 0.08),
+    },
 }
 INDEX = {name: i for i, (name, _) in enumerate(SWATCHES)}
 ATLAS = 256

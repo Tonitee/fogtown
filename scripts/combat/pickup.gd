@@ -1,11 +1,13 @@
 extends Area3D
-## Walk-over pickup. kind "ammo" refills reserve ammo. ("health" still
+## Walk-over pickup. kind "ammo" refills reserve ammo, "cash" is a bundle
+## of notes worth `amount` (enemies sometimes drop one). ("health" still
 ## works but isn't placed: health comes back on its own out of combat.)
 ## Placed pickups come back after a while; dropped ones vanish after 30 s.
 
 @export var kind := "ammo"
 @export var respawns := true
 @export var respawn_time := 15.0
+@export var amount := 0
 
 var _visual: Node3D
 var _active := true
@@ -18,14 +20,19 @@ func _ready() -> void:
 	monitoring = true
 	var shape := CollisionShape3D.new()
 	var sphere := SphereShape3D.new()
-	sphere.radius = 0.7
+	sphere.radius = 1.0 if kind == "cash" else 0.7   # cash is small: be generous
 	shape.shape = sphere
 	shape.position.y = 0.4
 	add_child(shape)
 
 	_visual = Node3D.new()
 	add_child(_visual)
-	if kind == "health":
+	if kind == "cash":
+		var wad := ItemMeshes.cash()
+		wad.scale = Vector3.ONE * 1.8   # a bit bigger than life so it reads on the street
+		wad.position.y = 0.15
+		_visual.add_child(wad)
+	elif kind == "health":
 		Humanoid._box(_visual, Vector3(0.4, 0.28, 0.28), Vector3(0, 0.3, 0), Color(0.85, 0.85, 0.8))
 		Humanoid._box(_visual, Vector3(0.24, 0.07, 0.29), Vector3(0, 0.3, 0), Color(0.75, 0.1, 0.1))
 		Humanoid._box(_visual, Vector3(0.07, 0.2, 0.29), Vector3(0, 0.3, 0), Color(0.75, 0.1, 0.1))
@@ -46,10 +53,14 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node) -> void:
 	if not _active or not body.has_method("give_ammo"):
 		return
-	var used: bool = body.heal(35.0) if kind == "health" else body.give_ammo()
+	var used: bool
+	match kind:
+		"health": used = body.heal(35.0)
+		"cash": used = body.give_cash(amount)
+		_: used = body.give_ammo()
 	if not used:
 		return
-	Sfx.play(self, "pickup")
+	Sfx.play(self, "cash" if kind == "cash" else "pickup")
 	if body.has_signal("picked_up"):
 		body.emit_signal("picked_up", kind)
 	if not respawns:
