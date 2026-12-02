@@ -119,10 +119,14 @@ func _draw() -> void:
 	_draw_vignette(size)
 	_draw_enemy_bars()
 	if not player.dead:
-		_draw_crosshair(size / 2.0)
+		if player.vehicle == null:
+			_draw_crosshair(size / 2.0)
 		_draw_arrows(size / 2.0)
 	_draw_health(size)
-	_draw_ammo(size)
+	if player.vehicle and player.is_seated():
+		_draw_speed(size)
+	else:
+		_draw_ammo(size)
 	_draw_feed(size)
 	_draw_life(size)
 	if show_debug:
@@ -221,6 +225,24 @@ func _draw_health(size: Vector2) -> void:
 	var max_hp: float = player.MAX_HEALTH
 	_px(Rect2(r.position, Vector2(r.size.x * clampf(_shown_health / max_hp, 0.0, 1.0), r.size.y)), Color(0.5, 0.1, 0.08))
 	_px(Rect2(r.position, Vector2(r.size.x * clampf(player.health / max_hp, 0.0, 1.0), r.size.y)), COL_GREEN)
+
+
+# --- driving: speed in the corner where the ammo usually is -----------------
+func _draw_speed(size: Vector2) -> void:
+	var car: Car = player.vehicle
+	var mph := roundi(absf(car.speed) * 2.237)
+	var right := size.x - 8.0
+	var y := size.y - 22.0
+	_px(Rect2(right - 64, y - 4, 67, 20), COL_PANEL)
+	var gear := "R" if car.speed < -0.3 else ("N" if not car.engine_on else "D")
+	PixelFont.draw(self, gear, Vector2(right - 60, y + 6), COL_WARN if gear == "R" else COL_DIM)
+	var num := "%d" % mph
+	PixelFont.draw(self, "MPH", Vector2(right - PixelFont.width("MPH"), y + 6), COL_DIM)
+	PixelFont.draw(self, num, Vector2(right - PixelFont.width("MPH") - PixelFont.width(num, 2) - 3, y + 2), COL_TEXT, 2)
+	# a bar that fills toward top speed
+	var t := clampf(absf(car.speed) / Car.MAX_SPEED, 0.0, 1.0)
+	_px(Rect2(right - 60, y + 14, 60, 2), Color(0.2, 0.2, 0.2, 0.8))
+	_px(Rect2(right - 60, y + 14, 60 * t, 2), COL_WARN.lerp(COL_RED, t * t))
 
 
 # --- ammo --------------------------------------------------------------------

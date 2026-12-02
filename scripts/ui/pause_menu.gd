@@ -222,9 +222,9 @@ func _draw() -> void:
 			PixelFont.draw_centered(self, "CLICK OR LEFT/RIGHT TO CHANGE", cx, panel.end.y - 12, COL_DIM)
 		"controls":
 			var lines := [
-				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP"], ["C / CTRL", "CROUCH"],
+				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP / HANDBRAKE"], ["C / CTRL", "CROUCH"],
 				["RIGHT MOUSE", "AIM (HOLD OR TAP)"], ["LEFT MOUSE", "SHOOT"], ["R", "RELOAD"],
-				["1 2 / WHEEL", "SWITCH GUN"], ["E", "TALK / ORDER / PICK UP"], ["F / G", "EAT / DROP FOOD"],
+				["1 2 / WHEEL", "SWITCH GUN"], ["E", "TALK / ORDER / PICK UP / CAR"], ["F / G", "EAT / DROP FOOD"],
 				["ESC", "PAUSE"], ["F3", "INPUT DEBUG"],
 			]
 			var ly := panel.position.y + 36

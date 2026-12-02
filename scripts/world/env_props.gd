@@ -96,13 +96,13 @@ static func tree(parent: Node3D, kind: String, pos: Vector3, yaw := 0.0, scale :
 	add_trunk_collider(parent, pos, r * scale, 3.0 * scale)
 
 
-static func car(parent: Node3D, pos: Vector3, yaw: float, paint: Color) -> void:
-	add(parent, "car", "car", pos, yaw, material("car", false, paint))
-	# body + cabin, matching the old placeholder's cover footprint
-	add_collider(parent, pos, yaw, [
-		[Vector3(1.76, 0.7, 4.4), Vector3(0, 0.6, 0)],
-		[Vector3(1.5, 0.45, 1.8), Vector3(0, 1.15, -0.2)],
-	])
+## A parked car you can get into and drive (scripts/vehicles/car.gd).
+static func car(parent: Node3D, pos: Vector3, yaw: float, paint: Color) -> Car:
+	var c := Car.new(paint)
+	c.position = pos
+	c.rotation.y = yaw
+	parent.add_child(c)
+	return c
 
 
 ## The tenement: 10 m x 10 m footprint, front (shop side) facing +Z at yaw 0.

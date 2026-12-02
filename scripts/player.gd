@@ -5,6 +5,8 @@ extends CharacterBody3D
 ## Right mouse aims over the shoulder (hold, or tap to toggle), left mouse shoots, R reloads,
 ## 1 / 2 or the mouse wheel switch weapons.
 ## E talks / orders / picks up, F eats what you're holding, G drops it.
+## E next to a car gets in (driving controls are in scripts/vehicles/car.gd);
+## E again, once it has nearly stopped, gets out.
 ## Click the game to capture the mouse; Esc releases it.
 ## Model, rig and animations come from tools/hero/build_hero.py.
 
@@ -86,6 +88,10 @@ var interact_target: Node
 var interact_text := ""
 ## Open shop menu (gets key presses first), or null.
 var menu: Node
+## The car you're driving, or null.
+var vehicle: Car
+var _transition := false         # walking to / from the car door
+var _car_tween: Tween
 
 var _pivot: Node3D
 var _spring: SpringArm3D
@@ -195,7 +201,7 @@ func weapon() -> Dictionary:
 
 
 func is_aiming() -> bool:
-	return not dead and not hands.holding() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (_aim_held or _aim_toggled)
+	return not dead and vehicle == null and not _transition and not hands.holding() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (_aim_held or _aim_toggled)
 
 
 func _notification(what: int) -> void:
@@ -216,6 +222,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if menu and menu.menu_input(event):
 		get_viewport().set_input_as_handled()
+		return
+	if vehicle or _transition:
+		_vehicle_input(event)
 		return
 	# Esc is handled by the pause menu (scripts/ui/pause_menu.gd).
 	# Mouse buttons are read straight from the events (not polled once per
@@ -264,6 +273,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
+	if vehicle or _transition:
+		_vehicle_tick(delta)
+		return
 	_pre_move(delta)
 
 	if not is_on_floor():
@@ -574,6 +586,8 @@ func apply_damage(amount: float, info: Dictionary) -> Dictionary:
 
 func _die() -> void:
 	dead = true
+	if vehicle or _transition:
+		_leave_vehicle_now()
 	_cancel_reload()
 	hands.clear()
 	if menu:
@@ -805,3 +819,128 @@ func _can_stand() -> bool:
 	q.collision_mask = Layers.WORLD
 	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+# --- cars ---------------------------------------------------------------------------
+## Walk to the driver's door, climb in, hand the view to the car's chase camera.
+func enter_vehicle(car: Car) -> void:
+	if vehicle or _transition or dead or hands.holding():
+		return
+	vehicle = car
+	_transition = true
+	_cancel_reload()
+	_aim_toggled = false
+	_aim_held = false
+	_fire_queued = 0.0
+	_fire_held = false
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	var door := car.door_position()
+	door.y = global_position.y
+	var to_door := door - global_position
+	if to_door.length() > 0.05:
+		_visual.rotation.y = atan2(-to_door.x, -to_door.z)
+	_anim.play("walk", 0.1)
+	_anim.speed_scale = 1.0
+	var seat := car.seat_transform().origin
+	var inside := door.lerp(Vector3(seat.x, door.y, seat.z), 0.55)
+	var face_in := car.rotation.y + PI / 2          # facing the car's side
+	var tw := create_tween()
+	_car_tween = tw
+	tw.tween_property(self, "global_position", door, clampf(to_door.length() / 3.0, 0.1, 0.45))
+	tw.tween_callback(func(): _anim.play("crouch_idle", 0.15))
+	tw.parallel().tween_property(_visual, "rotation:y", face_in, 0.15)
+	tw.tween_property(self, "global_position", inside, 0.25).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(func():
+		_visual.visible = false
+		_transition = false
+		car.start_driving(self, _cam.global_transform, Vector2(_pivot.rotation.y, _spring.rotation.x)))
+
+
+## Step out at the driver's door (or the passenger side if that's blocked).
+func exit_vehicle() -> void:
+	if vehicle == null or _transition or absf(vehicle.speed) > Car.EXIT_SPEED:
+		return
+	var spot: Variant = vehicle.exit_position()
+	if spot == null:
+		_hud_message("DOOR BLOCKED")
+		return
+	var car := vehicle
+	var angles := car.view_angles()
+	var seat := car.seat_transform().origin
+	car.stop_driving()
+	vehicle = null
+	_transition = true
+	_pivot.rotation.y = angles.x
+	_spring.rotation.x = clampf(angles.y, deg_to_rad(-70), deg_to_rad(40))
+	_cam.make_current()
+	var door: Vector3 = spot
+	global_position = door.lerp(Vector3(seat.x, door.y, seat.z), 0.55)
+	_visual.visible = true
+	var out: Vector3 = spot - global_position
+	_visual.rotation.y = atan2(-out.x, -out.z)
+	_anim.play("crouch_idle", 0.0)
+	var tw := create_tween()
+	_car_tween = tw
+	tw.tween_property(self, "global_position", spot, 0.35).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(func(): _anim.play("idle", 0.2))
+	tw.tween_callback(_restore_on_foot)
+
+
+func _restore_on_foot() -> void:
+	_transition = false
+	collision_layer = Layers.PLAYER
+	collision_mask = Layers.WORLD | Layers.ENEMY
+	velocity = Vector3.ZERO
+	_aim_toggled = false
+	_aim_held = false
+
+
+## Died at the wheel: out of the car on the spot, no walk.
+func _leave_vehicle_now() -> void:
+	if _car_tween:
+		_car_tween.kill()
+	var car := vehicle
+	if car:
+		var spot: Variant = car.exit_position()
+		global_position = spot if spot != null else car.door_position()
+		car.stop_driving()
+	vehicle = null
+	_visual.visible = true
+	_cam.make_current()
+	_restore_on_foot()
+
+
+func _vehicle_input(event: InputEvent) -> void:
+	if dead:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and vehicle:
+		var rel: Vector2 = event.relative
+		if GameSettings.invert_y:
+			rel.y = -rel.y
+		vehicle.look(rel, MOUSE_SENSITIVITY * GameSettings.mouse_sensitivity)
+	elif event.is_action_pressed("interact") and vehicle and not _transition:
+		exit_vehicle()
+
+
+func _vehicle_tick(delta: float) -> void:
+	interact_target = null
+	interact_text = ""
+	if vehicle and not _transition:
+		global_position = vehicle.seat_transform().origin
+		_visual.rotation.y = vehicle.rotation.y + PI
+		interact_text = vehicle.drive_prompt()
+	if _transition:
+		_update_camera(delta)            # walking to / from the door
+
+
+## True once you're sat in the car (not while climbing in or out).
+func is_seated() -> bool:
+	return vehicle != null and not _transition
+
+
+func _hud_message(text: String) -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud:
+		hud.message(text)
