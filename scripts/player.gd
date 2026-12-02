@@ -1,7 +1,7 @@
 extends CharacterBody3D
 ## The protagonist: movement, third-person camera and gunplay.
 ## WASD / arrows move, Shift runs, Space jumps.
-## Right mouse aims over the shoulder, left mouse shoots, R reloads,
+## Right mouse aims over the shoulder (hold, or tap to toggle), left mouse shoots, R reloads,
 ## 1 / 2 or the mouse wheel switch weapons.
 ## Click the game to capture the mouse; Esc releases it.
 ## Model, rig and animations come from tools/hero/build_hero.py.
@@ -21,6 +21,9 @@ const AIM_SENSITIVITY := 0.0018
 # Ground speed (m/s) at which each animation plays at 1x, so feet don't skate.
 const WALK_ANIM_SPEED := 2.2
 const RUN_ANIM_SPEED := 5.0
+
+const FIRE_BUFFER := 0.2        # a click during cooldown still fires right after
+const AIM_TAP_MS := 250          # shorter right-click = toggle aim
 
 const MAX_HEALTH := 100.0
 const REGEN_DELAY := 5.0     # guess: seconds without damage before healing
@@ -63,6 +66,12 @@ var _flash := 0.0
 var _recoil := 0.0
 var _aim_point := Vector3.ZERO
 var _spawn := Vector3.ZERO
+var _fire_queued := 0.0          # a click waiting to fire (seconds left)
+var _fire_held := false
+var _aim_held := false
+var _aim_toggled := false
+var _aim_untoggling := false
+var _aim_press_time := 0
 
 
 func _ready() -> void:
@@ -119,7 +128,7 @@ func weapon() -> Dictionary:
 
 
 func is_aiming() -> bool:
-	return not dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("aim")
+	return not dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (_aim_held or _aim_toggled)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -130,6 +139,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_aim_held = false
+		_aim_toggled = false
+		return
+	# Mouse buttons are read straight from the events (not polled once per
+	# physics tick), so a quick click is never lost, even in slow browsers or
+	# while the other button is held.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		_on_aim_button(event.pressed)
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_fire_held = event.pressed
+		if event.pressed:
+			_fire_queued = FIRE_BUFFER
 		return
 	if dead:
 		return
@@ -186,8 +208,9 @@ func _physics_process(delta: float) -> void:
 
 	if not dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var w: Dictionary = weapon().data
-		if Input.is_action_just_pressed("fire") or (w.automatic and Input.is_action_pressed("fire")):
-			_try_fire()
+		if _fire_queued > 0.0 or (w.automatic and _fire_held):
+			if _try_fire():
+				_fire_queued = 0.0
 
 	_update_animation()
 	_body.material.set_shader_parameter("flash", Color(1, 0.2, 0.2, _flash))
@@ -195,6 +218,7 @@ func _physics_process(delta: float) -> void:
 
 func _tick_timers(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
+	_fire_queued = maxf(_fire_queued - delta, 0.0)
 	_swap_left = maxf(_swap_left - delta, 0.0)
 	_arms_up = maxf(_arms_up - delta, 0.0)
 	_shake = maxf(_shake - delta * 3.0, 0.0)
@@ -279,16 +303,35 @@ func _finish_reload() -> void:
 	slot.reserve -= take
 
 
-func _try_fire() -> void:
+## Hold right mouse to aim, or tap it to toggle aim on and off (handy on
+## trackpads, where holding one button while clicking another is awkward).
+func _on_aim_button(pressed: bool) -> void:
+	print("AIMBTN ", pressed, " t=", Time.get_ticks_msec(), " toggled=", _aim_toggled)
+	if pressed:
+		_aim_held = true
+		_aim_press_time = Time.get_ticks_msec()
+		if _aim_toggled:
+			_aim_toggled = false
+			_aim_untoggling = true
+	else:
+		_aim_held = false
+		var tap := Time.get_ticks_msec() - _aim_press_time < AIM_TAP_MS
+		if tap and not _aim_untoggling:
+			_aim_toggled = true
+		_aim_untoggling = false
+
+
+## Returns true when the click was used (fired, or clicked empty).
+func _try_fire() -> bool:
 	if _cooldown > 0.0 or _swap_left > 0.0 or reload_left > 0.0:
-		return
+		return false
 	var slot := weapon()
 	var w: Dictionary = slot.data
 	if slot.mag <= 0:
 		Sfx.play(self, "click")
 		_cooldown = 0.25
 		_start_reload()
-		return
+		return true
 	slot.mag -= 1
 	_cooldown = w.cooldown
 	_arms_up = 0.9
@@ -335,6 +378,7 @@ func _try_fire() -> void:
 		Sfx.play(self, "kill" if killed else ("headshot" if headshot else "hit"), null, -4.0, 0.0)
 	if slot.mag == 0:
 		_start_reload()
+	return true
 
 
 func _cone(basis: Basis, deg: float) -> Vector3:
@@ -376,6 +420,8 @@ func _die() -> void:
 
 func respawn() -> void:
 	dead = false
+	_aim_toggled = false
+	_fire_queued = 0.0
 	health = MAX_HEALTH
 	_since_damage = 99.0
 	velocity = Vector3.ZERO

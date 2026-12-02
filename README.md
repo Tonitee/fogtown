@@ -14,7 +14,7 @@ Very early. Right now there is one test scene: a foggy city block where you can 
 | Shift | Run |
 | Space | Jump |
 | Click | Capture mouse to look around |
-| Right mouse (hold) | Aim over the shoulder |
+| Right mouse | Aim over the shoulder: hold, or tap to toggle |
 | Left mouse | Shoot |
 | R | Reload |
 | 1 / 2 or mouse wheel | Pistol / shotgun |

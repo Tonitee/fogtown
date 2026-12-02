@@ -281,7 +281,8 @@ func _draw_start(size: Vector2) -> void:
 	PixelFont.draw_centered(self, "CLICK TO PLAY", cx, y + 34, COL_TEXT, 2)
 	var lines := [
 		"WASD MOVE   SHIFT RUN   SPACE JUMP",
-		"RIGHT MOUSE AIM   LEFT MOUSE SHOOT",
+		"RIGHT MOUSE AIM  HOLD OR TAP",
+		"LEFT MOUSE SHOOT",
 		"R RELOAD   1 2 OR WHEEL SWITCH GUN",
 		"ESC FREE THE MOUSE",
 	]
