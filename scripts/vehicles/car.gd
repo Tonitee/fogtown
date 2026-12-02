@@ -10,9 +10,18 @@ extends CharacterBody3D
 ## step out (more so with the handbrake on Space).
 ## Driving: W throttle, S brake / reverse, A D steer, Space handbrake,
 ## mouse looks around (the camera swings back behind the car on its own).
+##
+## Fuel and damage: the tank drains while the engine runs (more when you
+## floor it) and the engine dies when it's empty. Crashes and bullets wear
+## the car down: it smokes below 60%, splutters and loses power below 30%,
+## and at 0 the engine catches fire and the car blows up a moment later,
+## hurting anyone close and setting off cars parked next to it. Fill up and fix it at a gas pump
+## (scripts/world/gas_pump.gd). A wreck or an empty car you walk away from
+## gets towed back to where it was parked, ready to drive again.
 ## All tuning numbers are first guesses.
 
 signal crashed(impact: float)
+signal broke_down(reason: String)        # "fuel" or "wrecked"
 
 # --- handling (guesses) -------------------------------------------------------
 const MAX_SPEED := 22.0          # m/s (about 49 mph) flat out
@@ -31,6 +40,22 @@ const STEER_RATE := 3.5          # how fast the wheel turns (rad/s)
 const GRIP := 26.0               # m/s^2 of sideways slide the tyres cancel
 const HANDBRAKE_GRIP := 5.0
 const EXIT_SPEED := 3.0          # slower than this and E gets you out
+
+# --- fuel and damage (guesses) --------------------------------------------------
+const MAX_HEALTH := 100.0
+const CRASH_SAFE := 4.0          # m/s into a wall before it does damage
+const CRASH_DAMAGE := 2.6        # health per m/s above that (head-on flat out ~ 47)
+const BULLET_SHARE := 0.5        # the car takes this much of a bullet's damage
+const SMOKE_AT := 0.6            # health fraction where the bonnet starts smoking
+const LIMP_AT := 0.3             # below this: black smoke, splutters, less power
+const FUEL_IDLE := 1.0 / 900.0   # tank per second ticking over (15 min to empty)
+const FUEL_PER_M := 1.0 / 4500.0 # tank per metre at cruise (about 4.5 km a tank)
+const LOW_FUEL := 0.15
+const FUSE_TIME := 2.5           # s from catching fire to the bang (time to bail out)
+const BLAST_RADIUS := 6.5
+const BLAST_DAMAGE := 120.0      # at the centre, fading to 0 at the radius
+const TOW_DISTANCE := 70.0       # walk this far from a dead car (inside the fog)...
+const TOW_TIME := 15.0           # ...for this long and it's towed home
 
 # --- layout, in car space (front = +Z, driver's side = +X, US style) ---------
 const SIZE := Vector3(1.76, 1.36, 4.4)
@@ -52,6 +77,10 @@ var paint := Color.WHITE
 var driver: Node3D                       # the player while driven
 var speed := 0.0                         # signed forward speed (m/s), for the HUD
 var engine_on := false
+var health := MAX_HEALTH
+var fuel := 1.0                          # 0..1 of a tank
+var wrecked := false                     # engine blown: won't start until repaired
+var exploded := false
 
 var _visual: Node3D
 var _mesh: MeshInstance3D
@@ -68,6 +97,15 @@ var _gear := 0
 var _lean := Vector2.ZERO
 var _last_speed_signed := 0.0
 var _crash_cool := 0.0
+var _parts: Array[MeshInstance3D] = []   # every mesh, for the burnt look
+var _smoke: CPUParticles3D
+var _smoke_stage := 0                    # 0 none, 1 grey, 2 black, 3 wreck
+var _fire: OmniLight3D
+var _flames: CPUParticles3D
+var _fuse: SceneTreeTimer
+var _sputter := 0.0                      # > 0 while the engine cuts out
+var _home := Transform3D()               # where it was parked, for the tow truck
+var _tow_t := 0.0
 
 var _pivot: Node3D
 var _spring: SpringArm3D
@@ -82,6 +120,7 @@ var _shake := 0.0
 
 func _init(p_paint := Color.WHITE) -> void:
 	paint = p_paint
+	fuel = randf_range(0.3, 0.85)         # parked cars aren't full
 
 
 func _ready() -> void:
@@ -96,6 +135,7 @@ func _ready() -> void:
 	add_child(_visual)
 	var mat := EnvProps.material("car", false, paint)
 	_mesh = EnvProps.add(_visual, "car", "car", Vector3.ZERO, 0.0, mat)
+	_parts.append(_mesh)
 	# Doors and wheels are separate parts, each modelled around its pivot
 	# (door hinge, wheel hub) so they can swing and turn.
 	for d in [[false, "door_l"], [true, "door_r"]]:
@@ -127,13 +167,14 @@ func _ready() -> void:
 		l.visible = false
 		_visual.add_child(l)
 		_lights.append(l)
+	_home = transform
 
 
 func _pivot_part(part: String, mat: Material) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = EnvProps.part_origin("car", part)
 	_visual.add_child(pivot)
-	EnvProps.add(pivot, "car", part, Vector3.ZERO, 0.0, mat)
+	_parts.append(EnvProps.add(pivot, "car", part, Vector3.ZERO, 0.0, mat))
 	return pivot
 
 
@@ -263,8 +304,14 @@ func look(relative: Vector2, sens: float) -> void:
 func _start_engine() -> void:
 	if driver == null:
 		return
+	if wrecked or fuel <= 0.0:
+		Sfx.play(self, "crank_fail", global_position, -3.0, 0.03)
+		_tell("ENGINE'S BLOWN" if wrecked else "OUT OF GAS")
+		return
 	Sfx.play(self, "car_start", global_position, -3.0, 0.03)
 	_set_engine(true)
+	if fuel < LOW_FUEL:
+		_tell("LOW ON GAS")
 
 
 func _set_engine(on: bool) -> void:
@@ -298,7 +345,7 @@ func _physics_process(delta: float) -> void:
 
 	var input := Vector2.ZERO
 	var handbrake := false
-	if driver and engine_on and driver.is_seated() and not driver.dead and TouchControls.playing():
+	if driver and driver.is_seated() and not driver.dead and TouchControls.playing():
 		input.x = Input.get_axis("move_right", "move_left")      # + = steer left
 		input.y = Input.get_axis("move_back", "move_forward")    # + = throttle
 		handbrake = Input.is_action_pressed("jump")
@@ -309,6 +356,12 @@ func _physics_process(delta: float) -> void:
 	var side := global_basis.x
 	var v_f := velocity.dot(fwd)
 	var v_s := velocity.dot(side)
+	# A dead engine still steers and brakes, but won't pull or reverse.
+	if not engine_on and (input.y > 0.0 or v_f <= 0.5):
+		input.y = 0.0
+	var power := _engine_power(delta)
+	if engine_on:
+		_burn_fuel(delta, v_f, maxf(input.y, 0.0))
 
 	# Throttle, brake and reverse along the car's nose.
 	var accel := 0.0
@@ -316,17 +369,17 @@ func _physics_process(delta: float) -> void:
 		if v_f < -0.5:
 			accel = BRAKE_DECEL
 		else:
-			accel = ENGINE_ACCEL * input.y * clampf(1.0 - v_f / MAX_SPEED, 0.0, 1.0) * (1.0 if v_f > 3.0 else 1.25)
+			accel = ENGINE_ACCEL * power * input.y * clampf(1.0 - v_f / MAX_SPEED, 0.0, 1.0) * (1.0 if v_f > 3.0 else 1.25)
 	elif input.y < 0.0:
 		if v_f > 0.5:
 			accel = -BRAKE_DECEL
 		else:
-			accel = -REVERSE_ACCEL * clampf(1.0 + v_f / MAX_REVERSE, 0.0, 1.0)
+			accel = -REVERSE_ACCEL * power * clampf(1.0 + v_f / MAX_REVERSE, 0.0, 1.0)
 	v_f += accel * delta
 	var drag := ROLL_DRAG + AIR_DRAG * v_f * v_f
 	if handbrake:
 		drag += HANDBRAKE_DECEL
-	if input.y == 0.0 or handbrake:
+	if input.y == 0.0 or handbrake or power <= 0.0:
 		v_f = move_toward(v_f, 0.0, drag * delta)
 	else:
 		v_f -= signf(v_f) * AIR_DRAG * v_f * v_f * delta
@@ -365,6 +418,9 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _cam:
 		_update_camera(delta)
+	if _fire:
+		_fire.light_energy = (1.2 + randf() * 0.9) * (1.6 if not exploded else 1.0)
+	_tow_check(delta)
 
 
 ## Bumps: lose the speed that went into the wall, shake, thud, and run over
@@ -378,7 +434,10 @@ func _after_move(before: Vector3, delta: float) -> void:
 		var into := -before.dot(n.normalized())
 		impact = maxf(impact, into)
 		var body := c.get_collider()
-		if body and body.has_method("apply_damage") and into > 4.0 and driver:
+		if body is Car:
+			if into > CRASH_SAFE:
+				(body as Car).take_damage((into - CRASH_SAFE) * CRASH_DAMAGE * 0.6)
+		elif body and body.has_method("apply_damage") and into > 4.0 and driver:
 			body.apply_damage(into * 9.0, {
 				"position": c.get_position(), "normal": n, "direction": before.normalized(),
 				"source": driver, "kind": "car",
@@ -390,6 +449,8 @@ func _after_move(before: Vector3, delta: float) -> void:
 		_shake = clampf(impact / 12.0, 0.15, 1.0)
 		Sfx.play(self, "crash", global_position, clampf(-14.0 + impact, -12.0, 2.0), 0.1)
 		crashed.emit(impact)
+		if impact > CRASH_SAFE:
+			take_damage((impact - CRASH_SAFE) * CRASH_DAMAGE)
 	if impact > 8.0:
 		_steer *= 0.5
 
@@ -444,8 +505,238 @@ func _update_sound(delta: float, throttle: float, slide: float) -> void:
 	_rpm = lerpf(_rpm, target, minf(1.0, delta * 6.0))
 	_engine.pitch_scale = 0.7 + _rpm * 1.1
 	_engine.volume_db = -10.0 + (4.0 if throttle > 0.0 else 0.0) + _rpm * 3.0
+	if _sputter > 0.0:
+		_engine.pitch_scale *= 0.7
+		_engine.volume_db -= 9.0
 	var skid := clampf((slide - 2.0) / 6.0, 0.0, 1.0)
 	_skid.volume_db = lerpf(-60.0, -6.0, skid) if skid > 0.0 else -60.0
+
+
+# --- fuel -------------------------------------------------------------------------
+func _burn_fuel(delta: float, v_f: float, throttle: float) -> void:
+	var before := fuel
+	fuel -= (FUEL_IDLE + FUEL_PER_M * absf(v_f) * (0.6 + 0.8 * throttle)) * delta
+	if before >= LOW_FUEL and fuel < LOW_FUEL:
+		_tell("LOW ON GAS")
+	if fuel <= 0.0:
+		fuel = 0.0
+		_stall("fuel")
+
+
+## Adds fuel (0..1 of a tank). Returns how much went in.
+func add_fuel(amount: float) -> float:
+	var room := 1.0 - fuel
+	var put := clampf(amount, 0.0, room)
+	fuel += put
+	return put
+
+
+## Engine pull, 0..1: a battered engine is weaker and splutters, and so does
+## one running on the last drops in the tank.
+func _engine_power(delta: float) -> float:
+	_sputter = maxf(_sputter - delta, 0.0)
+	if not engine_on:
+		return 0.0
+	var h := health / MAX_HEALTH
+	var rough := h < LIMP_AT or fuel < 0.04
+	if rough and _sputter <= 0.0 and randf() < delta * (0.5 if fuel >= 0.04 else 0.9):
+		_sputter = randf_range(0.2, 0.45)
+	if _sputter > 0.0:
+		return 0.0
+	return 1.0 if h >= LIMP_AT else lerpf(0.55, 1.0, h / LIMP_AT)
+
+
+func _stall(reason: String) -> void:
+	if not engine_on:
+		return
+	_set_engine(false)
+	Sfx.play(self, "engine_die", global_position, -2.0, 0.03)
+	_tell("OUT OF GAS" if reason == "fuel" else "ENGINE'S BLOWN")
+	broke_down.emit(reason)
+
+
+# --- damage ---------------------------------------------------------------------------
+## Bullets (the player's and the gangsters'). Returns hit = false so shooting
+## a car never shows a hit marker.
+func apply_damage(amount: float, info: Dictionary) -> Dictionary:
+	var at: Vector3 = info.get("position", global_position + Vector3(0, 0.9, 0))
+	var n: Vector3 = info.get("normal", Vector3.UP)
+	Fx.impact(self, at, n, "spark")
+	Sfx.play(self, "metal_hit", at, -8.0, 0.15)
+	take_damage(amount * BULLET_SHARE)
+	return {"hit": false}
+
+
+func take_damage(amount: float) -> void:
+	if amount <= 0.0 or wrecked:
+		return
+	health = maxf(health - amount, 0.0)
+	if health <= 0.0:
+		_wreck()
+	_update_smoke()
+
+
+func _wreck() -> void:
+	wrecked = true
+	_stall("wrecked")
+	if not engine_on and driver == null:
+		broke_down.emit("wrecked")
+	Sfx.play(self, "crash", global_position, 0.0, 0.05)
+	_fire = OmniLight3D.new()
+	_fire.light_color = Color(1.0, 0.5, 0.2)
+	_fire.omni_range = 4.0
+	_fire.position = Vector3(0, 1.1, 1.6)
+	_visual.add_child(_fire)
+	_flames = Fx.flames(_visual, Vector3(0, 0.95, 1.45))
+	_tell("GET OUT!")
+	_fuse = get_tree().create_timer(FUSE_TIME, false)
+	_fuse.timeout.connect(_explode)
+
+
+## The bang: fireball, the car jumps, everything close gets hurt and
+## nearby cars take blast damage (enough to set off a chain).
+func _explode() -> void:
+	if not wrecked or exploded:
+		return
+	exploded = true
+	_set_burnt(true)
+	var at := global_position + Vector3(0, 0.8, 0)
+	Fx.explosion(self, at)
+	Sfx.play(self, "explosion", at, 6.0, 0.05)
+	_fire.omni_range = 6.0
+	var hop := create_tween()
+	hop.tween_property(_visual, "position:y", 0.9, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	hop.parallel().tween_property(_visual, "rotation:z", randf_range(-0.12, 0.12), 0.18)
+	hop.tween_property(_visual, "position:y", 0.0, 0.25).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	hop.tween_callback(func(): Sfx.play(self, "crash", global_position, -2.0, 0.1))
+	# whoever's still inside is thrown out at the door
+	var hit := {}
+	if driver and driver.has_method("_leave_vehicle_now"):
+		var p: Node3D = driver
+		hit[p] = true
+		p._leave_vehicle_now()
+		p.apply_damage(BLAST_DAMAGE * 0.6, {"source": self, "kind": "explosion"})
+	for group in ["player", "enemies", "cars"]:
+		for n in get_tree().get_nodes_in_group(group):
+			if n == self or hit.has(n) or not (n is Node3D):
+				continue
+			hit[n] = true
+			var d := (n as Node3D).global_position.distance_to(global_position)
+			if d > BLAST_RADIUS:
+				continue
+			var dmg := BLAST_DAMAGE * (1.0 - d / BLAST_RADIUS)
+			if n is Car:
+				(n as Car).take_damage(dmg * 0.8)
+			elif n.has_method("apply_damage") and not n.get("dead"):
+				var dir: Vector3 = ((n as Node3D).global_position - global_position).normalized()
+				n.apply_damage(dmg, {"position": (n as Node3D).global_position + Vector3(0, 1.0, 0),
+						"normal": -dir, "direction": dir, "source": self, "kind": "explosion"})
+
+
+## Back to new: health, paint, smoke (the gas pump's repair and the tow).
+func repair() -> void:
+	health = MAX_HEALTH
+	wrecked = false
+	exploded = false
+	_visual.position = Vector3.ZERO
+	_set_burnt(false)
+	if _fuse and _fuse.timeout.is_connected(_explode):
+		_fuse.timeout.disconnect(_explode)
+	_fuse = null
+	if _fire:
+		_fire.queue_free()
+		_fire = null
+	if _flames:
+		_flames.queue_free()
+		_flames = null
+	_update_smoke()
+
+
+func _set_burnt(on: bool) -> void:
+	var mat := EnvProps.material("car", false, paint.darkened(0.6), Color(0.55, 0.5, 0.46)) if on \
+			else EnvProps.material("car", false, paint)
+	for m in _parts:
+		m.material_override = mat
+
+
+## Bonnet smoke: grey when hurt, black when limping, thick when wrecked.
+func _update_smoke() -> void:
+	var h := health / MAX_HEALTH
+	var stage := 3 if wrecked else (2 if h < LIMP_AT else (1 if h < SMOKE_AT else 0))
+	if stage == _smoke_stage:
+		return
+	_smoke_stage = stage
+	if _smoke:
+		_smoke.queue_free()
+		_smoke = null
+	if stage == 0:
+		return
+	var p := CPUParticles3D.new()
+	p.amount = [0, 12, 18, 26][stage]
+	p.lifetime = [0.0, 2.0, 2.2, 2.6][stage]
+	var puff := QuadMesh.new()
+	puff.size = Vector2.ONE * 0.4
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	puff.material = m
+	p.mesh = puff
+	var col: Color = [Color.WHITE, Color(0.7, 0.7, 0.68), Color(0.22, 0.22, 0.22), Color(0.1, 0.1, 0.1)][stage]
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(col, 0.9))
+	ramp.set_color(1, Color(col.lightened(0.15), 0.0))
+	p.color_ramp = ramp
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.5))
+	grow.add_point(Vector2(1, 2.4))
+	p.scale_amount_curve = grow
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 18.0
+	p.gravity = Vector3(0, 1.2, 0)
+	p.initial_velocity_min = 1.0
+	p.initial_velocity_max = 1.8
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.45, 0.05, 0.3)
+	p.local_coords = false
+	p.position = Vector3(0, 0.98, 1.45)       # over the engine, under the bonnet's front
+	_visual.add_child(p)
+	p.emitting = true
+	_smoke = p
+
+
+# --- tow truck ------------------------------------------------------------------------
+## A dead car (wrecked or dry) nobody's near gets quietly put back where it
+## was parked, fixed and with some gas, so the street never runs out of cars.
+## Both spots have to be deep in the fog, so nobody sees it happen.
+func _tow_check(delta: float) -> void:
+	if driver != null or not (wrecked or fuel <= 0.0):
+		_tow_t = 0.0
+		return
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p == null:
+		return
+	var far := p.global_position.distance_to(global_position) > TOW_DISTANCE \
+			and p.global_position.distance_to(_home.origin) > TOW_DISTANCE
+	_tow_t = _tow_t + delta if far else 0.0
+	if _tow_t < TOW_TIME:
+		return
+	_tow_t = 0.0
+	velocity = Vector3.ZERO
+	speed = 0.0
+	transform = _home
+	repair()
+	fuel = maxf(fuel, randf_range(0.3, 0.6))
+
+
+func _tell(text: String) -> void:
+	if driver == null:
+		return
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud:
+		hud.message(text, Color(1.0, 0.75, 0.3))
 
 
 # --- chase camera -----------------------------------------------------------------

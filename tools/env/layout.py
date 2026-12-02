@@ -237,3 +237,30 @@ HARBOR.update({
     "sign_market": (96, 464, 64, 16),
     "azulejo_cap": (160, 448, 32, 32),  # tiled tower cap
 })
+
+# Gas station kit (pumps, island, canopy, price sign, cashier booth).
+GAS_SIZE = 256
+GAS = {
+    "pump_front":   (0, 0, 32, 80),     # 0.62 x 1.55 m dispenser face: dials, hose plate
+    "pump_side":    (32, 0, 24, 80),
+    "pump_sign":    (56, 0, 40, 16),    # lit "GAS" box on top of the pump
+    "sign_end":     (96, 0, 16, 16),
+    "metal":        (112, 0, 16, 16),
+    "hose":         (128, 0, 8, 16),
+    "nozzle":       (136, 0, 16, 16),   # holster with the nozzle hung in it
+    "board":        (160, 0, 64, 48),   # pole sign, 2.4 x 1.8 m: GAS + price
+    "pole":         (224, 0, 16, 32),
+    "red":          (240, 0, 16, 16),
+    "concrete":     (0, 80, 32, 32),
+    "hazard":       (32, 80, 32, 16),   # yellow and black stripes
+    "fascia":       (64, 80, 128, 16),  # canopy edge, white with a red band
+    "fascia_text":  (64, 96, 128, 16),  # same with GAS  SERVICE
+    "canopy_under": (192, 80, 64, 64),  # light panels, 4 x 4 m
+    "column":       (0, 112, 16, 64),
+    "roof":         (16, 112, 32, 32),
+    "kiosk_win":    (64, 112, 32, 64),  # booth: cashier window, 1.6 x 3 m
+    "kiosk_door":   (96, 112, 32, 64),
+    "kiosk_side":   (128, 112, 64, 64), # 2.8 x 3 m, small window, REPAIRS sign
+    "kiosk_roof":   (192, 144, 32, 32),
+    "kiosk_trim":   (16, 144, 48, 16),
+}

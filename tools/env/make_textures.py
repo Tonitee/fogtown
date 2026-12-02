@@ -3,7 +3,7 @@
     python3 tools/env/make_textures.py <repo_root>
 
 Writes models/env/plants_atlas.png, car_atlas.png, building_atlas.png and the
-residential, deli, apartment and harbor atlases.
+residential, deli, apartment, harbor and gas station atlases.
 Small, hand-painted-looking PS1-era tiles: muted colours, baked shading,
 hard pixel edges. Everything is seeded, so reruns give identical files.
 """
@@ -1091,6 +1091,8 @@ def main():
     paint_apartment().img.save(os.path.join(OUT, "apartment_atlas.png"))
     from paint_harbor import paint_harbor
     paint_harbor().img.save(os.path.join(OUT, "harbor_atlas.png"))
+    from paint_gas import paint_gas
+    paint_gas().img.save(os.path.join(OUT, "gas_atlas.png"))
     print("textures written to", OUT)
 
 
