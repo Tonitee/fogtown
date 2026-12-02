@@ -8,8 +8,12 @@ the atlas tile it names, mapped by a simple planar or cylindrical projection.
 import math
 import os
 
-import bpy
-from mathutils import Vector
+try:
+    import bpy
+    from mathutils import Vector
+except ImportError:                 # no Blender: plain-Python fallback (glbkit.py)
+    bpy = None
+    from glbkit import Vector
 
 
 class Part:
@@ -22,6 +26,7 @@ class Part:
         self.verts = []
         self.faces = []
         self.uvs = []
+        self.origin = None   # pivot (Blender coords); verts are then relative to it
 
     # ---------------------------------------------------------------- basics
     def rect(self, tile, inset=0.5, sub=None):
@@ -180,6 +185,8 @@ class Part:
         mesh.update()
         mesh.materials.append(material)
         obj = bpy.data.objects.new(self.name, mesh)
+        if self.origin is not None:
+            obj.location = tuple(self.origin)
         bpy.context.scene.collection.objects.link(obj)
         return obj
 
@@ -195,10 +202,14 @@ def ring(center, rx, ry, n, phase=0.0, z=None, wobble=None):
 
 
 def reset_scene():
+    if bpy is None:
+        return
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
 def atlas_material(name, image_path):
+    if bpy is None:
+        return None
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -214,6 +225,13 @@ def atlas_material(name, image_path):
 def export(parts, material, out_path):
     """Builds every part as its own object and writes one .glb."""
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    if bpy is None:
+        from glbkit import write_glb
+        write_glb(parts, out_path)
+        for p in parts:
+            print(f"  {p.name:14s} {p.tri_count():5d} tris")
+        print("wrote", out_path, "(glbkit)")
+        return
     objs = [p.to_object(material) for p in parts]
     for o in objs:
         o.select_set(True)

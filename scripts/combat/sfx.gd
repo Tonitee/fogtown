@@ -119,6 +119,8 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _skid(rng)
 		"car_door":
 			return _concat([_click(rng, 0.02), _shot(rng, 0.14, 0.15, 70.0, 0.7)])
+		"door_open":
+			return _concat([_click(rng, 0.02), _silence(0.03), _tone(240.0, 0.05, 0.15, false)])
 		"car_start":
 			return _concat([_starter(rng, 0.5), _shot(rng, 0.2, 0.1, 50.0, 0.6)])
 		"crash":
