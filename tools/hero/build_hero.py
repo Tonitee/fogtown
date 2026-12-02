@@ -134,6 +134,103 @@ def atlas_rect(px0, py0, px1, py1):
     return (px0 / ATLAS, 1 - py0 / ATLAS, px1 / ATLAS, 1 - py1 / ATLAS)
 
 
+def ribbon(bone, centers, widths, thick, side_dirs, normals, uv_rect, tip_cap=True):
+    """A 4-sided strip following a curved centerline (used for hair locks).
+    widths/thick per ring; side_dirs/normals give the ring orientation."""
+    base = len(verts)
+    n = len(centers)
+    for c, w, t, sd, nm in zip(centers, widths, thick, side_dirs, normals):
+        for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+            verts.append(c + sd * (a * w) + nm * (b * t))
+            vbone.append(bone)
+    u0, v0, u1, v1 = uv_rect
+    for r in range(n - 1):
+        for k in range(4):
+            a, b = base + r * 4 + k, base + r * 4 + (k + 1) % 4
+            c2, d2 = a + 4, b + 4
+            faces.append([a, b, d2, c2])
+            ua, ub = u0 + (u1 - u0) * k / 4, u0 + (u1 - u0) * (k + 1) / 4
+            va, vb = v0 + (v1 - v0) * r / (n - 1), v0 + (v1 - v0) * (r + 1) / (n - 1)
+            fuv.append([(ua, va), (ub, va), (ub, vb), (ua, vb)])
+            fsmooth.append(False)
+    if tip_cap:
+        last = base + (n - 1) * 4
+        faces.append([last + 3, last + 2, last + 1, last])
+        fuv.append([(u0, v1)] * 4)
+        fsmooth.append(False)
+    first = base
+    faces.append([first, first + 1, first + 2, first + 3])
+    fuv.append([(u0, v0)] * 4)
+    fsmooth.append(False)
+
+
+def build_hair():
+    """Medium-length brushed hair made of separate locks. Locks start at a
+    real middle parting and fall to each side over the skull; a second set
+    falls down the back to the nape. Gaps between locks show the painted
+    hair on the scalp, so it reads as hair instead of a helmet."""
+    C = Vector((0.0, 0.004, 1.668))          # centre of the hair volume
+    RX, RY, RZ = 0.091, 0.110, 0.116         # just outside the skull
+
+    def surf(x, y, z, lift=0.0):
+        p = Vector((x / RX, (y - C.y) / RY, (z - C.z) / RZ))
+        p.normalize()
+        pos = Vector((p.x * RX, C.y + p.y * RY, C.z + p.z * RZ))
+        nrm = Vector((pos.x / RX ** 2, (pos.y - C.y) / RY ** 2, (pos.z - C.z) / RZ ** 2)).normalized()
+        return pos + nrm * lift, nrm
+
+    def lock(path, w_root, w_tip, idx, total):
+        pts, nrms = [], []
+        for i, (x, y, z) in enumerate(path):
+            lift = 0.004 + 0.010 * math.sin(math.pi * i / (len(path) - 1))  # bulge mid-lock
+            p, nm = surf(x, y, z, lift)
+            pts.append(p)
+            nrms.append(nm)
+        sides_ = []
+        for i in range(len(pts)):
+            d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+            sides_.append(nrms[i].cross(d).normalized())
+        n = len(pts)
+        widths = [w_root + (w_tip - w_root) * (i / (n - 1)) ** 1.5 for i in range(n)]
+        thick = [0.010 * (1 - 0.6 * i / (n - 1)) for i in range(n)]
+        u0 = (idx % 16) * 8 / ATLAS
+        ribbon("head", pts, widths, thick, sides_, nrms,
+               (u0, 1 - 64 / ATLAS, u0 + 7 / ATLAS, 1 - 95 / ATLAS))
+
+    k = 0
+    # side-swept locks from the parting; front ones are shorter (temples),
+    # rear ones longer (over the ears to ear-lobe level)
+    ys = [-0.100, -0.075, -0.048, -0.020, 0.010, 0.040]
+    ends = [1.672, 1.650, 1.620, 1.605, 1.605, 1.615]
+    for s in (1, -1):
+        for y, z_end in zip(ys, ends):
+            path = []
+            steps = 5
+            for i in range(steps):
+                t = i / (steps - 1)
+                ang = t * math.radians(100 if y > -0.06 else 80)
+                x = s * (0.006 + math.sin(ang) * 0.09)
+                z = C.z + math.cos(ang) * 0.12
+                z = z if t < 0.75 else z + (z_end - z) * (t - 0.75) / 0.25
+                path.append((x, y + 0.012 * t, z))   # swept slightly back
+            lock(path, 0.024, 0.007, k, 0)
+            k += 1
+    # back locks from the crown down to the nape, flicking out at the ends
+    for x in (-0.068, -0.034, 0.0, 0.034, 0.068):
+        path = []
+        for i in range(5):
+            t = i / 4
+            ang = math.radians(25 + 110 * t)
+            path.append((x * (0.6 + 0.4 * t), C.y + math.sin(ang) * 0.11, C.z + math.cos(ang) * 0.12))
+        lock(path, 0.026, 0.008, k, 0)
+        k += 1
+    # crown fillers so the top has volume without a hat-like rim
+    for x, y in ((0.03, 0.06), (-0.03, 0.06), (0.045, 0.0), (-0.045, 0.0)):
+        path = [(x * 0.3, y - 0.03, C.z + 0.12), (x * 0.8, y, C.z + 0.10), (x * 1.2, y + 0.03, C.z + 0.06)]
+        lock(path, 0.030, 0.012, k, 0)
+        k += 1
+
+
 def build_body():
     # --- head (cylindrical unwrap so the face lives in the texture)
     hz = lambda z: (z - HEAD_Z0) / (HEAD_Z1 - HEAD_Z0)  # noqa: E731
@@ -153,50 +250,7 @@ def build_body():
     loft("head", (0, 0, HEAD_Z0), (0, 0, HEAD_Z1), head_rings, sides=12,
          uv=atlas_rect(0, 64, 128, 0), cap1="hair", cap0="beard")
 
-    # hair shell: medium-length brushed hair with a middle part. The bottom
-    # edge is cut into clumps (alternate points hang lower and flick out),
-    # falling to the brow at the front, past the ears at the sides and to the
-    # collar at the back.
-    hair_sides = 14
-
-    def hair_drop(phi):
-        c = math.cos(phi)  # 1 = back, -1 = front
-        if c >= 0:
-            return -0.070 - 0.085 * c
-        return -0.070 * (1 + c) ** 1.3
-
-    def hair_z(phi, ri):
-        weight = (1.0, 0.55, 0.15, 0.0, 0.0)[ri]
-        z = hair_drop(phi) * weight
-        s0 = round(phi / (2 * math.pi / hair_sides))
-        if ri == 3 and s0 % 3 == 0 and s0 != hair_sides // 2:
-            z += 0.018                             # tufts stick up a little
-        s = round(phi / (2 * math.pi / hair_sides))
-        if ri == 0 and s % 2 == 1:
-            z -= 0.028                             # clump tips
-        if ri == 0 and s == hair_sides // 2:
-            z += 0.012                             # the parting
-        return z
-
-    def hair_r(phi, ri):
-        s = round(phi / (2 * math.pi / hair_sides))
-        if ri == 0:
-            return 1.0 + (0.10 if s % 2 == 1 else -0.02)
-        if ri in (1, 2):
-            return 1.0 + 0.035 * math.sin(3 * phi + ri)  # uneven, brushed volume
-        if ri == 3 and s == hair_sides // 2:
-            return 0.93                            # groove at the part
-        if ri == 3:
-            return 1.0 + (0.10 if s % 3 == 0 else -0.03)   # tufts
-        return 1.0
-
-    loft("head", (0, 0, 1.70), (0, 0, 1.80), [
-        (0.00, 0.102, 0.114, 0, 0.004),
-        (0.15, 0.099, 0.113, 0, 0.004),
-        (0.42, 0.097, 0.113, 0, 0.002),
-        (0.75, 0.088, 0.104, 0, 0.003),
-        (1.00, 0.048, 0.058, 0, 0.004),
-    ], sides=hair_sides, uv=atlas_rect(0, 96, 128, 64), cap1="hair", zfun=hair_z, rfun=hair_r)
+    build_hair()
 
     # ears and nose
     for s in (1, -1):

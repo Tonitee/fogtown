@@ -118,8 +118,7 @@ for x in range(128):                     # shadowed tips
     for y in range(90, 96):
         if rnd.random() < 0.6:
             put(x, y, mix(C["hair"], (0, 0, 0), 0.35))
-for y in range(64, 80):                  # the parting line itself
-    put(64, y, mix(C["skin"], C["hair"], 0.4))
+# hair locks use 8px-wide slices of this band; tips (bottom rows) darker
 
 # --- flat swatches (rows 96-127, for caps and tiny parts) -----------------
 for i, (name, _) in enumerate(SWATCHES):
