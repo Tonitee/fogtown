@@ -1,0 +1,164 @@
+class_name Sfx
+## Tiny synthesised sound effects, generated once at runtime so the
+## prototype needs no audio files. Low sample rate on purpose (retro crunch).
+## Placeholder sounds: swap for recorded ones later.
+
+const RATE := 11025
+
+static var _cache := {}
+
+
+static func play(parent: Node, sound: String, pos: Variant = null, volume_db := 0.0, pitch_jitter := 0.08) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var player: Node
+	if pos is Vector3:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.unit_size = 10.0
+		p3.max_distance = 80.0
+		p3.volume_db = volume_db
+		p3.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+		p3.stream = stream(sound)
+		player = p3
+	else:
+		var p2 := AudioStreamPlayer.new()
+		p2.volume_db = volume_db
+		p2.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+		p2.stream = stream(sound)
+		player = p2
+	parent.get_tree().current_scene.add_child(player)
+	if pos is Vector3:
+		(player as Node3D).global_position = pos
+	player.finished.connect(player.queue_free)
+	player.play()
+
+
+static func stream(sound: String) -> AudioStreamWAV:
+	if not _cache.has(sound):
+		_cache[sound] = _make(_samples(sound))
+	return _cache[sound]
+
+
+static func _make(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var data := PackedByteArray()
+	data.resize(samples.size() * 2)
+	for i in samples.size():
+		data.encode_s16(i * 2, int(clamp(samples[i], -1.0, 1.0) * 32000.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.stereo = false
+	wav.data = data
+	return wav
+
+
+static func _samples(sound: String) -> PackedFloat32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(sound)
+	match sound:
+		"pistol":
+			return _shot(rng, 0.22, 0.55, 140.0, 0.9)
+		"shotgun":
+			return _shot(rng, 0.45, 0.35, 85.0, 1.0)
+		"enemy_gun":
+			return _shot(rng, 0.25, 0.3, 110.0, 0.8)
+		"hit":
+			return _tone(1500.0, 0.05, 0.5, true)
+		"headshot":
+			return _concat([_tone(1900.0, 0.04, 0.5, true), _tone(2500.0, 0.05, 0.45, true)])
+		"kill":
+			return _concat([_tone(900.0, 0.06, 0.5, true), _tone(600.0, 0.12, 0.5, true)])
+		"click":
+			return _click(rng, 0.03)
+		"reload":
+			return _concat([_click(rng, 0.03), _silence(0.18), _click(rng, 0.05)])
+		"swap":
+			return _click(rng, 0.05)
+		"hurt":
+			return _shot(rng, 0.18, 0.12, 60.0, 0.9)
+		"pickup":
+			return _concat([_tone(700.0, 0.05, 0.4, false), _tone(1050.0, 0.08, 0.4, false)])
+		"wail":
+			return _wail(rng, 0.9)
+		"ghost_hit":
+			return _whoosh(rng, 0.35)
+		"ghost_phase":
+			return _whoosh(rng, 0.5)
+	return _silence(0.05)
+
+
+static func _shot(rng: RandomNumberGenerator, length: float, brightness: float, thump_hz: float, vol: float) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := exp(-t * 14.0 / length * 0.35)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * brightness * exp(-t * 6.0)
+		var thump := sin(TAU * thump_hz * t * (1.0 - t)) * exp(-t * 22.0)
+		out[i] = (lp * 1.6 * env + thump * 0.8) * vol
+	return out
+
+
+static func _tone(hz: float, length: float, vol: float, square: bool) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var s := sin(TAU * hz * t)
+		if square:
+			s = signf(s) * 0.6
+		out[i] = s * vol * (1.0 - t / length)
+	return out
+
+
+static func _click(rng: RandomNumberGenerator, length: float) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		out[i] = rng.randf_range(-1.0, 1.0) * exp(-t * 120.0) * 0.7
+	return out
+
+
+static func _wail(rng: RandomNumberGenerator, length: float) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var hz := 420.0 + 180.0 * sin(t * 3.0) + 25.0 * sin(t * 40.0)
+		phase += TAU * hz / RATE
+		var env := sin(PI * t / length)
+		out[i] = (sin(phase) * 0.35 + sin(phase * 1.5) * 0.15 + rng.randf_range(-0.08, 0.08)) * env
+	return out
+
+
+static func _whoosh(rng: RandomNumberGenerator, length: float) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := sin(PI * t / length)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * (0.05 + 0.25 * env)
+		out[i] = lp * 2.2 * env
+	return out
+
+
+static func _silence(length: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int(RATE * length))
+	return out
+
+
+static func _concat(parts: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for p in parts:
+		out.append_array(p)
+	return out
