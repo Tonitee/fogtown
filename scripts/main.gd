@@ -12,6 +12,7 @@ const PauseScript := preload("res://scripts/ui/pause_menu.gd")
 const PickupScript := preload("res://scripts/combat/pickup.gd")
 
 const RESPAWN_DELAY := 3.0
+const CONTRACTOR_SPOT := Vector3(6.1, 0.0, 8.7)
 
 const GROUND_SIZE := 200.0
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
@@ -88,24 +89,6 @@ func _psx_material(color: Color) -> ShaderMaterial:
 	mat.shader = PSX_SHADER
 	mat.set_shader_parameter("albedo", color)
 	return mat
-
-
-func _add_static_box(size: Vector3, pos: Vector3, color: Color) -> void:
-	var body := StaticBody3D.new()
-	body.position = pos
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	_subdivide(box)
-	box.material = _psx_material(color)
-	mesh.mesh = box
-	body.add_child(mesh)
-	var shape := CollisionShape3D.new()
-	var box_shape := BoxShape3D.new()
-	box_shape.size = size
-	shape.shape = box_shape
-	body.add_child(shape)
-	add_child(body)
 
 
 ## Ground, streets and the crossing. Collision stays as simple slabs; the
@@ -300,7 +283,8 @@ func _add_flat(size: Vector3, pos: Vector3, color: Color) -> void:
 
 
 ## Cover along the north street, where the combat test happens: parked
-## cars, crates and barriers between you and the gangsters.
+## cars between you and the gangsters. (The placeholder crates and concrete
+## barriers from the combat prototype are gone.)
 func _add_cover() -> void:
 	_add_car(Vector3(-2.2, 0, -6.0), 0.0, Color(0.36, 0.14, 0.11))
 	_add_car(Vector3(2.4, 0, -17.0), 0.15, Color(0.16, 0.21, 0.25))
@@ -310,13 +294,6 @@ func _add_cover() -> void:
 	_add_car(Vector3(-2.9, 0, 27.0), 0.0, Color(0.2, 0.24, 0.2))
 	_add_car(Vector3(18.0, 0, 2.9), PI / 2, Color(0.4, 0.33, 0.2))
 	_add_car(Vector3(-20.0, 0, -2.9), -PI / 2, Color(0.14, 0.15, 0.18))
-	var crate := Color(0.42, 0.33, 0.2)
-	for c in [Vector3(1.8, 0.5, -10.5), Vector3(2.8, 0.5, -10.0), Vector3(2.3, 1.5, -10.3),
-			Vector3(-2.6, 0.5, -22.0), Vector3(1.0, 0.5, -34.0), Vector3(-9.0, 0.5, -2.6)]:
-		_add_static_box(Vector3.ONE, c, crate)
-	var barrier := Color(0.5, 0.48, 0.42)
-	_add_static_box(Vector3(3.0, 0.9, 0.4), Vector3(0.0, 0.45, -24.5), barrier)
-	_add_static_box(Vector3(0.4, 0.9, 3.0), Vector3(-12.0, 0.45, 1.5), barrier)
 
 
 func _add_car(pos: Vector3, yaw: float, color: Color) -> void:
@@ -331,11 +308,22 @@ func _add_player() -> void:
 	_player.died.connect(func(): _respawn_left = RESPAWN_DELAY)
 
 
-## The deli clerk, behind the counter inside the corner deli.
+## The deli clerk, behind the counter inside the corner deli, and the
+## contractor out on the sidewalk.
 func _add_shops() -> void:
 	var shop := DeliShop.new()
 	shop.player = _player
 	add_child(shop)
+	# The contractor and his daily jobs, on the corner just east of spawn.
+	var jobs := DailyJobs.new()
+	jobs.player = _player
+	add_child(jobs)
+	var contractor := Contractor.new()
+	contractor.player = _player
+	contractor.jobs = jobs
+	contractor.position = CONTRACTOR_SPOT
+	contractor.rotation.y = PI / 2     # facing the north-south street
+	add_child(contractor)
 
 
 func _add_enemies() -> void:
