@@ -446,11 +446,12 @@ func _draw_jobs(size: Vector2) -> void:
 		return
 	var active := jobs.active_jobs()
 	var y := 8.0
+	var x := 80.0     # right of the minimap
 	for j in active:
 		var line := jobs.tracker_line(j)
-		_px(Rect2(6, y - 2, PixelFont.width(line) + 14, 9), COL_PANEL)
-		_px(Rect2(8, y, 3, 5), COL_CASH)
-		PixelFont.draw(self, line, Vector2(14, y), COL_TEXT)
+		_px(Rect2(x - 2, y - 2, PixelFont.width(line) + 14, 9), COL_PANEL)
+		_px(Rect2(x, y, 3, 5), COL_CASH)
+		PixelFont.draw(self, line, Vector2(x + 6, y), COL_TEXT)
 		y += 10.0
 	var cam: Camera3D = player.camera()
 	for wp in jobs.waypoints():
@@ -543,7 +544,7 @@ func _draw_start(size: Vector2) -> void:
 		"AIM  HOLD OR TAP    FIRE  SLIDE TO AIM",
 		"E TALK AND CARS   EAT AND DROP WHEN HOLDING FOOD",
 		"THE CONTRACTOR ON THE CORNER HAS JOBS",
-		"II PAUSE AND SETTINGS",
+		"TAP THE MINIMAP FOR THE CITY MAP   II PAUSE",
 	] if touch else [
 		"WASD MOVE   SHIFT RUN   SPACE JUMP",
 		"CTRL OR C CROUCH",
@@ -552,7 +553,7 @@ func _draw_start(size: Vector2) -> void:
 		"R RELOAD   1 2 OR WHEEL SWITCH GUN",
 		"E TALK   F EAT   G DROP",
 		"THE CONTRACTOR ON THE CORNER HAS JOBS",
-		"ESC PAUSE AND SETTINGS",
+		"M CITY MAP   ESC PAUSE AND SETTINGS",
 	]
 	for i in lines.size():
 		PixelFont.draw_centered(self, lines[i], cx, y + 56 + i * 9, COL_TEXT)

@@ -52,6 +52,18 @@ func _ready() -> void:
 	_add_old_town()
 	_add_trees()
 	_add_bounds()
+	_add_map_spots()
+
+
+## Landmarks and names for the city map (scripts/ui/city_map.gd).
+func _add_map_spots() -> void:
+	CityMap.add_spot("police", to_world(Vector3(143, 0, 92)))     # town hall's door, west side
+	CityMap.add_spot("market", to_world(Vector3(108, 0, 94.5)))
+	CityMap.add_spot("ferry", to_world(Vector3(60.5, 0, 18)))
+	CityMap.add_spot("ship", to_world(FREIGHTER_POS))
+	CityMap.add_spot("power", to_world(Vector3(33, 0, 44)))
+	CityMap.add_label("HARBOR", to_world(Vector3(100, 0, 132)))
+	CityMap.add_label("RIVER", to_world(Vector3(30, 0, 6)))
 
 
 ## A point in layout metres -> world position (for spawns, markers, tests).

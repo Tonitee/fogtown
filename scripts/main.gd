@@ -27,6 +27,7 @@ var _respawn_left := 0.0
 
 
 func _ready() -> void:
+	CityMap.reset()
 	_setup_input()
 	_add_environment()
 	_add_ground()
@@ -38,6 +39,8 @@ func _ready() -> void:
 	_add_shops()
 	_add_enemies()
 	_add_pickups()
+	_add_map_spots()
+	CityMap.build(self)
 	_add_hud()
 
 
@@ -229,6 +232,7 @@ func _add_gas_station(pos: Vector3, rng: RandomNumberGenerator) -> void:
 	station.position = pos
 	station.rotation.y = 0.0 if GAS_LOT.y < 0 else PI   # forecourt toward the east-west street
 	add_child(station)
+	CityMap.add_spot("gas", pos)
 
 
 func _add_vacant_lot(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D = null) -> void:
@@ -440,6 +444,32 @@ func _add_hud() -> void:
 	touch.pause_menu = _pause
 	touch.wheel = _wheel
 	touch_layer.add_child(touch)
+
+	# The minimap sits with the HUD; the full map (M) goes over the touch
+	# buttons but under the pause menu.
+	var mini := Minimap.new()
+	mini.player = _player
+	mini.hud = _hud
+	layer.add_child(mini)
+	var map_layer := CanvasLayer.new()
+	map_layer.layer = 8
+	add_child(map_layer)
+	var map := MapScreen.new()
+	map.player = _player
+	map.pause_menu = _pause
+	map_layer.add_child(map)
+
+
+## Downtown's places on the city map (the harbor adds its own).
+func _add_map_spots() -> void:
+	CityMap.add_spot("home", _home.global_position)
+	var deli := get_tree().get_first_node_in_group("deli_clerk_spot") as Node3D
+	if deli:
+		CityMap.add_spot("deli", deli.global_position)
+	var contractor := get_tree().get_first_node_in_group("contractor") as Node3D
+	if contractor:
+		CityMap.add_spot("jobs", contractor.global_position)
+	CityMap.add_label("DOWNTOWN", Vector3(52, 0, -52))
 
 
 func _on_enemy_killed(enemy: Node) -> void:
