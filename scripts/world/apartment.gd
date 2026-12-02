@@ -25,7 +25,7 @@ const BOXES := [
 	[3.6, 0.8, 0.85, 0.65, 0.55, -6.0],
 	[2.74, 0.25, 0.6, 0.55, 0.45, -14.0],
 ]
-const LAMPS := [Vector3(1.95, 0, 1.3), Vector3(-2.95, 0.5, 3.2), Vector3(-2.95, 0, -0.5)]
+const LAMPS := [Vector3(1.95, 0, 1.3), Vector3(-2.95, 0.5, 3.2), Vector3(-2.8, 0.5, -0.6)]
 
 var stucco := Color("8c8270")
 var _fade: ColorRect
@@ -44,11 +44,12 @@ func _ready() -> void:
 	for i in LAMPS.size():
 		var lamp := OmniLight3D.new()
 		# bare bulbs are warm; the kitchen's downlights are a cleaner white
-		lamp.light_color = Color(1.0, 0.95, 0.88) if i == 1 else Color(1.0, 0.84, 0.62)
+		lamp.light_color = Color(1.0, 0.95, 0.88) if i > 0 else Color(1.0, 0.84, 0.62)
 		lamp.light_energy = 1.3 if i < 2 else 0.6   # white tiles: the bathroom needs less
 		lamp.omni_range = 5.5 if i < 2 else 3.5
 		lamp.position = LAMPS[i] + Vector3(0, FLOOR_Y + CEIL - 0.7, 0)
 		add_child(lamp)
+	_add_shower_glass()
 	_add_door(FLAT_DOOR, "E  LEAVE", 1.6, _go_out)
 	_add_door(LOBBY_DOOR, "E  GO HOME", 1.8, _go_home)
 	var layer := CanvasLayer.new()
@@ -60,6 +61,25 @@ func _ready() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(_fade)
+
+
+## The shower's two glass walls: faint see-through panes (the black frame is in the model).
+func _add_shower_glass() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.78, 0.92, 0.94, 0.16)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.roughness = 0.1
+	for g in [[Vector3(1.2, 2.0, 0.01), Vector3(-4.2, FLOOR_Y + 1.05, -1.0)],
+			[Vector3(0.01, 2.0, 1.2), Vector3(-3.6, FLOOR_Y + 1.05, -1.6)]]:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = g[0]
+		box.material = mat
+		mi.mesh = box
+		mi.position = g[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 
 ## Where the player wakes up, in world space, and the yaw that faces the window.
@@ -131,9 +151,11 @@ func _add_collision() -> void:
 		[Vector3(3.7, 0.92, 0.62), Vector3(-2.95, f + 0.46, 4.49)],
 		[Vector3(0.62, 0.92, 1.95), Vector3(-4.49, f + 0.46, 3.225)],
 		[Vector3(0.65, 2.3, 0.75), Vector3(-4.475, f + 1.15, 1.825)],
-		# bathroom: toilet, basin, open door leaf
+		# bathroom: toilet, vanity, the shower's glass walls, open door leaf
 		[Vector3(0.55, 0.85, 0.5), Vector3(-4.525, f + 0.425, 0.75)],
-		[Vector3(0.8, 0.9, 0.45), Vector3(-2.2, f + 0.45, -1.975)],
+		[Vector3(1.54, 0.86, 0.52), Vector3(-2.2, f + 0.43, -1.94)],
+		[Vector3(1.2, 2.05, 0.04), Vector3(-4.2, f + 1.025, -1.0)],
+		[Vector3(0.04, 2.05, 1.2), Vector3(-3.6, f + 1.025, -1.6)],
 		[Vector3(0.76, 2.0, 0.04), Vector3(-1.5, f + 1.0, 0.08)],
 		[Vector3(1.6, 0.72, 0.12), Vector3(1.95, f + 0.36, 4.74)],                   # radiator
 	]

@@ -128,10 +128,8 @@ APARTMENT_SIZE = 128
 APARTMENT = {
     "floor_wood":  (0, 0, 32, 32),      # worn floorboards, main room
     "floor_stone": (32, 0, 32, 32),     # big pale stone tiles, kitchen
-    "floor_tile":  (64, 0, 16, 16),     # small white tiles, bathroom
     "ceiling":     (80, 0, 16, 16),     # flat plaster
     "wall":        (96, 0, 32, 32),     # faded green-grey plaster
-    "wall_tile":   (64, 16, 16, 16),    # white glazed tiles (bath, splashback)
     "skirting":    (80, 16, 16, 8),     # dark skirting board
     "frame":       (80, 24, 16, 8),     # off-white painted wood (windows, doors)
     "door":        (0, 32, 16, 32),     # front door: panels, peephole, chain
@@ -147,8 +145,7 @@ APARTMENT = {
     "box_side":    (0, 64, 32, 32),     # cardboard, packing tape, marker scrawl
     "box_top":     (32, 64, 32, 32),    # flaps taped shut
     "mirror":      (64, 64, 16, 16),
-    "shower_floor": (80, 64, 16, 16),   # tray with a drain
-    "curtain":     (96, 64, 32, 32),    # mildewy plastic shower curtain
+    "shower_floor": (80, 64, 16, 16),   # small white hex mosaic with a drain
     "radiator":    (64, 80, 16, 16),
     "frame_black": (80, 80, 16, 16),    # black window frame (kitchen)
     "lamp":        (0, 96, 16, 16),     # bare glowing bulb
@@ -157,4 +154,9 @@ APARTMENT = {
     "marble":      (32, 96, 32, 32),    # white marble slab walls, kitchen
     "downlight":   (0, 112, 16, 16),    # recessed ceiling light
     "sink_black":  (16, 112, 16, 16),   # black undermount sink
+    "terrazzo":    (64, 96, 32, 32),    # big hex terrazzo tiles, bathroom floor
+    "teal_tile":   (96, 96, 16, 32),    # glazed teal tiles stacked vertically (shower)
+    "chevron":     (112, 96, 16, 32),   # white wallpaper with black chevron dashes
+    "walnut":      (80, 32, 16, 32),    # walnut vanity front with a black bar handle
+    "brass":       (96, 32, 16, 16),    # brushed brass (taps, mirror rim, sconce)
 }

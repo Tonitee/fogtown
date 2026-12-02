@@ -47,7 +47,7 @@ BOXES = [  # centre x, y, size x, y, z, yaw degrees
     (2.74, 0.25, 0.6, 0.55, 0.45, -14),
 ]
 ALL = ("-y", "+y", "+x", "-x", "+z", "-z")
-FINE = {"wall_tile": 0.32}               # small-tile textures repeat every this many metres
+FINE = {"teal_tile": (0.32, 0.64), "chevron": (0.4, 0.8)}   # textures that repeat every (w, h) metres
 UP = Vector((0, 0, 1))
 
 
@@ -101,9 +101,9 @@ def wall(p, left, right, bands, holes=(), col=1.4):
                 a = left + along * ta
                 b = left + along * tb
                 # keep texel size steady: rows of at most ~1.3 m, small tiles finer
-                cell = FINE.get(tile)
-                rows = max(1, round((s1 - s0) / (cell or 1.3)))
-                cols = max(1, round((tb - ta) / cell)) if cell else 1
+                cw, ch = FINE.get(tile, (None, 1.3))
+                rows = max(1, round((s1 - s0) / ch))
+                cols = max(1, round((tb - ta) / cw)) if cw else 1
                 for r in range(rows):
                     r0 = s0 + (s1 - s0) * r / rows
                     r1 = s0 + (s1 - s0) * (r + 1) / rows
@@ -231,19 +231,23 @@ def build_interior():
         p.box((WEST, cy0, z0), (WEST + 0.65, cy1, z1), {"+x": tile})
     p.box((WEST, cy0, 0), (WEST + 0.65, cy1, 2.3), {"-y": "counter_top", "+z": "counter_top"})
     for x, y in ((-3.8, -4.0), (-2.1, -4.0), (-3.8, -2.4), (-2.1, -2.4)):
-        r = 0.09
-        z = CEIL - 0.004
-        p.quad(Vector((x + r, y - r, z)), Vector((x - r, y - r, z)),
-               Vector((x - r, y + r, z)), Vector((x + r, y + r, z)), "downlight")
+        downlight(p, x, y)
 
     # ----------------------------------------------------------------- bathroom
-    floor(p, WEST, PART_SIDE, KB_B, BACK, 0.0, "floor_tile", 0.6)
+    # From Antonio's reference photo: teal stacked tiles in a glass-walled shower,
+    # white chevron wallpaper behind a walnut floating vanity with a brass tap,
+    # round brass mirror and sconce, big hex terrazzo floor, white walls.
+    sx, sy = WEST + 1.2, BACK - 1.2                       # shower corner x WEST..sx, y sy..BACK
+    floor(p, WEST, PART_SIDE, KB_B, BACK, 0.0, "terrazzo", 0.64)
     floor(p, WEST, PART_SIDE, KB_B, BACK, CEIL, "ceiling", 1.6, down=True)
-    bath = [(0, 1.5, "wall_tile"), (1.5, CEIL, "wall")]
-    wall(p, (PART_SIDE, KB_B, 0), (WEST, KB_B, 0), bath)
-    wall(p, (WEST, KB_B, 0), (WEST, BACK, 0), bath)
-    wall(p, (WEST, BACK, 0), (PART_SIDE, BACK, 0), bath)
-    wall(p, (PART_SIDE, BACK, 0), (PART_SIDE, KB_B, 0), bath, [(BACK - dy1, BACK - dy0, 0, dh)])
+    white = [(0, CEIL, "ceiling")]
+    teal = [(0, CEIL, "teal_tile")]
+    wall(p, (PART_SIDE, KB_B, 0), (WEST, KB_B, 0), white)
+    wall(p, (WEST, KB_B, 0), (WEST, sy, 0), white)
+    wall(p, (WEST, sy, 0), (WEST, BACK, 0), teal)
+    wall(p, (WEST, BACK, 0), (sx, BACK, 0), teal)
+    wall(p, (sx, BACK, 0), (PART_SIDE, BACK, 0), [(0, CEIL, "chevron")])
+    wall(p, (PART_SIDE, BACK, 0), (PART_SIDE, KB_B, 0), white, [(BACK - dy1, BACK - dy0, 0, dh)])
     # bathroom door, swung open into the room
     p.box((PART_SIDE - 0.78, dy0, 0.02), (PART_SIDE - 0.02, dy0 + 0.04, dh - 0.03),
           {"+y": "door_bath", "-y": "door_bath", "-x": "frame", "+z": "frame"})
@@ -252,26 +256,69 @@ def build_interior():
     bowl = [ring((WEST + 0.48, -0.75, z), r * 0.3, r * 0.21, 8) for z, r in ((0.0, 0.75), (0.25, 0.85), (0.4, 1.0))]
     p.loft(bowl, "porcelain", cap_top="porcelain")
     p.box((WEST + 0.2, -0.95, 0.4), (WEST + 0.3, -0.55, 0.45), {s: "porcelain" for s in ALL})
-    # basin with a mirror on the back wall
-    p.box((-2.6, BACK - 0.45, 0.75), (-1.8, BACK, 0.88), {s: "porcelain" for s in ("-y", "+x", "-x", "-z", "+z")})
-    p.quad(Vector((-2.48, BACK - 0.38, 0.884)), Vector((-1.92, BACK - 0.38, 0.884)),
-           Vector((-1.92, BACK - 0.08, 0.884)), Vector((-2.48, BACK - 0.08, 0.884)), "sink")
-    p.box((-2.27, BACK - 0.2, 0), (-2.13, BACK, 0.75), {s: "porcelain" for s in ("-y", "+x", "-x")})
-    p.quad(Vector((-2.55, BACK - 0.01, 1.2)), Vector((-1.85, BACK - 0.01, 1.2)),
-           Vector((-1.85, BACK - 0.01, 1.85)), Vector((-2.55, BACK - 0.01, 1.85)), "mirror")
-    # shower tray in the corner, curtain on a rod round the two open sides
-    sx, sy = WEST + 1.0, BACK - 1.0
-    p.box((WEST, sy, 0), (sx, BACK, 0.08), {"+z": "shower_floor", "+x": "porcelain", "-y": "porcelain"})
-    for a, b in (((WEST, sy, 0.25), (sx - 0.1, sy, 0.25)), ((sx, sy + 0.1, 0.25), (sx, BACK, 0.25))):
-        a, b = Vector(a), Vector(b)
-        h = Vector((0, 0, 1.75))
-        p.quad(b, a, a + h, b + h, "curtain")
-        p.quad(a, b, b + h, a + h, "curtain", flip_u=True)
-    p.box((WEST, sy - 0.02, 2.0), (sx + 0.02, sy + 0.02, 2.03), {s: "steel" for s in ALL})
-    p.box((sx - 0.02, sy, 2.0), (sx + 0.02, BACK, 2.03), {s: "steel" for s in ALL})
-    p.box((WEST, BACK - 0.55, 1.85), (WEST + 0.18, BACK - 0.45, 1.92), {s: "steel" for s in ALL})
-    lamp(p, -2.95, 0.5)
+    # walnut floating vanity: three fronts, pale stone top, white basin, brass tap
+    vx0, vx1, vd = -2.95, -1.45, 0.5
+    for k in range(3):
+        a = vx0 + (vx1 - vx0) * k / 3
+        b = vx0 + (vx1 - vx0) * (k + 1) / 3
+        p.box((a, BACK - vd, 0.3), (b, BACK, 0.82), {"-y": "walnut", "-z": "walnut"})
+    p.box((vx0, BACK - vd, 0.3), (vx1, BACK, 0.82), {"+x": "walnut", "-x": "walnut"})
+    p.box((vx0 - 0.02, BACK - vd - 0.02, 0.82), (vx1 + 0.02, BACK, 0.86),
+          {"+z": "counter_top", "-y": "counter_top", "+x": "counter_top", "-x": "counter_top"})
+    bx = -2.05
+    p.quad(Vector((bx - 0.24, BACK - 0.42, 0.864)), Vector((bx + 0.24, BACK - 0.42, 0.864)),
+           Vector((bx + 0.24, BACK - 0.12, 0.864)), Vector((bx - 0.24, BACK - 0.12, 0.864)), "porcelain")
+    p.box((bx - 0.025, BACK - 0.08, 0.86), (bx + 0.025, BACK - 0.03, 1.12), {s: "brass" for s in ALL[:5]})
+    p.box((bx - 0.02, BACK - 0.2, 1.07), (bx + 0.02, BACK - 0.03, 1.11), {s: "brass" for s in ALL})
+    p.box((bx + 0.06, BACK - 0.06, 1.04), (bx + 0.16, BACK - 0.04, 1.06), {s: "brass" for s in ALL})
+    # round brass mirror over the basin, sconce to its left
+    disc(p, (bx, BACK - 0.006, 1.6), 0.42, "brass")
+    disc(p, (bx, BACK - 0.012, 1.6), 0.38, "mirror")
+    sc = -2.75
+    p.box((sc - 0.06, BACK - 0.02, 1.62), (sc + 0.06, BACK, 1.8), {s: "brass" for s in ALL[:5]})
+    p.box((sc - 0.01, BACK - 0.12, 1.85), (sc + 0.01, BACK - 0.02, 1.88), {s: "brass" for s in ALL})
+    glow = [ring((sc, BACK - 0.12, z), 0.05, 0.05, 6) for z in (1.3, 1.36, 1.8, 1.86)]
+    glow[0] = ring((sc, BACK - 0.12, 1.3), 0.03, 0.03, 6)
+    glow[-1] = ring((sc, BACK - 0.12, 1.86), 0.03, 0.03, 6)
+    p.loft(glow, "lamp", cap_bottom="lamp", cap_top="lamp")
+    # walk-in shower: small hex tray with a teal-tiled kerb, brass rain head and valve,
+    # black glass frame (the glass itself is a see-through quad added in apartment.gd)
+    p.box((WEST, sy, 0), (sx, BACK, 0.06), {"+z": "shower_floor", "+x": "teal_tile", "-y": "teal_tile"})
+    p.box((-4.25, BACK - 0.35, 2.0), (-4.21, BACK, 2.04), {s: "brass" for s in ALL})
+    p.loft([ring((-4.23, BACK - 0.4, 1.96), 0.1, 0.1, 8), ring((-4.23, BACK - 0.4, 2.0), 0.06, 0.06, 8)],
+           "brass", cap_bottom="steel", cap_top="brass")
+    p.box((-4.29, BACK - 0.03, 1.12), (-4.17, BACK, 1.24), {s: "brass" for s in ALL[:5]})
+    t, top = 0.03, 2.05
+    p.box((WEST, sy - t / 2, top - t), (sx + t / 2, sy + t / 2, top), {s: "frame_black" for s in ALL})
+    p.box((sx - t / 2, sy, top - t), (sx + t / 2, BACK, top), {s: "frame_black" for s in ALL})
+    for x, y in ((sx, sy), (sx, BACK - 0.02), (WEST + 0.02, sy), (WEST + 0.6, sy)):
+        p.box((x - t / 2, y - t / 2, 0.06), (x + t / 2, y + t / 2, top), {s: "frame_black" for s in ALL[:4]})
+    hx = WEST + 0.5                                       # door pull on the front glass
+    p.box((hx - 0.015, sy - 0.07, 0.85), (hx + 0.015, sy - 0.05, 1.25), {s: "dark" for s in ALL})
+    for z in (0.9, 1.2):
+        p.box((hx - 0.01, sy - 0.05, z - 0.01), (hx + 0.01, sy, z + 0.01), {s: "dark" for s in ALL})
+    for x, y in ((-2.6, 0.2), (-4.2, 1.6)):
+        downlight(p, x, y)
     return p
+
+
+def downlight(p, x, y, r=0.09):
+    z = CEIL - 0.004
+    p.quad(Vector((x + r, y - r, z)), Vector((x - r, y - r, z)),
+           Vector((x - r, y + r, z)), Vector((x + r, y + r, z)), "downlight")
+
+
+def disc(p, center, r, tile, n=16):
+    """Round flat disc on the back wall, facing -Y (into the room)."""
+    cx, y, cz = center
+    u0, v0, u1, v1 = p.rect(tile)
+    pts, uvs = [], []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        c, s = math.cos(a), math.sin(a)
+        pts.append(Vector((cx + r * c, y, cz + r * s)))
+        uvs.append((u0 + (u1 - u0) * (0.5 + c / 2), v0 + (v1 - v0) * (0.5 + s / 2)))
+    p.face(pts, uvs)
 
 
 def lamp(p, x, y):

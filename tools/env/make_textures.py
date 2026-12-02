@@ -888,13 +888,6 @@ def paint_apartment():
             c = (184, 182, 176) if x % 16 == 15 or y % 16 == 15 else (214, 211, 204)
             cv.put(x0 + x, y0 + y, shade(c, 0.97 + rnd.random() * 0.05))
 
-    # bathroom floor: small white tiles, grey grout
-    x0, y0, w, h = T["floor_tile"]
-    for y in range(h):
-        for x in range(w):
-            c = (150, 150, 144) if x % 4 == 3 or y % 4 == 3 else (206, 206, 200)
-            cv.put(x0 + x, y0 + y, shade(c, 0.95 + rnd.random() * 0.06))
-
     cv.noise_rect(*T["ceiling"], (182, 178, 166), 0.06, rnd)
 
     # plaster walls: faded green-grey, a little uneven; yellowed in the kitchen
@@ -904,14 +897,6 @@ def paint_apartment():
             for x in range(w):
                 f = 0.95 + 0.05 * math.sin(x * 0.3 + y * 0.17) + (rnd.random() - 0.5) * 0.05
                 cv.put(x0 + x, y0 + y, shade(base, f))
-
-    x0, y0, w, h = T["wall_tile"]
-    for y in range(h):
-        for x in range(w):
-            c = (172, 176, 172) if x % 8 == 7 or y % 8 == 7 else (214, 218, 214)
-            if x % 8 < 2 and y % 8 < 2:
-                c = (236, 240, 238)
-            cv.put(x0 + x, y0 + y, c)
 
     x0, y0, w, h = T["skirting"]
     for y in range(h):
@@ -1031,18 +1016,60 @@ def paint_apartment():
                 c = (170, 170, 172)
             cv.put(x0 + x, y0 + y, c)
 
+    def hexes(tile, period, base, grout, speckle):
+        """Hex-ish Voronoi tiles on a lattice that wraps with the texture."""
+        x0, y0, w, h = T[tile]
+        cells = []
+        for j in range(h // period):
+            for i in range(w // period):
+                cells.append((i * period + (period // 2 if j % 2 else 0), j * period))
+        for y in range(h):
+            for x in range(w):
+                ds = sorted(min(math.hypot((x - cx + dx) , (y - cy + dy))
+                                for dx in (-w, 0, w) for dy in (-h, 0, h)) for cx, cy in cells)
+                c = grout if ds[1] - ds[0] < 1.0 else base
+                if c is base and rnd.random() < speckle:
+                    c = shade((150, 150, 148), 0.8 + rnd.random() * 0.4)    # terrazzo chips
+                cv.put(x0 + x, y0 + y, shade(c, 0.97 + rnd.random() * 0.05))
+
+    hexes("terrazzo", 16, (226, 226, 222), (186, 186, 182), 0.06)
+    hexes("shower_floor", 4, (232, 232, 228), (176, 176, 172), 0.0)
     x0, y0, w, h = T["shower_floor"]
-    cv.rect(x0, y0, w, h, (216, 216, 210))
-    cv.rect(x0 + 7, y0 + 7, 2, 2, (80, 82, 84))
-    x0, y0, w, h = T["curtain"]
+    cv.rect(x0 + 6, y0 + 7, 4, 2, (90, 90, 92))                         # drain
+
+    # teal glazed tiles, stacked vertically: 4 across, 2 up per texture
+    x0, y0, w, h = T["teal_tile"]
+    tr = random.Random(31)
+    shades = [tr.uniform(0.85, 1.12) for _ in range(8)]
     for y in range(h):
         for x in range(w):
-            c = shade((150, 176, 182), 0.85 + 0.2 * (math.sin(x * 0.9) * 0.5 + 0.5))
-            if y > h - 6 and rnd.random() < 0.3:
-                c = (120, 130, 110)                                   # mildew at the hem
-            if y < 2:
-                c = (180, 182, 184)
+            k = shades[(x // 4) + 4 * (y // 16)]
+            c = shade((38, 98, 108), k * (1.08 if x % 4 == 0 else 1.0))
+            if x % 4 == 3 or y % 16 == 15:
+                c = (176, 186, 184)
             cv.put(x0 + x, y0 + y, c)
+
+    # chevron wallpaper: white, black dashes in herringbone columns
+    x0, y0, w, h = T["chevron"]
+    cv.rect(x0, y0, w, h, (234, 234, 230))
+    for col in range(2):
+        for yy in range(0, h, 8):
+            for k in range(6):
+                px = col * 8 + (1 + k if col == 0 else 6 - k)
+                cv.put(x0 + px, y0 + (yy + 6 - k) % h, (30, 30, 32))
+
+    x0, y0, w, h = T["walnut"]
+    for y in range(h):
+        for x in range(w):
+            c = shade((112, 64, 38), 0.88 + 0.18 * math.sin(x * 1.3 + math.sin(y * 0.3) * 1.5) ** 2)
+            if x == 0 or x == w - 1 or y == h - 1:
+                c = (60, 36, 22)
+            cv.put(x0 + x, y0 + y, c)
+    cv.rect(x0 + 3, y0 + 2, 10, 1, (24, 24, 26))                       # black bar handle
+    x0, y0, w, h = T["brass"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((188, 148, 72), 0.95 + 0.1 * (x % 4 == 0) + rnd.random() * 0.06))
 
     x0, y0, w, h = T["radiator"]
     for y in range(h):
