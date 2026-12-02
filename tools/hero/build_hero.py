@@ -138,17 +138,19 @@ def build_body():
     # --- head (cylindrical unwrap so the face lives in the texture)
     hz = lambda z: (z - HEAD_Z0) / (HEAD_Z1 - HEAD_Z0)  # noqa: E731
     head_rings = [
-        (hz(1.545), 0.020, 0.022, 0, -0.064),   # pointed chin
-        (hz(1.565), 0.052, 0.068, 0, -0.034),
-        (hz(1.60), 0.076, 0.092, 0, -0.008),
-        (hz(1.63), 0.080, 0.100, 0, 0.0),
-        (hz(1.68), 0.081, 0.101, 0, 0.0),
+        (hz(1.545), 0.022, 0.022, 0, -0.066),   # pointed chin
+        (hz(1.556), 0.040, 0.050, 0, -0.050),
+        (hz(1.574), 0.071, 0.080, 0, -0.020),   # hard jaw corners
+        (hz(1.60), 0.077, 0.090, 0, -0.006),
+        (hz(1.635), 0.083, 0.098, 0, 0.0),      # cheekbones
+        (hz(1.665), 0.080, 0.100, 0, 0.0),
+        (hz(1.69), 0.081, 0.104, 0, -0.003),    # brow ridge
         (hz(1.72), 0.077, 0.097, 0, 0.0),
         (hz(1.755), 0.060, 0.080, 0, 0.002),
         (1.0, 0.030, 0.040, 0, 0.004),
     ]
     # u: back of head at both edges, face in the middle (phi=pi is the front)
-    loft("head", (0, 0, HEAD_Z0), (0, 0, HEAD_Z1), head_rings, sides=10,
+    loft("head", (0, 0, HEAD_Z0), (0, 0, HEAD_Z1), head_rings, sides=12,
          uv=atlas_rect(0, 64, 128, 0), cap1="hair", cap0="beard")
 
     # hair shell: medium-length brushed hair with a middle part. The bottom
@@ -201,11 +203,11 @@ def build_body():
         box("head", (0.081 * s, 0.005, 1.635), (0.081 * s, 0.005, 1.685),
             [(0, 0.012, 0.018), (1, 0.012, 0.022)], ["skin_shadow"], "skin_shadow", "skin_shadow")
     box("head", (0, -0.100, 1.641), (0, -0.098, 1.675),
-        [(0, 0.012, 0.012, 0, -0.012), (1, 0.007, 0.006, 0, -0.002)], ["skin"], "skin_shadow", "skin")
+        [(0, 0.014, 0.014, 0, -0.016), (1, 0.008, 0.006, 0, -0.002)], ["skin"], "skin_shadow", "skin")
 
     # --- neck and funnel collar
-    loft("neck", (0, 0.005, 1.43), (0, 0.005, 1.56), [(0, 0.058, 0.056), (1, 0.052, 0.054)],
-         sides=6, bands=["skin_shadow"])
+    loft("neck", (0, 0.005, 1.43), (0, 0.005, 1.56), [(0, 0.064, 0.060), (1, 0.056, 0.056)],
+         sides=8, bands=["skin_shadow"])
     loft("chest", (0, 0.005, 1.43), (0, 0.005, 1.545), [
         (0.0, 0.10, 0.088), (0.55, 0.092, 0.082), (1.0, 0.098, 0.088), (1.0, 0.070, 0.064), (0.5, 0.066, 0.060),
     ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark"])
@@ -214,13 +216,14 @@ def build_body():
     loft("hips", (0, 0, 0.80), (0, 0, 1.0), [
         (0.0, 0.150, 0.096), (0.2, 0.165, 0.104), (0.2, 0.202, 0.142), (0.55, 0.198, 0.140),
         (1.0, 0.198, 0.140),
-    ], sides=8, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark")
-    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (1, 0.200, 0.142)],
-         sides=8, bands=["jacket"])
+    ], sides=10, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark")
+    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (1, 0.205, 0.145, 0, -0.004)],
+         sides=10, bands=["jacket"])
+    # V-shaped upper body: chest pushed forward, broad sloping shoulders
     loft("chest", (0, 0, 1.20), (0, 0, 1.49), [
-        (0.0, 0.205, 0.145), (0.42, 0.222, 0.150), (0.66, 0.252, 0.142),
-        (0.80, 0.238, 0.126), (0.92, 0.160, 0.104), (1.0, 0.105, 0.085),
-    ], sides=8, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel")
+        (0.0, 0.205, 0.145, 0, -0.004), (0.35, 0.226, 0.152, 0, -0.010), (0.62, 0.255, 0.144, 0, -0.006),
+        (0.80, 0.240, 0.126), (0.92, 0.160, 0.104), (1.0, 0.105, 0.085),
+    ], sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel")
     # zipper down the front, orange pull at the top, chest pocket on the left
     box("chest", (0, -0.150, 1.20), (0, -0.150, 1.49),
         [(0, 0.007, 0.006), (0.62, 0.007, 0.006, 0, 0.008), (0.86, 0.007, 0.006, 0, 0.026),
@@ -237,13 +240,15 @@ def build_body():
         _, hn = BONE_POS[f"hand.{side}"]
         # sleeve: slate shoulder yoke, orange piping, then charcoal
         loft(f"upper_arm.{side}", sh, el, [
-            (0.0, 0.070, 0.074), (0.30, 0.077, 0.079),
-            (0.34, 0.077, 0.079), (1.0, 0.068, 0.070),
-        ], sides=6, bands=["jacket_panel", "accent", "jacket"], cap0="jacket_panel")
+            (0.0, 0.072, 0.076), (0.12, 0.084, 0.086), (0.30, 0.080, 0.082),   # deltoid
+            (0.34, 0.080, 0.082), (0.55, 0.078, 0.084, 0, 0.004), (0.85, 0.068, 0.070),  # bicep
+            (1.0, 0.066, 0.068),
+        ], sides=8, bands=["jacket_panel", "jacket_panel", "accent", "jacket", "jacket", "jacket"],
+           cap0="jacket_panel")
         loft(f"forearm.{side}", el + (el - wr) * 0.06, wr, [
-            (0.0, 0.068, 0.070), (0.80, 0.060, 0.062), (0.80, 0.063, 0.065), (0.90, 0.062, 0.064),
-            (0.90, 0.030, 0.030),
-        ], sides=6, bands=["jacket", "jacket_dark", "jacket_dark", "jacket_dark"])
+            (0.0, 0.068, 0.070), (0.25, 0.073, 0.076, 0, -0.004), (0.80, 0.058, 0.060),
+            (0.80, 0.064, 0.066), (0.90, 0.063, 0.065), (0.90, 0.030, 0.030),
+        ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark", "jacket_dark"])
         # bare wrist
         loft(f"forearm.{side}", el + (wr - el) * 0.85, wr + (wr - el) * 0.02,
              [(0, 0.032, 0.034), (1, 0.030, 0.032)], sides=6, bands=["skin"])
@@ -254,29 +259,38 @@ def build_body():
             mid = (wa + wb) / 2
             box("forearm.L", mid + Vector((0.034, 0, 0)), mid + Vector((0.046, 0, 0)),
                 [(0, 0.014, 0.014), (1, 0.013, 0.013)], ["watch_band"], None, "watch_face")
-        # hand (thin box, palm facing the leg) and thumb
-        box(f"hand.{side}", wr + Vector((0, 0, 0.01)), hn, [
-            (0.0, 0.024, 0.046), (0.45, 0.027, 0.054), (1.0, 0.020, 0.044, 0, -0.006),
-        ], ["skin", "skin"], None, "skin_shadow")
-        tb = wr + Vector((-0.012 * s, -0.035, -0.015))
-        loft(f"hand.{side}", tb, tb + Vector((-0.008 * s, -0.012, -0.05)),
-             [(0, 0.012, 0.012), (1, 0.010, 0.010)], sides=4, bands=["skin"], cap1="skin_shadow")
+        # big blocky hand: palm, then fingers curled in toward the leg, and a thumb
+        pe = wr + Vector((0, -0.004, -0.065))
+        box(f"hand.{side}", wr + Vector((0, 0, 0.01)), pe, [
+            (0.0, 0.024, 0.046), (1.0, 0.029, 0.055),
+        ], ["skin"], None, None)
+        box(f"hand.{side}", pe, hn + Vector((-0.014 * s, -0.014, 0.006)), [
+            (0.0, 0.026, 0.054), (1.0, 0.019, 0.045),
+        ], ["skin"], "skin", "skin_shadow")
+        tb = wr + Vector((-0.014 * s, -0.036, -0.018))
+        loft(f"hand.{side}", tb, tb + Vector((-0.012 * s, -0.014, -0.052)),
+             [(0, 0.015, 0.015), (1, 0.011, 0.011)], sides=4, bands=["skin"], cap1="skin_shadow")
 
         # legs: straight blue jeans, slightly wider hem
         hp, kn = BONE_POS[f"thigh.{side}"]
         _, an = BONE_POS[f"shin.{side}"]
         loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
-            (0.0, 0.108, 0.106), (0.35, 0.102, 0.102), (1.0, 0.086, 0.088),
-        ], sides=6, bands=["denim", "denim"])
+            (0.0, 0.110, 0.108), (0.2, 0.114, 0.112, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
+            (0.8, 0.094, 0.094), (1.0, 0.088, 0.090, 0, 0.006),
+        ], sides=8, bands=["denim", "denim", "denim", "denim"])
         loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [
-            (0.0, 0.086, 0.088), (0.6, 0.080, 0.082), (0.93, 0.086, 0.088), (1.0, 0.089, 0.092),
-        ], sides=6, bands=["denim", "denim", "denim_dark"], cap1="denim_dark")
+            (0.0, 0.088, 0.092, 0, 0.008), (0.08, 0.090, 0.094, 0, 0.011),         # knee
+            (0.30, 0.086, 0.094, 0, -0.007), (0.60, 0.080, 0.082),                # calf
+            (0.93, 0.086, 0.088), (1.0, 0.089, 0.092),
+        ], sides=8, bands=["denim", "denim", "denim", "denim", "denim_dark"], cap1="denim_dark")
         # black shoes with a dark grey sole; toe points -Y
         x = an.x
-        box(f"foot.{side}", (x, 0, 0.0), (x, 0, 0.105), [
-            (0.00, 0.058, 0.145, 0, -0.052), (0.22, 0.060, 0.147, 0, -0.052),
-            (0.60, 0.057, 0.132, 0, -0.046), (1.00, 0.050, 0.075, 0, 0.002),
-        ], ["sole", "shoe", "shoe"], "sole", "shoe")
+        # chunky shoe: thick sole, a rounded toe box stepping down, high collar
+        box(f"foot.{side}", (x, 0, 0.0), (x, 0, 0.115), [
+            (0.00, 0.060, 0.150, 0, -0.054), (0.28, 0.063, 0.153, 0, -0.054),
+            (0.28, 0.058, 0.146, 0, -0.052), (0.55, 0.059, 0.138, 0, -0.048),
+            (0.80, 0.055, 0.100, 0, -0.020), (1.00, 0.050, 0.075, 0, 0.002),
+        ], ["sole", "shoe", "shoe", "shoe", "shoe"], "sole", "shoe")
 
 
 def make_mesh():
