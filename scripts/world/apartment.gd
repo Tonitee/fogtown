@@ -25,7 +25,7 @@ const BOXES := [
 	[3.6, 0.8, 0.85, 0.65, 0.55, -6.0],
 	[2.74, 0.25, 0.6, 0.55, 0.45, -14.0],
 ]
-const LAMPS := [Vector3(1.95, 0, 1.3), Vector3(-2.95, 0, 3.0), Vector3(-2.95, 0, -0.5)]
+const LAMPS := [Vector3(1.95, 0, 1.3), Vector3(-2.95, 0.5, 3.2), Vector3(-2.95, 0, -0.5)]
 
 var stucco := Color("8c8270")
 var _fade: ColorRect
@@ -43,7 +43,8 @@ func _ready() -> void:
 	_add_collision()
 	for i in LAMPS.size():
 		var lamp := OmniLight3D.new()
-		lamp.light_color = Color(1.0, 0.84, 0.62)
+		# bare bulbs are warm; the kitchen's downlights are a cleaner white
+		lamp.light_color = Color(1.0, 0.95, 0.88) if i == 1 else Color(1.0, 0.84, 0.62)
 		lamp.light_energy = 1.3 if i < 2 else 0.6   # white tiles: the bathroom needs less
 		lamp.omni_range = 5.5 if i < 2 else 3.5
 		lamp.position = LAMPS[i] + Vector3(0, FLOOR_Y + CEIL - 0.7, 0)
@@ -126,10 +127,10 @@ func _add_collision() -> void:
 		[Vector3(0.2, 0.5, 1.6), Vector3(-1.0, f + 2.45, 3.0)],                      # lintels
 		[Vector3(0.2, 0.65, 0.8), Vector3(-1.0, f + 2.375, -0.3)],
 		[Vector3(3.7, CEIL, 0.15), Vector3(-2.95, mid, 1.225)],                      # kitchen | bathroom
-		# kitchen counters, stove, fridge
-		[Vector3(3.68, 0.9, 0.6), Vector3(-2.96, f + 0.45, 4.5)],
-		[Vector3(0.6, 0.92, 1.75), Vector3(-4.5, f + 0.46, 3.325)],
-		[Vector3(0.68, 1.7, 0.7), Vector3(-4.46, f + 0.85, 1.8)],
+		# kitchen counters and the tall oven column
+		[Vector3(3.7, 0.92, 0.62), Vector3(-2.95, f + 0.46, 4.49)],
+		[Vector3(0.62, 0.92, 1.95), Vector3(-4.49, f + 0.46, 3.225)],
+		[Vector3(0.65, 2.3, 0.75), Vector3(-4.475, f + 1.15, 1.825)],
 		# bathroom: toilet, basin, open door leaf
 		[Vector3(0.55, 0.85, 0.5), Vector3(-4.525, f + 0.425, 0.75)],
 		[Vector3(0.8, 0.9, 0.45), Vector3(-2.2, f + 0.45, -1.975)],

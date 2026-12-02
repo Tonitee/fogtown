@@ -36,7 +36,7 @@ PART_MAIN, PART_SIDE = -0.9, -1.1        # partition faces (main room side, kitc
 KB_K, KB_B = -1.3, -1.15                 # kitchen / bathroom wall faces
 FACADE = -5.0                            # outside of the front wall (building facade)
 BIG_WIN = (-0.45, 4.35, 0.9, 2.4)        # x0, x1, sill, head
-KIT_WIN = (-3.75, -2.15, 1.1, 2.2)
+KIT_WIN = (-4.05, -1.55, 0.95, 2.3)    # wide black-framed window over the sink
 KIT_DOOR = (-3.8, -2.2, 2.2)             # y0, y1, head (open doorway in the partition)
 BATH_DOOR = (-0.1, 0.7, 2.05)
 FRONT_DOOR = (-0.3, 0.6, 2.1)            # x0, x1, head in the back wall
@@ -119,24 +119,26 @@ def plaster(tile="wall", tiled_to=None, tiled="wall_tile"):
     return [(0, 0.1, "skirting"), (0.1, CEIL, tile)]
 
 
-def window(p, x0, x1, z0, z1, panes):
-    """Reveals, stone sill and a painted frame with mullions in the front wall."""
+def window(p, x0, x1, z0, z1, splits, frame="frame", reveal="frame", sill="sill", transom=True):
+    """Reveals, sill and a frame with mullions in the front wall.
+    splits: mullion positions as fractions across the window (0 and 1 = the frame sides)."""
     y_in, y_out = FRONT, FACADE
     p.box((x0 - 0.05, y_out, z0 - 0.04), (x1 + 0.05, y_in + 0.1, z0),
-          {"+z": "sill", "+y": "sill", "+x": "sill", "-x": "sill"})
-    p.box((x1, y_out, z0), (x1 + 0.02, y_in, z1), {"-x": "frame"})       # jambs
-    p.box((x0 - 0.02, y_out, z0), (x0, y_in, z1), {"+x": "frame"})
-    p.box((x0, y_out, z1), (x1, y_in, z1 + 0.02), {"-z": "frame"})       # head
+          {"+z": sill, "+y": sill, "+x": sill, "-x": sill})
+    p.box((x1, y_out, z0), (x1 + 0.02, y_in, z1), {"-x": reveal})       # jambs
+    p.box((x0 - 0.02, y_out, z0), (x0, y_in, z1), {"+x": reveal})
+    p.box((x0, y_out, z1), (x1, y_in, z1 + 0.02), {"-z": reveal})       # head
     fy0, fy1 = y_out + 0.04, y_out + 0.1
     t = 0.05
-    p.box((x0, fy0, z0), (x1, fy1, z0 + t), {s: "frame" for s in ("+y", "-y", "+z")})
-    p.box((x0, fy0, z1 - t), (x1, fy1, z1), {s: "frame" for s in ("+y", "-y", "-z")})
-    for k in range(panes + 1):
-        cx = x0 + (x1 - x0) * k / panes
+    p.box((x0, fy0, z0), (x1, fy1, z0 + t), {s: frame for s in ("+y", "-y", "+z")})
+    p.box((x0, fy0, z1 - t), (x1, fy1, z1), {s: frame for s in ("+y", "-y", "-z")})
+    for k in splits:
+        cx = x0 + (x1 - x0) * k
         a = min(max(cx - t / 2, x0), x1 - t)
-        p.box((a, fy0, z0), (a + t, fy1, z1), {s: "frame" for s in ("+y", "-y", "+x", "-x")})
-    mid = (z0 + z1) / 2 + 0.15                 # transom bar
-    p.box((x0, fy0, mid), (x1, fy1, mid + 0.04), {s: "frame" for s in ("+y", "-y", "+z", "-z")})
+        p.box((a, fy0, z0), (a + t, fy1, z1), {s: frame for s in ("+y", "-y", "+x", "-x")})
+    if transom:
+        mid = (z0 + z1) / 2 + 0.15
+        p.box((x0, fy0, mid), (x1, fy1, mid + 0.04), {s: frame for s in ("+y", "-y", "+z", "-z")})
 
 
 def build_interior():
@@ -154,7 +156,7 @@ def build_interior():
     dy0, dy1, dh = BATH_DOOR
     wall(p, (PART_MAIN, FRONT, 0), (PART_MAIN, BACK, 0), plaster(),
          [(ky0 - FRONT, ky1 - FRONT, 0, kh), (dy0 - FRONT, dy1 - FRONT, 0, dh)])
-    window(p, bx0, bx1, bz0, bz1, 4)
+    window(p, bx0, bx1, bz0, bz1, [0, 0.25, 0.5, 0.75, 1])
     # radiator under the window, bare bulb on a cord
     p.box((1.15, FRONT, 0.15), (2.75, FRONT + 0.12, 0.72),
           {"+y": "radiator", "+z": "steel", "+x": "steel", "-x": "steel"})
@@ -175,35 +177,64 @@ def build_interior():
         p.box((PART_SIDE, y0, h), (PART_MAIN, y1, h + 0.001), {"-z": "frame"})
 
     # ------------------------------------------------------------------ kitchen
-    floor(p, WEST, PART_SIDE, FRONT, KB_K, 0.0, "floor_lino", 0.9)
+    # Modern look from Antonio's reference photo: white marble slab walls, white
+    # handleless fronts with a grip channel, white quartz top with a grey edge,
+    # a wide black-framed window over a black sink, flat induction hob, a tall
+    # oven column, big pale floor tiles and recessed downlights.
+    floor(p, WEST, PART_SIDE, FRONT, KB_K, 0.0, "floor_stone", 1.2)
     floor(p, WEST, PART_SIDE, FRONT, KB_K, CEIL, "ceiling", 1.6, down=True)
-    kitchen = [(0, 0.9, "wall_kitchen"), (0.9, 1.5, "wall_tile"), (1.5, CEIL, "wall_kitchen")]
+    marble = [(0, CEIL, "marble")]
     kx0, kx1, kz0, kz1 = KIT_WIN
-    wall(p, (PART_SIDE, FRONT, 0), (WEST, FRONT, 0), kitchen,
+    wall(p, (PART_SIDE, FRONT, 0), (WEST, FRONT, 0), marble,
          [(PART_SIDE - kx1, PART_SIDE - kx0, kz0, kz1)])
-    wall(p, (WEST, FRONT, 0), (WEST, KB_K, 0), kitchen)
-    wall(p, (PART_SIDE, KB_K, 0), (PART_SIDE, FRONT, 0), plaster("wall_kitchen"),
-         [(KB_K - ky1, KB_K - ky0, 0, kh)])
-    wall(p, (WEST, KB_K, 0), (PART_SIDE, KB_K, 0), plaster("wall_kitchen"))
-    window(p, kx0, kx1, kz0, kz1, 2)
-    # L counter: along the front wall (sink under the window) and the west wall (stove)
-    top = 0.9
+    wall(p, (WEST, FRONT, 0), (WEST, KB_K, 0), marble)
+    wall(p, (PART_SIDE, KB_K, 0), (PART_SIDE, FRONT, 0), marble, [(KB_K - ky1, KB_K - ky0, 0, kh)])
+    wall(p, (WEST, KB_K, 0), (PART_SIDE, KB_K, 0), marble)
+    window(p, kx0, kx1, kz0, kz1, [0, 0.22, 0.78, 1], frame="frame_black", reveal="marble",
+           sill="counter_top", transom=False)
+    # L counter: along the front wall (sink under the window) and the west wall (hob)
+    body, top = 0.87, 0.92
+
+    def unit(lo, hi, front):
+        faces = {front: "cabinet"}
+        p.box(lo, (hi[0], hi[1], body), faces)
+        grow = {"+y": (0, 0, 0, 0.02), "+x": (0, 0.02, 0, 0)}[front]
+        p.box((lo[0] - grow[0], lo[1] - grow[2], body), (hi[0] + grow[1], hi[1] + grow[3], top),
+              {"+z": "counter_top", front: "counter_edge"})
+
     units = 6
     run = (PART_SIDE - 0.02 - WEST) / units
     for u in range(units):
         x0 = WEST + u * run
-        p.box((x0, FRONT, 0), (x0 + run, FRONT + 0.6, top), {"+y": "cabinet", "+z": "counter_top"})
-    p.quad(Vector((-3.35, -4.7, top + 0.004)), Vector((-2.55, -4.7, top + 0.004)),
-           Vector((-2.55, -4.3, top + 0.004)), Vector((-3.35, -4.3, top + 0.004)), "sink")
-    p.box((-2.98, -4.78, top), (-2.92, -4.72, top + 0.3), {s: "steel" for s in ALL[:5]})   # tap
-    p.box((-2.98, -4.78, top + 0.24), (-2.92, -4.58, top + 0.3), {s: "steel" for s in ALL})
-    for y0, y1 in ((FRONT + 0.6, -3.7), (-3.1, -2.45)):
-        p.box((WEST, y0, 0), (WEST + 0.6, y1, top), {"+x": "cabinet", "+z": "counter_top", "+y": "cabinet"})
-    p.box((WEST, -3.7, 0), (WEST + 0.6, -3.1, top + 0.02),
-          {"+x": "stove_front", "+z": "stove_top", "+y": "steel", "-y": "steel"})
-    p.box((WEST, -2.15, 0), (WEST + 0.68, -1.45, 1.7),
-          {"+x": "fridge", "+z": "fridge_side", "-y": "fridge_side", "+y": "fridge_side"})
-    lamp(p, -2.95, -3.0)
+        unit((x0, FRONT, 0), (x0 + run, FRONT + 0.6, 0), "+y")
+    p.box((PART_SIDE - 0.02, FRONT, body), (PART_SIDE, FRONT + 0.62, top), {"+x": "counter_edge"})
+    sx = (kx0 + kx1) / 2
+    p.quad(Vector((sx - 0.4, -4.72, top + 0.004)), Vector((sx + 0.4, -4.72, top + 0.004)),
+           Vector((sx + 0.4, -4.32, top + 0.004)), Vector((sx - 0.4, -4.32, top + 0.004)), "sink_black")
+    # black gooseneck tap and a soap pump
+    p.box((sx - 0.03, -4.78, top), (sx + 0.03, -4.72, top + 0.42), {s: "dark" for s in ALL[:5]})
+    p.box((sx - 0.03, -4.78, top + 0.38), (sx + 0.03, -4.52, top + 0.43), {s: "dark" for s in ALL})
+    p.box((sx - 0.03, -4.56, top + 0.3), (sx + 0.03, -4.52, top + 0.38), {s: "dark" for s in ALL})
+    p.box((sx + 0.25, -4.76, top), (sx + 0.29, -4.72, top + 0.22), {s: "dark" for s in ALL[:5]})
+    wy0, wy1 = FRONT + 0.6, -2.25
+    n = 3
+    for u in range(n):
+        a = wy0 + (wy1 - wy0) * u / n
+        b = wy0 + (wy1 - wy0) * (u + 1) / n
+        unit((WEST, a, 0), (WEST + 0.6, b, 0), "+x")
+    p.box((WEST, wy1, 0), (WEST + 0.62, wy1 + 0.001, top), {"+y": "counter_top"})
+    p.quad(Vector((WEST + 0.08, -3.75, top + 0.004)), Vector((WEST + 0.52, -3.75, top + 0.004)),
+           Vector((WEST + 0.52, -3.1, top + 0.004)), Vector((WEST + 0.08, -3.1, top + 0.004)), "hob")
+    # tall column: cupboard, built-in oven, cupboard (stands in for the fridge too)
+    cy0, cy1 = -2.2, -1.45
+    for z0, z1, tile in ((0, 0.85, "cabinet"), (0.85, 1.55, "oven"), (1.55, 2.3, "cabinet")):
+        p.box((WEST, cy0, z0), (WEST + 0.65, cy1, z1), {"+x": tile})
+    p.box((WEST, cy0, 0), (WEST + 0.65, cy1, 2.3), {"-y": "counter_top", "+z": "counter_top"})
+    for x, y in ((-3.8, -4.0), (-2.1, -4.0), (-3.8, -2.4), (-2.1, -2.4)):
+        r = 0.09
+        z = CEIL - 0.004
+        p.quad(Vector((x + r, y - r, z)), Vector((x - r, y - r, z)),
+               Vector((x - r, y + r, z)), Vector((x + r, y + r, z)), "downlight")
 
     # ----------------------------------------------------------------- bathroom
     floor(p, WEST, PART_SIDE, KB_B, BACK, 0.0, "floor_tile", 0.6)

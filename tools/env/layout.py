@@ -127,7 +127,7 @@ DELI = {
 APARTMENT_SIZE = 128
 APARTMENT = {
     "floor_wood":  (0, 0, 32, 32),      # worn floorboards, main room
-    "floor_lino":  (32, 0, 32, 32),     # checkered linoleum, kitchen
+    "floor_stone": (32, 0, 32, 32),     # big pale stone tiles, kitchen
     "floor_tile":  (64, 0, 16, 16),     # small white tiles, bathroom
     "ceiling":     (80, 0, 16, 16),     # flat plaster
     "wall":        (96, 0, 32, 32),     # faded green-grey plaster
@@ -136,12 +136,11 @@ APARTMENT = {
     "frame":       (80, 24, 16, 8),     # off-white painted wood (windows, doors)
     "door":        (0, 32, 16, 32),     # front door: panels, peephole, chain
     "door_bath":   (16, 32, 16, 32),    # plain bathroom door
-    "cabinet":     (32, 32, 32, 16),    # kitchen cupboard fronts
-    "counter_top": (32, 48, 16, 16),    # speckled laminate
-    "stove_top":   (48, 48, 16, 16),    # four burners
-    "stove_front": (64, 32, 16, 16),    # oven door and knobs
-    "fridge":      (80, 32, 16, 32),    # rounded old fridge front
-    "fridge_side": (96, 32, 16, 16),
+    "cabinet":     (32, 32, 32, 16),    # white handleless kitchen front, grip channel
+    "counter_top": (32, 48, 16, 16),    # white quartz
+    "hob":         (48, 48, 16, 16),    # black glass induction hob
+    "counter_edge": (64, 48, 16, 16),   # grey worktop edge
+    "oven":        (64, 32, 16, 16),    # built-in oven, black glass
     "steel":       (112, 32, 16, 16),
     "sink":        (96, 48, 16, 16),    # steel basin seen from above
     "porcelain":   (112, 48, 16, 16),
@@ -151,8 +150,11 @@ APARTMENT = {
     "shower_floor": (80, 64, 16, 16),   # tray with a drain
     "curtain":     (96, 64, 32, 32),    # mildewy plastic shower curtain
     "radiator":    (64, 80, 16, 16),
+    "frame_black": (80, 80, 16, 16),    # black window frame (kitchen)
     "lamp":        (0, 96, 16, 16),     # bare glowing bulb
     "sill":        (16, 96, 16, 8),     # stone window sill
     "dark":        (16, 104, 16, 8),    # handles, cord, rubber
-    "wall_kitchen": (32, 96, 32, 32),   # yellowed kitchen paint
+    "marble":      (32, 96, 32, 32),    # white marble slab walls, kitchen
+    "downlight":   (0, 112, 16, 16),    # recessed ceiling light
+    "sink_black":  (16, 112, 16, 16),   # black undermount sink
 }

@@ -881,12 +881,12 @@ def paint_apartment():
                 c = shade(c, 1.12)          # scuffed where people walk
             cv.put(x0 + x, y0 + y, c)
 
-    # kitchen linoleum: faded cream and grey-green checks
-    x0, y0, w, h = T["floor_lino"]
+    # kitchen floor: big pale stone tiles, two by two per texture
+    x0, y0, w, h = T["floor_stone"]
     for y in range(h):
         for x in range(w):
-            c = (184, 176, 150) if ((x // 8) + (y // 8)) % 2 else (104, 118, 104)
-            cv.put(x0 + x, y0 + y, shade(c, 0.92 + rnd.random() * 0.1))
+            c = (184, 182, 176) if x % 16 == 15 or y % 16 == 15 else (214, 211, 204)
+            cv.put(x0 + x, y0 + y, shade(c, 0.97 + rnd.random() * 0.05))
 
     # bathroom floor: small white tiles, grey grout
     x0, y0, w, h = T["floor_tile"]
@@ -898,7 +898,7 @@ def paint_apartment():
     cv.noise_rect(*T["ceiling"], (182, 178, 166), 0.06, rnd)
 
     # plaster walls: faded green-grey, a little uneven; yellowed in the kitchen
-    for tile, base in (("wall", (150, 158, 142)), ("wall_kitchen", (178, 166, 126))):
+    for tile, base in (("wall", (150, 158, 142)),):
         x0, y0, w, h = T[tile]
         for y in range(h):
             for x in range(w):
@@ -936,49 +936,61 @@ def paint_apartment():
     door("door", (56, 72, 60), True)
     door("door_bath", (184, 180, 166), False)
 
-    # kitchen cupboards: two doors over a drawer line, small steel handles
+    # white handleless kitchen front: one door, grip channel along the top, plinth
     x0, y0, w, h = T["cabinet"]
-    cv.rect(x0, y0, w, h, (150, 116, 78))
-    for i in range(2):
-        dx = x0 + 1 + i * 16
-        cv.rect(dx, y0 + 4, 14, 11, (164, 128, 86))
-        cv.rect(dx, y0 + 1, 14, 2, (164, 128, 86))
-        cv.rect(dx + (11 if i == 0 else 2), y0 + 7, 1, 4, (190, 190, 192))
-    cv.rect(x0, y0 + 15, w, 1, (40, 30, 22))                       # toe kick
-
-    x0, y0, w, h = T["counter_top"]
     for y in range(h):
         for x in range(w):
-            c = (196, 188, 164) if rnd.random() > 0.12 else (120, 110, 96)
+            c = shade((216, 216, 214), 0.97 + rnd.random() * 0.04)
+            if x == 0 or x == w - 1:
+                c = (176, 176, 176)                                  # gap to the next front
+            if y in (1, 2):
+                c = (126, 128, 130)                                  # grip channel
+            if y == h - 1:
+                c = (150, 150, 150)                                  # recessed plinth
             cv.put(x0 + x, y0 + y, c)
-
-    x0, y0, w, h = T["stove_top"]
-    cv.rect(x0, y0, w, h, (206, 204, 196))
-    for cx, cy in ((4, 4), (11, 4), (4, 11), (11, 11)):
-        for y in range(-3, 4):
-            for x in range(-3, 4):
-                d = math.hypot(x, y)
-                if d < 3.4:
-                    cv.put(x0 + cx + x, y0 + cy + y, (34, 34, 36) if d > 1.2 else (60, 60, 62))
-
-    x0, y0, w, h = T["stove_front"]
-    cv.rect(x0, y0, w, h, (206, 204, 196))
-    for i in range(4):
-        cv.rect(x0 + 2 + i * 3, y0 + 1, 2, 2, (40, 40, 40))           # knobs
-    cv.rect(x0 + 2, y0 + 5, 12, 9, (52, 52, 54))                     # oven glass
-    cv.rect(x0 + 2, y0 + 4, 12, 1, (170, 170, 172))                  # handle
-
-    x0, y0, w, h = T["fridge"]
+    cv.noise_rect(*T["counter_top"], (232, 232, 228), 0.04, rnd)
+    cv.noise_rect(*T["counter_edge"], (138, 140, 142), 0.06, rnd)
+    x0, y0, w, h = T["hob"]
     for y in range(h):
         for x in range(w):
-            c = shade((214, 210, 196), 0.92 + 0.08 * math.cos((x - 8) / 9))
-            if y == 10:
-                c = (120, 118, 110)                                  # freezer door line
+            c = (26, 26, 28)
+            for cx, cy, r in ((4.5, 4.5, 3), (11, 4.5, 3), (4.5, 11, 3), (11, 11, 3)):
+                if abs(math.hypot(x - cx, y - cy) - r) < 0.5:
+                    c = (60, 60, 64)
+            if x + y == 3:
+                c = (90, 92, 96)                                     # glass glint
             cv.put(x0 + x, y0 + y, c)
-    cv.rect(x0 + 13, y0 + 3, 1, 5, (150, 150, 150))
-    cv.rect(x0 + 13, y0 + 13, 1, 8, (150, 150, 150))
-    cv.rect(x0 + 3, y0 + 14, 4, 5, (226, 220, 140))                  # a note on the door
-    cv.noise_rect(*T["fridge_side"], (196, 192, 178), 0.05, rnd)
+    x0, y0, w, h = T["oven"]
+    cv.rect(x0, y0, w, h, (34, 36, 38))
+    cv.rect(x0 + 1, y0 + 4, w - 2, h - 5, (20, 20, 22))             # door glass
+    cv.rect(x0 + 2, y0 + 2, w - 4, 1, (150, 152, 154))              # handle
+    cv.rect(x0 + 6, y0 + 1, 4, 1, (90, 200, 140))                   # clock display
+    cv.rect(*T["frame_black"], (30, 30, 32))
+    x0, y0, w, h = T["frame_black"]
+    cv.rect(x0, y0, w, 1, (52, 52, 56))
+    x0, y0, w, h = T["sink_black"]
+    cv.rect(x0, y0, w, h, (150, 150, 148))
+    cv.rect(x0 + 1, y0 + 1, w - 2, h - 2, (36, 36, 38))
+    cv.rect(x0 + 7, y0 + 7, 2, 2, (70, 70, 72))
+    x0, y0, w, h = T["downlight"]
+    for y in range(h):
+        for x in range(w):
+            d = math.hypot(x - 7.5, y - 7.5)
+            c = (182, 178, 166) if d > 6 else ((200, 200, 198) if d > 4.5 else (255, 250, 236))
+            cv.put(x0 + x, y0 + y, c)
+    # white marble: soft grey veins wandering across
+    x0, y0, w, h = T["marble"]
+    for y in range(h):
+        for x in range(w):
+            cv.put(x0 + x, y0 + y, shade((228, 228, 224), 0.98 + rnd.random() * 0.03))
+    vr = random.Random(9)
+    for v in range(2):
+        x, y = vr.uniform(0, w), 0.0
+        while y < h:
+            px = int(x) % w
+            cv.put(x0 + px, y0 + int(y), (196, 196, 194) if v else (182, 182, 180))
+            x += vr.uniform(-0.6, 1.4)
+            y += vr.uniform(0.4, 0.9)
     cv.noise_rect(*T["steel"], (166, 170, 172), 0.12, rnd)
 
     x0, y0, w, h = T["sink"]
