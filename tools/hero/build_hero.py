@@ -60,7 +60,7 @@ def _frame(p0, p1):
 
 
 def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
-         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None):
+         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None, ring_weights=None):
     """Lofts rings along p0->p1.
 
     rings: list of (t, rx, ry[, cx, cy]) with t along the segment (0..1) and
@@ -86,7 +86,9 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
             # phi = 0 points to +ey (the back for upright parts)
             pos = p0 + d * (t * length + off) + ex * (cx + k * rx * math.sin(phi)) + ey * (cy + k * ry * math.cos(phi))
             verts.append(pos)
-            vbone.append(bone)
+            # ring_weights {ring index: {bone: weight}} blends a seam ring
+            # between two bones so neighbouring parts stay joined when bent
+            vbone.append((ring_weights or {}).get(ri, bone))
 
     def vid(ri, s):
         return base + ri * sides + (s % sides)
@@ -123,10 +125,11 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
         fsmooth.append(False)
 
 
-def box(bone, p0, p1, rings, bands, cap0=None, cap1=None):
+def box(bone, p0, p1, rings, bands, cap0=None, cap1=None, ring_weights=None):
     """A loft with 4 sides: ring entries give half-width and half-depth."""
     r = [(t, hw * math.sqrt(2), hd * math.sqrt(2)) + tuple(rest) for (t, hw, hd, *rest) in rings]
-    loft(bone, p0, p1, r, sides=4, bands=bands, cap0=cap0, cap1=cap1, phase=math.pi / 4, smooth=False)
+    loft(bone, p0, p1, r, sides=4, bands=bands, cap0=cap0, cap1=cap1, phase=math.pi / 4, smooth=False,
+         ring_weights=ring_weights)
 
 
 def atlas_rect(px0, py0, px1, py1):
@@ -231,6 +234,10 @@ def build_hair():
         k += 1
 
 
+WAIST = {"hips": 0.5, "spine": 0.5}   # seam between jacket hem and midriff
+RIBS = {"spine": 0.5, "chest": 0.5}   # seam between midriff and chest
+
+
 def build_body():
     # --- head (cylindrical unwrap so the face lives in the texture)
     hz = lambda z: (z - HEAD_Z0) / (HEAD_Z1 - HEAD_Z0)  # noqa: E731
@@ -270,19 +277,23 @@ def build_body():
     loft("hips", (0, 0, 0.80), (0, 0, 1.0), [
         (0.0, 0.150, 0.096), (0.2, 0.165, 0.104), (0.2, 0.202, 0.142), (0.55, 0.198, 0.140),
         (1.0, 0.198, 0.140),
-    ], sides=10, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark")
-    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (1, 0.205, 0.145, 0, -0.004)],
-         sides=10, bands=["jacket"])
+    ], sides=10, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark",
+       ring_weights={4: WAIST})
+    loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (0.5, 0.202, 0.143, 0, -0.002),
+                                             (1, 0.205, 0.145, 0, -0.004)],
+         sides=10, bands=["jacket", "jacket"], ring_weights={0: WAIST, 2: RIBS})
     # V-shaped upper body: chest pushed forward, broad sloping shoulders
     loft("chest", (0, 0, 1.20), (0, 0, 1.49), [
         (0.0, 0.205, 0.145, 0, -0.004), (0.35, 0.226, 0.152, 0, -0.010), (0.62, 0.255, 0.144, 0, -0.006),
         (0.80, 0.240, 0.126), (0.92, 0.160, 0.104), (1.0, 0.105, 0.085),
-    ], sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel")
+    ], sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel",
+       ring_weights={0: RIBS})
     # zipper down the front, orange pull at the top, chest pocket on the left
     box("chest", (0, -0.150, 1.20), (0, -0.150, 1.49),
         [(0, 0.007, 0.006), (0.62, 0.007, 0.006, 0, 0.008), (0.86, 0.007, 0.006, 0, 0.026),
-         (1, 0.007, 0.006, 0, 0.06)], ["zipper", "zipper", "zipper"])
-    box("spine", (0, -0.148, 0.84), (0, -0.148, 1.20), [(0, 0.007, 0.006), (1, 0.007, 0.006)], ["zipper"])
+         (1, 0.007, 0.006, 0, 0.06)], ["zipper", "zipper", "zipper"], ring_weights={0: RIBS})
+    box("hips", (0, -0.148, 0.84), (0, -0.148, 1.20), [(0, 0.007, 0.006), (0.444, 0.007, 0.006), (1, 0.007, 0.006)],
+        ["zipper", "zipper"], ring_weights={1: WAIST, 2: RIBS})
     box("chest", (0, -0.155, 1.36), (0, -0.155, 1.41), [(0, 0.008, 0.008), (1, 0.008, 0.006)],
         ["accent"], "accent", "accent")
     box("chest", (0.09, -0.152, 1.27), (0.09, -0.152, 1.35), [(0, 0.040, 0.008), (1, 0.040, 0.008)],
@@ -303,6 +314,11 @@ def build_body():
             (0.0, 0.068, 0.070), (0.25, 0.073, 0.076, 0, -0.004), (0.80, 0.058, 0.060),
             (0.80, 0.064, 0.066), (0.90, 0.063, 0.065), (0.90, 0.030, 0.030),
         ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark", "jacket_dark"])
+        # elbow plug, so a bent arm has no hole at the joint
+        dn = (wr - el).normalized()
+        loft(f"forearm.{side}", el - dn * 0.055, el + dn * 0.05, [
+            (0.0, 0.052, 0.054), (0.45, 0.068, 0.070), (1.0, 0.066, 0.068),
+        ], sides=8, bands=["jacket", "jacket"], cap0="jacket")
         # bare wrist
         loft(f"forearm.{side}", el + (wr - el) * 0.85, wr + (wr - el) * 0.02,
              [(0, 0.032, 0.034), (1, 0.030, 0.032)], sides=6, bands=["skin"])
@@ -337,6 +353,10 @@ def build_body():
             (0.30, 0.086, 0.094, 0, -0.007), (0.60, 0.080, 0.082),                # calf
             (0.93, 0.086, 0.088), (1.0, 0.089, 0.092),
         ], sides=8, bands=["denim", "denim", "denim", "denim", "denim_dark"], cap1="denim_dark")
+        # knee plug: a rounded block that fills the gap when the knee bends
+        loft(f"shin.{side}", kn + Vector((0, 0, 0.06)), kn + Vector((0, 0, -0.05)), [
+            (0.0, 0.070, 0.070), (0.45, 0.090, 0.094, 0, 0.004), (1.0, 0.084, 0.088),
+        ], sides=8, bands=["denim", "denim"], cap0="denim")
         # black shoes with a dark grey sole; toe points -Y
         x = an.x
         # chunky shoe: thick sole, a rounded toe box stepping down, high collar
@@ -361,12 +381,14 @@ def make_mesh():
     for b in BONES:
         obj.vertex_groups.new(name=b[0])
     for i, bn in enumerate(vbone):
-        obj.vertex_groups[bn].add([i], 1.0, "REPLACE")
+        for name, w in (bn.items() if isinstance(bn, dict) else ((bn, 1.0),)):
+            obj.vertex_groups[name].add([i], w, "REPLACE")
 
     # sanity check: normals should point away from the bone they ride on
     inward = 0
     for poly in me.polygons:
-        h, t = BONE_POS[vbone[poly.vertices[0]]]
+        bn = vbone[poly.vertices[0]]
+        h, t = BONE_POS[max(bn, key=bn.get) if isinstance(bn, dict) else bn]
         axis = (t - h)
         c = poly.center
         rel = c - h
@@ -408,35 +430,40 @@ def make_armature():
 
 
 # ---------------------------------------------------------------- animation
+# Sign conventions (checked against renders): +X on a limb swings it forward
+# (shins: -X bends the knee), +Z on upper_arm.L / -Z on upper_arm.R lifts the
+# arm out to the side, +X on a foot lifts the toe. hips "loc" is (side, up, fwd).
 def pose_idle(p):
     s = math.sin(p)
     return {
         "hips": {"loc": (0, 0.003 * s, 0)},
         "chest": {"rot": (0.025 * s, 0, 0)},
         "head": {"rot": (-0.03 * s, 0.04 * math.sin(p * 0.5), 0)},
-        "upper_arm.L": {"rot": (0.03 * s, 0, -0.06)},
-        "upper_arm.R": {"rot": (0.03 * s, 0, 0.06)},
-        "forearm.L": {"rot": (0.14 + 0.03 * s, 0, 0)},
-        "forearm.R": {"rot": (0.14 + 0.03 * s, 0, 0)},
+        "upper_arm.L": {"rot": (0.03 * s, 0, 0.07)},
+        "upper_arm.R": {"rot": (0.03 * s, 0, -0.07)},
+        "forearm.L": {"rot": (0.16 + 0.03 * s, 0, 0)},
+        "forearm.R": {"rot": (0.16 + 0.03 * s, 0, 0)},
+        "thigh.L": {"rot": (0, 0, 0.03)},
+        "thigh.R": {"rot": (0, 0, -0.03)},
     }
 
 
-def _gait(p, thigh, knee, arm, elbow, lean, bob, twist):
+def _gait(p, thigh, knee, arm, elbow, lean, bob, twist, arm_out=0.07, pump=0.25):
     sp, cp = math.sin(p), math.cos(p)
     out = {
-        "hips": {"loc": (0, bob * math.cos(2 * p) - bob, 0), "rot": (0, twist * sp, 0)},
-        "spine": {"rot": (lean, 0, 0)},
+        "hips": {"loc": (0, bob * math.cos(2 * p) - bob, 0), "rot": (lean * 0.5, twist * sp, 0)},
+        "spine": {"rot": (lean * 0.5, 0, 0)},
         "chest": {"rot": (0.02, -twist * 1.4 * sp, 0)},
         "head": {"rot": (-lean * 0.8, twist * 0.6 * sp, 0)},
     }
     for side, k in (("L", 1), ("R", -1)):
         ph = sp * k
         swing_fwd = max(0.0, cp * k)  # leg travelling forward -> bend the knee
-        out[f"thigh.{side}"] = {"rot": (thigh * ph + 0.05, 0, 0)}
+        out[f"thigh.{side}"] = {"rot": (thigh * ph + 0.05 + lean * 0.5, 0, 0)}
         out[f"shin.{side}"] = {"rot": (-(0.08 + knee * swing_fwd), 0, 0)}
         out[f"foot.{side}"] = {"rot": (0.25 * thigh * ph * 0.6, 0, 0)}
-        out[f"upper_arm.{side}"] = {"rot": (-arm * ph, 0, -0.07 * k)}
-        out[f"forearm.{side}"] = {"rot": (elbow + 0.25 * max(0.0, -ph), 0, 0)}
+        out[f"upper_arm.{side}"] = {"rot": (-arm * ph, 0, arm_out * k)}
+        out[f"forearm.{side}"] = {"rot": (elbow + pump * max(0.0, -ph), 0, 0)}
     return out
 
 
@@ -445,20 +472,132 @@ def pose_walk(p):
 
 
 def pose_run(p):
-    return _gait(p, thigh=0.85, knee=1.40, arm=0.65, elbow=1.25, lean=0.20, bob=0.035, twist=0.12)
+    # relaxed street jog: upright chest, heel flicks high behind right after
+    # toe-off, short knee lift in front, elbows at ~90 deg held a bit wide,
+    # shoulders rolling with the stride
+    out = _gait(p, thigh=0.80, knee=0.0, arm=0.62, elbow=1.55, lean=0.12, bob=0.045, twist=0.20,
+                arm_out=0.24, pump=0.20)
+    out["hips"]["loc"] = (0, 0.045 * math.cos(2 * p) - 0.05, 0)
+    out["chest"]["rot"] = (0.0, -0.20 * 1.6 * math.sin(p), 0.05 * math.sin(p))
+    out["head"]["rot"] = (-0.10, 0.12 * math.sin(p), 0)
+    for side, k in (("L", 1), ("R", -1)):
+        ph = math.sin(p) * k
+        # back-kick: knee bend peaks while the thigh is still behind the body
+        kick = max(0.0, math.cos(p + 0.85) * k)
+        stance = 0.25 * max(0.0, -math.cos(p) * k) * max(0.0, 1 - abs(ph))
+        kn = 0.12 + 1.85 * kick ** 1.4 + stance
+        out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
+        th = out[f"thigh.{side}"]["rot"][0]
+        out[f"foot.{side}"] = {"rot": (0.35 * kick + 0.15 * ph, 0, 0)}
+        # hands swing slightly across the body on the forward swing
+        out[f"upper_arm.{side}"]["rot"] = (-0.62 * ph, 0.18 * max(0.0, -ph) * k, 0.24 * k)
+    return out
+
+
+HUNCH_PELVIS = 0.36   # forward pelvis tilt; the jacket hem rides on the pelvis
+
+
+def _crouch(walk_p=None):
+    """Sneaking half-crouch: knees half bent, back hunched well forward, head
+    up to watch ahead, arms hanging loose in front. Feet stay flat."""
+    out = {
+        "hips": {"loc": (0, -0.16, -0.10), "rot": (HUNCH_PELVIS, 0, 0)},
+        "spine": {"rot": (0.22, 0, 0)},
+        "chest": {"rot": (0.22, 0, 0)},
+        "neck": {"rot": (-0.30, 0, 0)},
+        "head": {"rot": (-0.32, 0, 0)},
+        "upper_arm.L": {"rot": (0.95, 0, 0.12)},
+        "upper_arm.R": {"rot": (0.95, 0, -0.12)},
+        "forearm.L": {"rot": (0.30, 0, 0)},
+        "forearm.R": {"rot": (0.30, 0, 0)},
+    }
+    for side, k in (("L", 1), ("R", -1)):
+        th, kn = 0.75, 1.15
+        if walk_p is not None:
+            ph = math.sin(walk_p) * k
+            th += 0.34 * ph
+            kn += 0.45 * max(0.0, math.cos(walk_p) * k)       # lift the foot as it swings
+        # the pelvis tilt swings the legs back, so add it back on the thighs
+        out[f"thigh.{side}"] = {"rot": (th + HUNCH_PELVIS, 0, 0.10 * k)}  # slightly wide stance
+        out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
+        out[f"foot.{side}"] = {"rot": (kn - th - 0.05, 0, 0)}
+    if walk_p is not None:
+        sp = math.sin(walk_p)
+        out["hips"]["loc"] = (0, -0.16 + 0.015 * math.cos(2 * walk_p), -0.10)
+        out["hips"]["rot"] = (HUNCH_PELVIS, 0.06 * sp, 0.03 * math.cos(walk_p))
+        out["chest"]["rot"] = (0.22, -0.06 * sp, 0)
+        for side, k in (("L", 1), ("R", -1)):
+            # loose arms that swing a little, opposite to the legs
+            out[f"upper_arm.{side}"]["rot"] = (0.95 - 0.18 * sp * k, 0, 0.12 * k)
+            out[f"forearm.{side}"]["rot"] = (0.30 + 0.12 * max(0.0, sp * k), 0, 0)
+    return out
+
+
+def pose_crouch_idle(p):
+    out = _crouch()
+    out["chest"]["rot"] = (0.22 + 0.02 * math.sin(p), 0, 0)
+    out["hips"]["loc"] = (0, -0.16 + 0.004 * math.sin(p), -0.10)
+    return out
+
+
+def pose_crouch_walk(p):
+    return _crouch(walk_p=p)
 
 
 def pose_jump(p):
+    # rising: lead knee driven up, trailing leg extended, arms thrown up and out
     return {
-        "spine": {"rot": (0.06, 0, 0)},
-        "thigh.L": {"rot": (0.75, 0, 0)}, "shin.L": {"rot": (-1.1, 0, 0)},
-        "thigh.R": {"rot": (0.05, 0, 0)}, "shin.R": {"rot": (-0.45, 0, 0)},
-        "upper_arm.L": {"rot": (0.35, 0, -0.35)}, "upper_arm.R": {"rot": (-0.25, 0, 0.35)},
-        "forearm.L": {"rot": (0.6, 0, 0)}, "forearm.R": {"rot": (0.5, 0, 0)},
+        "spine": {"rot": (-0.05, 0, 0)},
+        "head": {"rot": (-0.08, 0, 0)},
+        "thigh.L": {"rot": (1.05, 0, 0.05)}, "shin.L": {"rot": (-1.35, 0, 0)}, "foot.L": {"rot": (0.2, 0, 0)},
+        "thigh.R": {"rot": (-0.25, 0, -0.04)}, "shin.R": {"rot": (-0.55, 0, 0)}, "foot.R": {"rot": (-0.35, 0, 0)},
+        "upper_arm.L": {"rot": (-0.45, 0, 0.55)}, "upper_arm.R": {"rot": (0.85, 0, -0.45)},
+        "forearm.L": {"rot": (0.55, 0, 0)}, "forearm.R": {"rot": (0.75, 0, 0)},
     }
 
 
-ANIMS = [("idle", pose_idle, 2.4), ("walk", pose_walk, 0.8), ("run", pose_run, 0.62), ("jump", pose_jump, 0.5)]
+def pose_fall(p):
+    # coming down: legs reach for the ground, arms out for balance, slow flail
+    s = math.sin(p)
+    return {
+        "spine": {"rot": (0.06, 0, 0)},
+        "head": {"rot": (0.10, 0, 0)},
+        "thigh.L": {"rot": (0.55 + 0.06 * s, 0, 0.06)}, "shin.L": {"rot": (-0.75, 0, 0)}, "foot.L": {"rot": (0.15, 0, 0)},
+        "thigh.R": {"rot": (0.20 - 0.06 * s, 0, -0.06)}, "shin.R": {"rot": (-0.45, 0, 0)}, "foot.R": {"rot": (0.10, 0, 0)},
+        "upper_arm.L": {"rot": (0.25 + 0.15 * s, 0, 0.75 + 0.10 * s)},
+        "upper_arm.R": {"rot": (0.25 - 0.15 * s, 0, -0.75 + 0.10 * s)},
+        "forearm.L": {"rot": (0.45, 0, 0)}, "forearm.R": {"rot": (0.45, 0, 0)},
+    }
+
+
+def pose_land(p):
+    # one-shot: absorb the impact in a squat, then rise back to standing
+    t = p / (2 * math.pi)
+    if t < 0.2:
+        d = t / 0.2                                                   # quick drop
+    else:
+        d = math.cos((t - 0.2) / 0.8 * math.pi / 2) ** 2               # slow rise
+    out = {
+        "hips": {"loc": (0, -0.22 * d, -0.04 * d), "rot": (0.18 * d, 0, 0)},
+        "spine": {"rot": (0.17 * d, 0, 0)},
+        "head": {"rot": (-0.25 * d, 0, 0)},
+        "upper_arm.L": {"rot": (0.35 * d, 0, 0.30 * d + 0.07)},
+        "upper_arm.R": {"rot": (0.35 * d, 0, -0.30 * d - 0.07)},
+        "forearm.L": {"rot": (0.2 + 0.5 * d, 0, 0)}, "forearm.R": {"rot": (0.2 + 0.5 * d, 0, 0)},
+    }
+    for side, k in (("L", 1), ("R", -1)):
+        th, kn = 0.78 * d, 1.30 * d
+        out[f"thigh.{side}"] = {"rot": (th + 0.18 * d, 0, 0.06 * k)}
+        out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
+        out[f"foot.{side}"] = {"rot": (kn - th, 0, 0)}
+    return out
+
+
+ANIMS = [
+    ("idle", pose_idle, 2.4), ("walk", pose_walk, 0.8), ("run", pose_run, 0.62),
+    ("crouch_idle", pose_crouch_idle, 2.4), ("crouch_walk", pose_crouch_walk, 1.1),
+    ("jump", pose_jump, 0.5), ("fall", pose_fall, 0.8), ("land", pose_land, 0.4),
+]
 
 
 def make_actions(rig):
