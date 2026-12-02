@@ -88,6 +88,16 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _shot(rng, 0.18, 0.12, 60.0, 0.9)
 		"pickup":
 			return _concat([_tone(700.0, 0.05, 0.4, false), _tone(1050.0, 0.08, 0.4, false)])
+		"cash":
+			return _concat([_click(rng, 0.02), _tone(1320.0, 0.04, 0.3, false), _tone(1760.0, 0.09, 0.3, false)])
+		"register":
+			return _concat([_click(rng, 0.04), _silence(0.05), _tone(2100.0, 0.25, 0.35, false)])
+		"bite":
+			return _concat([_click(rng, 0.03), _silence(0.03), _click(rng, 0.04)])
+		"sip":
+			return _whoosh(rng, 0.25)
+		"drop":
+			return _concat([_click(rng, 0.03), _silence(0.06), _click(rng, 0.02)])
 		"wail":
 			return _wail(rng, 0.9)
 		"ghost_hit":

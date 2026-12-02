@@ -4,6 +4,7 @@ extends CharacterBody3D
 ## Ctrl or C crouches (hold).
 ## Right mouse aims over the shoulder (hold, or tap to toggle), left mouse shoots, R reloads,
 ## 1 / 2 or the mouse wheel switch weapons.
+## E talks / orders / picks up, F eats what you're holding, G drops it.
 ## Click the game to capture the mouse; Esc releases it.
 ## Model, rig and animations come from tools/hero/build_hero.py.
 
@@ -12,6 +13,8 @@ signal damaged(amount: float, from_pos: Vector3, kind: String)
 signal hit_confirmed(killed: bool, headshot: bool)
 signal weapon_fired
 signal picked_up(kind: String)
+signal cash_changed(amount: int)
+signal ate(id: String)
 
 const WALK_SPEED := 3.0
 const RUN_SPEED := 6.5
@@ -46,6 +49,13 @@ const FIRE_BUFFER := 0.2        # a click during cooldown still fires right afte
 const AIM_TAP_MS := 250          # shorter right-click = toggle aim
 
 const MAX_HEALTH := 100.0
+# Life sim (all guesses): fullness 100 = just ate, 0 = starving. Drains
+# fully in about 12 minutes; below HUNGRY the aim starts to shake.
+const START_CASH := 5
+const MAX_FULLNESS := 100.0
+const HUNGER_RATE := 100.0 / 720.0
+const HUNGRY := 30.0
+const HUNGER_SHAKE := 2.5        # extra spread (degrees) when starving
 const REGEN_DELAY := 5.0     # guess: seconds out of combat before healing
 const REGEN_RATE := 12.0     # guess: health per second once healing
 
@@ -68,6 +78,14 @@ var reload_total := 1.0          # length of the current reload (HUD bar)
 var spread_deg := 0.0            # current shot cone, read by the HUD
 ## Hook for life-sim needs (e.g. hunger makes aim shakier). 0 = steady.
 var aim_shake := 0.0
+var cash := START_CASH
+var fullness := 70.0
+var hands: FoodHands
+## Nearest thing E would use, and its prompt (read by the HUD).
+var interact_target: Node
+var interact_text := ""
+## Open shop menu (gets key presses first), or null.
+var menu: Node
 
 var _pivot: Node3D
 var _spring: SpringArm3D
@@ -141,6 +159,11 @@ func _ready() -> void:
 	_reload_anim.loaded_shell.connect(_on_shell_in)
 	_reload_anim.finished.connect(func(): reload_left = 0.0)
 	_select(0, true)
+	hands = FoodHands.new()
+	add_child(hands)
+	hands.setup(self, _visual, _body)
+	hands.changed.connect(_on_hands_changed)
+	hands.ate.connect(_on_ate)
 
 	_pivot = Node3D.new()
 	_pivot.position.y = 1.55
@@ -172,13 +195,16 @@ func weapon() -> Dictionary:
 
 
 func is_aiming() -> bool:
-	return not dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (_aim_held or _aim_toggled)
+	return not dead and not hands.holding() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (_aim_held or _aim_toggled)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# The first click only grabs the mouse, so it never fires a shot.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+		return
+	if menu and menu.menu_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel"):
@@ -208,6 +234,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		var sens := lerpf(MOUSE_SENSITIVITY, AIM_SENSITIVITY, aim_t)
 		_pivot.rotate_y(-event.relative.x * sens)
 		_spring.rotation.x = clamp(_spring.rotation.x - event.relative.y * sens, deg_to_rad(-70), deg_to_rad(40))
+	elif event.is_action_pressed("interact"):
+		if interact_target and is_instance_valid(interact_target):
+			interact_target.interact(self)
+	elif event.is_action_pressed("eat"):
+		hands.eat()
+	elif event.is_action_pressed("drop_item"):
+		hands.drop()
+	elif hands.holding():
+		pass                     # gun is put away while your hand is full
 	elif event.is_action_pressed("reload"):
 		_start_reload()
 	elif event.is_action_pressed("weapon_1"):
@@ -269,7 +304,8 @@ func _physics_process(delta: float) -> void:
 	_update_aim_point()
 	_update_arms(delta)
 
-	if not dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	_find_interactable()
+	if not dead and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not hands.holding():
 		var w: Dictionary = weapon().data
 		if _fire_queued > 0.0 or (w.automatic and _fire_held):
 			if _try_fire():
@@ -294,6 +330,8 @@ func _tick_timers(delta: float) -> void:
 	spread_deg = lerpf(w.spread_hip, w.spread_aim, aim_t) + _bloom + move_pen + air_pen + aim_shake
 
 	reload_left = _reload_anim.time_left if _reload_anim.active else 0.0
+
+	_tick_needs(delta)
 
 	# Health only comes back out of combat: no damage taken, no shots fired,
 	# and no enemy currently fighting you.
@@ -530,6 +568,9 @@ func apply_damage(amount: float, info: Dictionary) -> Dictionary:
 func _die() -> void:
 	dead = true
 	_cancel_reload()
+	hands.clear()
+	if menu:
+		menu.close_menu()
 	_body.arms.influence = 0.0
 	_anim.play("idle", 0.1)
 	_anim.speed_scale = 0.0
@@ -567,6 +608,60 @@ func give_ammo() -> bool:
 		slot.reserve = mini(slot.reserve + add, slot.data.max_reserve)
 		took = took or slot.reserve > before
 	return took
+
+
+func add_cash(amount: int) -> void:
+	cash = maxi(cash + amount, 0)
+	cash_changed.emit(amount)
+
+
+## Cash bundle on the street: always taken.
+func give_cash(amount: int) -> bool:
+	add_cash(amount)
+	return true
+
+
+func _tick_needs(delta: float) -> void:
+	if dead:
+		return
+	fullness = maxf(fullness - HUNGER_RATE * delta, 0.0)
+	# Hunger makes the aim shaky (feeds the existing aim_shake hook).
+	aim_shake = HUNGER_SHAKE * clampf((HUNGRY - fullness) / HUNGRY, 0.0, 1.0)
+
+
+func _on_ate(id: String) -> void:
+	fullness = minf(fullness + Food.MENU[id].fill, MAX_FULLNESS)
+	ate.emit(id)
+
+
+## Gun away while the hand holds food, back out once it's gone.
+func _on_hands_changed() -> void:
+	_cancel_reload()
+	for id in _guns:
+		_guns[id].visible = not hands.holding() and id == weapon().data.id
+	if hands.holding():
+		_aim_toggled = false
+		_fire_queued = 0.0
+	else:
+		_swap_left = 0.35
+
+
+## Picks the closest interactable that offers a prompt right now.
+func _find_interactable() -> void:
+	interact_target = null
+	interact_text = ""
+	if dead or menu:
+		return
+	var best := INF
+	for n in get_tree().get_nodes_in_group("interactables"):
+		var text: String = n.interact_prompt(self)
+		if text == "":
+			continue
+		var d := global_position.distance_squared_to((n as Node3D).global_position)
+		if d < best:
+			best = d
+			interact_target = n
+			interact_text = text
 
 
 func heal(amount: float) -> bool:
@@ -671,6 +766,12 @@ func _setup_crouch() -> void:
 		if c is CollisionShape3D:
 			_shape = c
 	# Ctrl, plus C as a spare: browsers keep some Ctrl shortcuts (Ctrl+W closes the tab).
+	for extra in [["interact", KEY_E], ["eat", KEY_F], ["drop_item", KEY_G]]:
+		if not InputMap.has_action(extra[0]):
+			InputMap.add_action(extra[0])
+			var k := InputEventKey.new()
+			k.physical_keycode = extra[1]
+			InputMap.action_add_event(extra[0], k)
 	if not InputMap.has_action("crouch"):
 		InputMap.add_action("crouch")
 		for key in [KEY_CTRL, KEY_C]:

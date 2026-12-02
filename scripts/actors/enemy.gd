@@ -9,6 +9,9 @@ signal killed(enemy: Enemy)
 @export var display_name := "ENEMY"
 ## Seconds after death before this enemy comes back (keeps the test loop going).
 @export var respawn_time := 12.0
+## Chance to drop a bundle of cash on death, and how much (min, max dollars).
+@export var cash_chance := 0.5
+@export var cash_range := Vector2i(3, 10)
 
 var health := 100.0
 var dead := false
@@ -56,10 +59,23 @@ func apply_damage(amount: float, info: Dictionary) -> Dictionary:
 		dead = true
 		collision_layer = 0
 		_on_death(info)
+		_maybe_drop_cash()
 		killed.emit(self)
 		get_tree().create_timer(respawn_time, false).timeout.connect(_respawn_if_dead)
 		return {"hit": true, "killed": true, "headshot": headshot}
 	return {"hit": true, "killed": false, "headshot": headshot}
+
+
+func _maybe_drop_cash() -> void:
+	if randf() >= cash_chance:
+		return
+	var drop := Area3D.new()
+	drop.set_script(load("res://scripts/combat/pickup.gd"))
+	drop.set("kind", "cash")
+	drop.set("amount", randi_range(cash_range.x, cash_range.y))
+	drop.set("respawns", false)
+	get_tree().current_scene.add_child(drop)
+	drop.global_position = Vector3(global_position.x - 0.5, 0.0, global_position.z + 0.4)
 
 
 func _respawn_if_dead() -> void:

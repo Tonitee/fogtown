@@ -31,6 +31,9 @@ var _t := 0.0
 
 func _build() -> void:
 	display_name = "WRAITH"
+	# whatever it was carrying when it died, now and then (guess)
+	cash_chance = 0.35
+	cash_range = Vector2i(5, 15)
 	max_health = 140.0
 	health = max_health
 	_phase_hp = max_health

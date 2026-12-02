@@ -22,7 +22,8 @@ const GLYPHS := {
 	"/": "001001010100100", ":": "000010000010000", "-": "000000111000000",
 	".": "000000000000010", "!": "010010010000010", "+": "000010111010000",
 	"'": "010010000000000", "?": "110001010000010", "%": "101001010100101",
-	" ": "000000000000000",
+	" ": "000000000000000", "$": "011100010001110", ",": "000000000010100",
+	"(": "010100100100010", ")": "010001001001010",
 }
 
 
@@ -44,6 +45,10 @@ static func _draw(ci: CanvasItem, text: String, pos: Vector2, color: Color, scal
 	var x := pos.x
 	for ch in text.to_upper():
 		var g: String = GLYPHS.get(ch, GLYPHS["?"])
+		if ch == "$":
+			# an S with the stroke poking out top and bottom
+			ci.draw_rect(Rect2(x + scale, pos.y - scale, scale, scale), color)
+			ci.draw_rect(Rect2(x + scale, pos.y + 5 * scale, scale, scale), color)
 		for i in 15:
 			if g[i] == "1":
 				ci.draw_rect(Rect2(x + (i % 3) * scale, pos.y + (i / 3) * scale, scale, scale), color)

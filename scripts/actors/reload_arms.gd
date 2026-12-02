@@ -11,6 +11,8 @@ var right_pole := Vector3(1.0, -1.0, -0.3)
 var left_pole := Vector3(-1.0, -1.0, -0.3)
 ## Which way the right hand (and so the gun barrel) points. ZERO = follow the forearm.
 var right_hand_dir := Vector3.ZERO
+## false leaves the left arm to the animation (e.g. while carrying food).
+var solve_left := true
 
 var _ids := {}
 
@@ -25,7 +27,8 @@ func _process_modification() -> void:
 	if _ids["upper_arm.R"] < 0:
 		return
 	_solve(sk, "R", _to_skel(right_target), _to_skel(right_pole), _to_skel(right_hand_dir))
-	_solve(sk, "L", _to_skel(left_target), _to_skel(left_pole), Vector3.ZERO)
+	if solve_left:
+		_solve(sk, "L", _to_skel(left_target), _to_skel(left_pole), Vector3.ZERO)
 
 
 ## The rig faces +Z with the character's left on +X.
