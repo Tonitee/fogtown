@@ -306,6 +306,32 @@ func _add_street_life() -> void:
 							else Vector3(along + rng.randf_range(0, 12), 0, s * 4.0)
 					EnvProps.add(into, "plants", "weeds", w, rng.randf() * TAU, null, rng.randf_range(0.6, 1.0))
 	scratch.free()
+	_add_street_lamps()
+
+
+## The quay's street lamp (approved with the Cais rework) along downtown's
+## sidewalks too: one every 24 m, alternating sides, halfway between street
+## trees, standing at the kerb with the lantern out over the road.
+func _add_street_lamps() -> void:
+	var i := 0
+	for along in range(-84, 85, 12):
+		var z := along + 9.0
+		if absf(z) < 10.0:
+			continue  # the crossing
+		i += 1
+		if i % 2 == 1:
+			continue
+		for axis in 2:
+			var s := 1.0 if (i / 2 + axis) % 2 == 0 else -1.0
+			var p := Vector3(s * 4.6, 0, z) if axis == 0 else Vector3(z, 0, s * 4.6)
+			if _blocks_gas_station(p):
+				continue
+			# the lamp's arm reaches along its +Z: turn it out over the road
+			var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
+			var yaw := atan2(to_road.x, to_road.z)
+			EnvProps.add(self, "harbor", "quay_lamp", p, yaw)
+			EnvProps.add_collider(self, p, yaw, [[Vector3(0.36, 8.0, 0.36), Vector3(0, 4.0, 0)]])
+			StreetLights.add_lamp(self, p + to_road * 1.7 + Vector3(0, 7.95, 0))
 
 
 ## True for sidewalk spots in front of the gas station's forecourt.

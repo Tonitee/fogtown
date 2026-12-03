@@ -130,7 +130,6 @@ func _add_water_and_land() -> void:
 	var wm := ShaderMaterial.new()
 	wm.shader = WATER_SHADER
 	wm.set_shader_parameter("albedo_texture", load("res://models/env/ground/water.png"))
-	wm.set_shader_parameter("sky_color", SkyLight.FOG_COLOR)
 	plane.material = wm
 	water.mesh = plane
 	water.position = Vector3(-90, WATER_Y, -50)
@@ -210,6 +209,7 @@ func _add_quay_rail() -> void:
 		x += 4.0
 	for lx in [54.0, 70.0, 86.0, 102.0, 130.0, 154.0]:
 		_put("quay_lamp", Vector3(lx, 0, QUAY_RAIL_Z + 0.4), PI)
+		StreetLights.add_lamp(self, Vector3(lx, 7.95, QUAY_RAIL_Z + 0.4 - 1.7))
 		_col_rect(lx - 0.18, QUAY_RAIL_Z + 0.22, lx + 0.18, QUAY_RAIL_Z + 0.58, 0, 8.0)
 
 
@@ -349,7 +349,6 @@ func _add_power_station() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = LANDMARK_SHADER
 	mat.set_shader_parameter("albedo_texture", EnvProps.KITS["harbor"][1])
-	mat.set_shader_parameter("fog_color", SkyLight.FOG_COLOR)
 	var chimney := EnvProps.add(self, "harbor", "chimney", Vector3(33, 0, 26), 0.0, mat)
 	chimney.visibility_range_end = 400.0
 	_col_rect(30, 23, 36, 29, 0, 50)
