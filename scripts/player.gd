@@ -20,16 +20,18 @@ signal picked_up(kind: String)
 signal cash_changed(amount: int)
 signal ate(id: String)
 
-const WALK_SPEED := 3.0
+const WALK_SPEED := 1.9          # brisk city walk (a real walk tops out near 2 m/s)
 const RUN_SPEED := 6.5
-const AIM_SPEED := 2.2
+const AIM_SPEED := 1.5           # careful steps with the gun up
 const JUMP_VELOCITY := 5.0
 const MOUSE_SENSITIVITY := 0.003
 const AIM_SENSITIVITY := 0.0018
-# Ground speed (m/s) at which each animation plays at 1x, so feet don't skate.
-const WALK_ANIM_SPEED := 2.2
-const RUN_ANIM_SPEED := 5.0
-const CROUCH_ANIM_SPEED := 1.0
+# Ground speed (m/s) each clip is built for (tools/hero/gait.py). Playing a
+# clip at ground_speed / this keeps the planted foot locked to the street.
+const WALK_ANIM_SPEED := 1.9
+const RUN_ANIM_SPEED := 6.5
+const CROUCH_ANIM_SPEED := 1.5
+const STRAFE_ANIM_SPEED := 1.5
 
 # Movement feel. Speeds ramp up and down instead of snapping, so running has
 # momentum and you keep it through a jump.
@@ -147,6 +149,8 @@ var _land_t := 0.0               # > 0 while the landing squat plays
 var _land_hard := false          # big drop: slows you down for a moment
 var _cam_h := 1.55
 var _lean := Vector2.ZERO        # (pitch, roll) of the body from speed and turns
+var _prev_heading := 0.0
+var _prev_speed := 0.0
 
 
 func _ready() -> void:
@@ -1039,6 +1043,7 @@ func _update_animation() -> void:
 	var anim := "idle"
 	var anim_speed := 1.0
 	var blend := 0.15
+	var legs_yaw := 0.0
 	if not is_on_floor() and (_jumped or velocity.y < -2.0):
 		anim = "jump" if velocity.y > 0.5 else "fall"
 		blend = 0.1 if anim == "jump" else 0.3
@@ -1049,15 +1054,29 @@ func _update_animation() -> void:
 		anim = "crouch_walk" if ground_speed > 0.3 else "crouch_idle"
 		anim_speed = ground_speed / CROUCH_ANIM_SPEED if anim == "crouch_walk" else 1.0
 		blend = 0.2
+	elif ground_speed > 0.3 and _combat_facing() and ground_speed < (WALK_SPEED + RUN_SPEED) * 0.5:
+		# aiming: footwork in the direction of travel while facing the target
+		var step := Humanoid.strafe_clip(_visual.global_basis, velocity)
+		anim = step.anim
+		legs_yaw = step.residual
+		anim_speed = ground_speed / STRAFE_ANIM_SPEED
 	elif ground_speed > (WALK_SPEED + RUN_SPEED) * 0.5:
 		anim = _gait_anim("run")
 		anim_speed = ground_speed / RUN_ANIM_SPEED
+		if _combat_facing():
+			legs_yaw = clampf(Humanoid.travel_angle(_visual.global_basis, velocity), -1.2, 1.2)
 	elif ground_speed > 0.3:
 		anim = _gait_anim("walk")
 		anim_speed = ground_speed / WALK_ANIM_SPEED
-	if _anim.current_animation != anim:
-		_anim.play(anim, blend)
+	Humanoid.play_loco(_anim, anim, blend)
 	_anim.speed_scale = anim_speed
+	# Turn the legs onto the line of travel (the aim IK keeps the gun on target).
+	var r: Node3D = _body.root
+	r.rotation.y = lerp_angle(r.rotation.y, legs_yaw, minf(1.0, get_physics_process_delta_time() * 10.0))
+
+
+func _combat_facing() -> bool:
+	return aim_t > 0.05 or _arms_up > 0.0
 
 
 ## Jump timing, gravity and crouch, run before the movement code each tick.
@@ -1110,14 +1129,24 @@ func _post_move(delta: float) -> void:
 		_jumped = false
 	_was_on_floor = on_floor
 
-	# Body lean: forward when sprinting, into the turn when changing direction.
+	# Body lean from real forces: bank into a turn by the angle a runner
+	# needs to balance it (tan = v * turn rate / g), tip forward while
+	# speeding up and back while braking. The run clip has its own forward
+	# lean, so steady running adds nothing here.
 	var flat := Vector2(velocity.x, velocity.z)
-	var pitch := clampf(flat.length() / RUN_SPEED, 0.0, 1.0) * 0.06 if on_floor else 0.0
+	var pitch := 0.0
 	var roll := 0.0
-	if on_floor and flat.length() > WALK_SPEED and aim_t < 0.05:
-		var facing := Vector2(-sin(_visual.rotation.y), -cos(_visual.rotation.y))
-		roll = clampf(facing.cross(flat.normalized()) * flat.length() * 0.06, -0.22, 0.22)
-	_lean = _lean.lerp(Vector2(pitch, roll), minf(1.0, delta * 8.0))
+	if on_floor and delta > 0.0:
+		var spd := flat.length()
+		var head := atan2(flat.x, flat.y)
+		var turn_rate := angle_difference(_prev_heading, head) / delta if spd > 1.0 and _prev_speed > 1.0 else 0.0
+		var accel := (spd - _prev_speed) / delta
+		if aim_t < 0.05:
+			roll = clampf(atan(spd * turn_rate / 9.8), -0.25, 0.25)
+		pitch = clampf(atan(accel / 9.8) * 0.5, -0.08, 0.10)
+		_prev_heading = head
+		_prev_speed = spd
+	_lean = _lean.lerp(Vector2(pitch, roll), minf(1.0, delta * 6.0))
 	_visual.rotation.x = -_lean.x
 	_visual.rotation.z = _lean.y
 

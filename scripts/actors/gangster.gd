@@ -8,7 +8,9 @@ extends Enemy
 const ATLAS := preload("res://models/gangster/gangster_atlas.png")
 const BODY := preload("res://models/gangster/gangster.glb")
 
-const MOVE_SPEED := 2.6
+const MOVE_SPEED := 1.6           # combat footwork (guess; was 2.6, too fast for real steps)
+const STRAFE_ANIM_SPEED := 1.5     # tools/hero/gait.py STRAFE
+const WALK_ANIM_SPEED := 1.9       # tools/hero/gait.py WALK
 
 @export var weapon_id := "pistol"
 
@@ -192,17 +194,29 @@ func _fire() -> void:
 
 func _animate(speed: float) -> void:
 	var anim: AnimationPlayer = _body.anim
-	var a := "walk_armed" if speed > 0.3 else "idle"
-	if anim.current_animation != a:
-		anim.play(a, 0.2)
-	anim.speed_scale = speed / 2.2 if a == "walk_armed" else 1.0
+	var a := "idle"
+	var legs_yaw := 0.0
+	var ref := 1.0
+	if speed > 0.3 and state == State.COMBAT:
+		# facing the player while stepping any which way: directional footwork
+		var step := Humanoid.strafe_clip(_body.root.global_basis, velocity)
+		a = step.anim
+		legs_yaw = step.residual
+		ref = STRAFE_ANIM_SPEED
+	elif speed > 0.3:
+		a = "walk_armed"
+		ref = WALK_ANIM_SPEED
+	Humanoid.play_loco(anim, a, 0.2)
+	anim.speed_scale = speed / ref if a != "idle" else 1.0
+	var legs: Node3D = _body.root.get_child(0)
+	legs.rotation.y = lerp_angle(legs.rotation.y, PI + legs_yaw, minf(1.0, get_physics_process_delta_time() * 10.0))
 	# Gun held in a carry pose while not aiming (aiming blends over it).
 	var carry: CarryArms = _body.carry
 	carry.kind = weapon_id
 	carry.influence = 0.0 if dead else 1.0
 	var alen := anim.current_animation_length
 	carry.phase = TAU * anim.current_animation_position / alen if alen > 0.0 else 0.0
-	carry.stride = clampf(speed / 6.5, 0.0, 1.0) if a == "walk_armed" else 0.0
+	carry.stride = clampf(speed / 6.5, 0.0, 1.0) if a != "idle" else 0.0
 
 
 func _on_death(info: Dictionary) -> void:
