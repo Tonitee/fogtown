@@ -1279,6 +1279,7 @@ func enter_vehicle(car: Car) -> void:
 	_aim_held = false
 	_fire_queued = 0.0
 	_fire_held = false
+	_select(Weapons.SLOT_FISTS)          # put the gun away on the way to the door
 	velocity = Vector3.ZERO
 	add_collision_exception_with(car)    # the path hugs the car; don't snag on it
 	_anim.play(_gait_anim("jog"), 0.15)
