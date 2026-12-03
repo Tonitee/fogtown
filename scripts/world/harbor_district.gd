@@ -138,9 +138,10 @@ func _add_water_and_land() -> void:
 	# continues east of x = 160
 	var quay := _ground_mat("sidewalk", Vector2(3, 3))
 	_slab(18, 22, 160, 160, quay, 0.0, 2.0)
-	_slab(160, 22, 166, 34, quay, 0.01, 0.07)
+	# the bit of quay past the district edge lies on downtown's dirt (top 0):
+	# it needs the same 4.5 cm lift as the roads or the two z-fight
+	_slab(160, 22, 166, 34, quay, SURFACE_Y, 0.07)
 	_col_rect(18, 22, 160, 160, -2.0, 0.0)
-	_col_rect(160, 22, 166, 34, -2.0, 0.01)    # the bit of quay past the district edge
 	# the quay apron (Antonio's reference photo of the old port): a smooth
 	# promenade along the water, a pipe railing, and old setts with grass
 	# in the joints from there back to the flood wall
@@ -187,7 +188,7 @@ func _add_streets() -> void:
 	_slab(18, 22, 48, 70, lot, SURFACE_Y)
 	_slab(18, 70, 30, 160, lot, SURFACE_Y)
 	var path := _ground_mat("sidewalk", Vector2(3, 3))
-	_slab(20, 70, 23, 160, path, SURFACE_Y + 0.03)
+	_slab(20, 70, 23, 160, path, SURFACE_Y + 0.045)
 
 
 # ------------------------------------------------------------------ docks
@@ -426,7 +427,9 @@ func _add_bounds() -> void:
 	_col_rect(18, 21.6, 58, 22.0, 0, 4)
 	_col_rect(63, 21.6, 100, 22.0, 0, 4)
 	_col_rect(106, 21.6, 160, 22.0, 0, 4)
-	_col_rect(160, 21.6, 166, 34, 0, 4)        # where downtown's ground meets the river
+	# downtown's dirt runs on north past the quay (x > 160): keep its west edge
+	# from dropping into the river, up to downtown's north edge (world z -100)
+	_col_rect(159.6, -36.5, 160, 22.0, 0, 4)
 	# west shore, split around the fishing pier (z 97.5..102.5)
 	_col_rect(17.6, 22, 18, 97.5, 0, 4)
 	_col_rect(17.6, 102.5, 18, 160, 0, 4)
