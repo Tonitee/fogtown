@@ -45,6 +45,31 @@ CAR = {
     "cabin":   (112, 104, 16, 24),  # headliner / side walls
 }
 
+# The sports convertible (tools/env/build_sports.py, paint_sports.py): same
+# layout idea as the saloon, plus the cockpit trim and the folded soft top.
+SPORTS_SIZE = 128
+SPORTS = {
+    "side":    (0, 0, 128, 32),    # side elevation, front at the left: 4.3 m x 0.2..1.0 m
+    "rim":     (0, 32, 32, 16),    # padded leather roll round the cockpit edge
+    "deck":    (32, 32, 32, 16),   # rear deck behind the cockpit, body colour
+    "glass_f": (64, 32, 32, 16),   # windscreen in its chrome frame
+    "hood":    (96, 32, 32, 16),   # folded black canvas top
+    "front":   (0, 48, 64, 24),    # oval grille, round lamps, slim bumper
+    "rear":    (64, 48, 64, 24),   # round tail lamps, plate, bumper
+    "paint":   (0, 72, 32, 32),    # bonnet / deck panels
+    "tyre":    (32, 72, 32, 32),   # wire wheel + whitewall-free tyre
+    "tread":   (64, 72, 16, 32),
+    "under":   (80, 72, 16, 16),
+    "chrome":  (96, 72, 16, 16),
+    "bumper":  (80, 88, 32, 16),
+    "carpet":  (112, 72, 16, 16),
+    "steering": (112, 88, 16, 16), # wood rim, three chrome spokes
+    "seat":    (0, 104, 32, 24),   # ox-blood leather bucket seat
+    "dash":    (32, 104, 32, 24),  # walnut dash, row of round dials
+    "door_in": (64, 104, 48, 24),  # door card: leather, pocket, chrome pull
+    "cabin":   (112, 104, 16, 24), # cockpit side walls / bulkhead (leather)
+}
+
 BUILDING_SIZE = 256
 BUILDING = {
     "win":        (0, 0, 64, 64),     # brick bay with a sash window
