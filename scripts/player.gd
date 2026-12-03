@@ -123,6 +123,7 @@ var bike: Bike
 var _bike_path: Array[Vector3] = []   # bike-space waypoints to its left side
 var _bike_walk := false               # walking round to it
 var _rider: BikeRider
+var _bike_clear: Bike                 # just got off it: still ignored until you step away
 
 var _pivot: Node3D
 var _spring: SpringArm3D
@@ -356,6 +357,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
+	if _bike_clear and bike != _bike_clear:
+		if not is_instance_valid(_bike_clear):
+			_bike_clear = null
+		elif _bike_clear.to_local(global_position).length() > 1.4:
+			remove_collision_exception_with(_bike_clear)
+			_bike_clear = null
 	if vehicle or bike or _transition:
 		_vehicle_tick(delta)
 		return
@@ -1537,6 +1544,9 @@ func get_on_bike(b: Bike) -> void:
 	if not b.mount_clear():
 		_hud_message("NO ROOM TO GET ON")
 		return
+	if _bike_clear:
+		remove_collision_exception_with(_bike_clear)
+		_bike_clear = null
 	bike = b
 	_bike_walk = true
 	_bike_path.clear()
@@ -1666,7 +1676,9 @@ func get_off_bike() -> void:
 	tw.tween_property(_rider, "influence", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():
 		_rider.bike = null
-		remove_collision_exception_with(b)
+		# you're standing right against it: keep ignoring it until you've
+		# stepped away, or you'd be pushed off it and hang in the air
+		_bike_clear = b
 		b.end_dismount(dock)
 		bike = null
 		_restore_on_foot())
@@ -1698,7 +1710,7 @@ func _leave_bike_now() -> void:
 	var angles := b.view_angles()
 	_rider.bike = null
 	_rider.influence = 0.0
-	remove_collision_exception_with(b)
+	_bike_clear = b
 	global_position = b.mount_position()
 	_visual.rotation = Vector3(0, b.rotation.y + PI, 0)
 	b.throw_rider()
