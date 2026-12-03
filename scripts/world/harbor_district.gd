@@ -20,7 +20,12 @@ const GROUND_SHADER := preload("res://shaders/psx_ground.gdshader")
 const LANDMARK_SHADER := preload("res://shaders/psx_landmark.gdshader")
 const WATER_SHADER := preload("res://shaders/psx_water.gdshader")
 const WATER_Y := -1.2
-const VIEW := 110.0           # big buildings stay drawn a bit further than street props
+## Roads, lots and lawns sit this far above the quay slab (same as downtown's
+## roads). Closer than ~4 cm and the snapped, far-away vertices z-fight.
+const SURFACE_Y := 0.045
+const VIEW := 110.0
+## Where the promenade ends and the cobbles begin (railing and lamps here).
+const QUAY_RAIL_Z := 26.0           # big buildings stay drawn a bit further than street props
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
 const WH_COLORS := [Color8(222, 206, 170), Color8(214, 178, 116), Color8(206, 162, 142), Color8(170, 178, 180)]
@@ -123,19 +128,24 @@ func _add_water_and_land() -> void:
 	_slab(18, 22, 160, 160, quay, 0.0, 2.0)
 	_slab(160, 22, 166, 34, quay, 0.01, 0.07)
 	_col_rect(18, 22, 160, 160, -2.0, 0.0)
+	_col_rect(160, 22, 166, 34, -2.0, 0.01)    # the bit of quay past the district edge
+	# the quay apron (Antonio's reference photo of the old port): a smooth
+	# promenade along the water, a pipe railing, and old setts with grass
+	# in the joints from there back to the flood wall
+	_slab(48, QUAY_RAIL_Z, 160, 54.6, _ground_mat("cobble", Vector2(4, 4)), SURFACE_Y)
 
 
 # ------------------------------------------------------------------ streets
 func _road_ns(x0: float, x1: float, z0: float, z1: float) -> void:
 	var w := x1 - x0
 	var wx := x0 + ORIGIN.x
-	_slab(x0, z0, x1, z1, _ground_mat("road", Vector2(w, 4), Vector2(-wx / w, 0)), 0.02)
+	_slab(x0, z0, x1, z1, _ground_mat("road", Vector2(w, 4), Vector2(-wx / w, 0)), SURFACE_Y)
 
 
 func _road_ew(x0: float, x1: float, z0: float, z1: float) -> void:
 	var w := z1 - z0
 	var wz := z0 + ORIGIN.z
-	_slab(x0, z0, x1, z1, _ground_mat("road", Vector2(w, 4), Vector2(-wz / w, 0), true), 0.02)
+	_slab(x0, z0, x1, z1, _ground_mat("road", Vector2(w, 4), Vector2(-wz / w, 0), true), SURFACE_Y)
 
 
 func _kerb_ew(x0: float, x1: float, z: float) -> void:
@@ -149,7 +159,7 @@ func _kerb_ns(x: float, z0: float, z1: float) -> void:
 func _add_streets() -> void:
 	var lot := _ground_mat("lot", Vector2(4, 4))
 	# Harbor Avenue: the downtown street carried on west to the power station yard
-	_slab(48, 59.5, 160, 67.5, _ground_mat("road", Vector2(8, 4), Vector2(0.5, 0), true), 0.02)
+	_slab(48, 59.5, 160, 67.5, _ground_mat("road", Vector2(8, 4), Vector2(0.5, 0), true), SURFACE_Y)
 	_kerb_ew(48, 160, 59.4)
 	_kerb_ew(48, 160, 67.6)
 	# old town streets (6 m): shore road, two cross streets, the south street
@@ -162,13 +172,34 @@ func _add_streets() -> void:
 	_kerb_ew(36, 160, 149.9)
 	_kerb_ew(36, 160, 156.1)
 	# power station yard and coal heap ground, the riverside promenade
-	_slab(18, 22, 48, 70, lot, 0.02)
-	_slab(18, 70, 30, 160, lot, 0.02)
+	_slab(18, 22, 48, 70, lot, SURFACE_Y)
+	_slab(18, 70, 30, 160, lot, SURFACE_Y)
 	var path := _ground_mat("sidewalk", Vector2(3, 3))
-	_slab(20, 70, 23, 160, path, 0.04)
+	_slab(20, 70, 23, 160, path, SURFACE_Y + 0.03)
 
 
 # ------------------------------------------------------------------ docks
+## Pipe railing between the promenade and the cobbles, broken for the crane
+## legs and the gangway, and a street lamp every 16 m with its arm over the
+## promenade.
+func _add_quay_rail() -> void:
+	var gaps := [[73.0, 83.0], [89.0, 99.0], [113.0, 123.0], [141.0, 151.0]]
+	var x := 50.0
+	while x < 158.0:
+		var open := false
+		for gp in gaps:
+			if x + 4.0 > gp[0] and x < gp[1]:
+				open = true
+		if not open:
+			_put("quay_rail", Vector3(x + 2.0, 0, QUAY_RAIL_Z), 0.0, Color.WHITE, 60.0)
+			_col_rect(x, QUAY_RAIL_Z - 0.06, x + 4.0, QUAY_RAIL_Z + 0.06, 0, 1.05)
+		x += 4.0
+	for lx in [54.0, 70.0, 86.0, 102.0, 130.0, 154.0]:
+		_put("quay_lamp", Vector3(lx, 0, QUAY_RAIL_Z + 0.4), PI)
+		_col_rect(lx - 0.18, QUAY_RAIL_Z + 0.22, lx + 0.18, QUAY_RAIL_Z + 0.58, 0, 8.0)
+
+
+
 func _put(part: String, pos: Vector3, yaw := 0.0, paint := Color.WHITE, view := VIEW) -> MeshInstance3D:
 	var mi := EnvProps.add(self, "harbor", part, pos, yaw, EnvProps.material("harbor", false, paint))
 	mi.visibility_range_end = view
@@ -221,6 +252,7 @@ func _add_docks() -> void:
 		for sx in [-3.0, 3.0]:
 			for sz in [-3.0, 3.0]:
 				_col_rect(c[0] + sx - 0.45, 28 + sz - 0.45, c[0] + sx + 0.45, 28 + sz + 0.45, 0, 7.5)
+	_add_quay_rail()
 	_add_freighter()
 	# ferry pier and the island ferry tied up beside it
 	_put("pier", Vector3(60.5, 0, 14))
