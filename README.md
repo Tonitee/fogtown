@@ -24,6 +24,10 @@ Very early. Right now there is one test scene: a foggy city block where you can 
 
 You start (and wake up after dying) in your starter flat on the first floor of the apartment block across the street from the deli: an empty main room with three moving boxes and a big window onto the street, a kitchen and a bathroom. Press **E** at the flat's front door to go down to the street, and **E** at the building's lobby door to go back up.
 
+### Bikes
+
+Shared bikes stand in two stations on the Harbor's riverside promenade, next to the red bike lane that runs between the shore road and the park. **E** at one takes it: you walk to its left side, step through the frame and sit. **W** pedals, **Shift** pedals hard, **S** brakes, **A/D** steer, **Space** rings the bell. **E** once you've stopped gets off (the bike goes on its stand), or puts it back if you're at a station with a free slot. Hit a wall hard and you come off.
+
 ### Combat test
 
 - **Gangsters** spot you by line of sight, keep their distance, strafe and fire bursts. Headshots do double damage. They drop ammo.
@@ -100,6 +104,8 @@ python3 tools/env/make_textures.py .     # paints models/env/*_atlas.png (needs 
 python3 tools/env/build_plants.py .      # Blender Python (bpy): models/env/plants.glb
 python3 tools/env/build_car.py .         # models/env/car.glb
 python3 tools/env/build_building.py .    # models/env/building.glb
+python3 tools/env/build_bike.py .        # models/env/bike.glb (shared bike + docking station)
+python3 tools/env/make_ground.py .       # models/env/ground/*.png (roads, lots, bike lane...)
 ```
 
 The car and building atlases use alpha as a paint mask (alpha 0 = recoloured per instance), so their `.import` files keep `fix_alpha_border` off.
