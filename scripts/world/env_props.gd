@@ -7,6 +7,7 @@ const ENV_SHADER := preload("res://shaders/psx_env.gdshader")
 const KITS := {
 	"plants": [preload("res://models/env/plants.glb"), preload("res://models/env/plants_atlas.png")],
 	"car": [preload("res://models/env/car.glb"), preload("res://models/env/car_atlas.png")],
+	"sports": [preload("res://models/env/sports.glb"), preload("res://models/env/sports_atlas.png")],
 	"building": [preload("res://models/env/building.glb"), preload("res://models/env/building_atlas.png")],
 	"residential": [preload("res://models/env/residential.glb"), preload("res://models/env/residential_atlas.png")],
 	"deli": [preload("res://models/env/deli.glb"), preload("res://models/env/deli_atlas.png")],

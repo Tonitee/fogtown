@@ -77,6 +77,14 @@ const CAM_FOV := Vector2(64.0, 76.0)
 const CAM_RECENTER_DELAY := 1.2          # s after the mouse stops moving
 
 var paint := Color.WHITE
+## Which model: "car" (the late-70s saloon) or "sports" (the open-top
+## convertible, tools/env/build_sports.py). Both share the layout below.
+var kit := "car"
+var open_top := false                    # the driver shows (no roof to hide them)
+var traffic_owned := false               # spawned by Traffic: cleared, never towed
+var autopilot: TrafficDriver             # a traffic driver at the wheel
+var driver_atlas: Texture2D              # that driver's look
+var _seated_driver: Node3D
 var driver: Node3D                       # the player while driven
 var speed := 0.0                         # signed forward speed (m/s), for the HUD
 var engine_on := false
@@ -121,8 +129,10 @@ var _cam_from: Transform3D
 var _shake := 0.0
 
 
-func _init(p_paint := Color.WHITE) -> void:
+func _init(p_paint := Color.WHITE, p_kit := "car") -> void:
 	paint = p_paint
+	kit = p_kit
+	open_top = kit == "sports"
 	fuel = randf_range(0.3, 0.85)         # parked cars aren't full
 
 
@@ -136,8 +146,8 @@ func _ready() -> void:
 
 	_visual = Node3D.new()
 	add_child(_visual)
-	var mat := EnvProps.material("car", false, paint)
-	_mesh = EnvProps.add(_visual, "car", "car", Vector3.ZERO, 0.0, mat)
+	var mat := EnvProps.material(kit, false, paint)
+	_mesh = EnvProps.add(_visual, kit, "car", Vector3.ZERO, 0.0, mat)
 	_parts.append(_mesh)
 	# Doors and wheels are separate parts, each modelled around its pivot
 	# (door hinge, wheel hub) so they can swing and turn.
@@ -148,7 +158,10 @@ func _ready() -> void:
 
 	# Body + cabin, the same footprint the parked props always had. The body
 	# box starts 0.3 m up so the car rolls over kerbs and road edges.
-	for s in [[Vector3(1.76, 0.5, 4.4), Vector3(0, 0.55, 0)], [Vector3(1.5, 0.45, 1.8), Vector3(0, 1.15, -0.2)]]:
+	var shapes := [[Vector3(1.76, 0.5, 4.4), Vector3(0, 0.55, 0)], [Vector3(1.5, 0.45, 1.8), Vector3(0, 1.15, -0.2)]]
+	if open_top:   # no roof: just the body (the windscreen is too thin to matter)
+		shapes = [[Vector3(1.74, 0.5, 4.3), Vector3(0, 0.55, 0)]]
+	for s in shapes:
 		var cs := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = s[0]
@@ -175,9 +188,9 @@ func _ready() -> void:
 
 func _pivot_part(part: String, mat: Material) -> Node3D:
 	var pivot := Node3D.new()
-	pivot.position = EnvProps.part_origin("car", part)
+	pivot.position = EnvProps.part_origin(kit, part)
 	_visual.add_child(pivot)
-	_parts.append(EnvProps.add(pivot, "car", part, Vector3.ZERO, 0.0, mat))
+	_parts.append(EnvProps.add(pivot, kit, part, Vector3.ZERO, 0.0, mat))
 	return pivot
 
 
@@ -205,15 +218,39 @@ func is_driven() -> bool:
 	return driver != null
 
 
+## Hands the wheel to a traffic driver (or takes it back with null).
+func set_autopilot(d: TrafficDriver) -> void:
+	autopilot = d
+	if d:
+		fuel = maxf(fuel, 0.5)
+		if driver_atlas == null:
+			driver_atlas = FleeingDriver.random_atlas()
+		if open_top and _seated_driver == null:
+			_seated_driver = FleeingDriver.seated(self, driver_atlas)
+		_set_engine(true)
+	elif driver == null:
+		_set_engine(false)
+
+
+func clear_seated_driver() -> void:
+	if _seated_driver:
+		_seated_driver.queue_free()
+		_seated_driver = null
+
+
 # --- E prompt (the player picks the closest interactable that has one) ------
 func interact_prompt(p: Node3D) -> String:
 	if driver or p.get("vehicle") != null or p.hands.holding():
+		return ""
+	if autopilot and absf(speed) > 2.5:
 		return ""
 	return "E  GET IN" if _footprint_distance(p.global_position) < 1.1 else ""
 
 
 func interact(p: Node3D) -> void:
 	if driver == null:
+		if autopilot:
+			autopilot.bail(p)            # the driver jumps out and legs it
 		p.enter_vehicle(self)
 
 
@@ -368,7 +405,7 @@ func _loop_player(sound: String) -> AudioStreamPlayer3D:
 # --- driving ------------------------------------------------------------------------
 func _physics_process(delta: float) -> void:
 	_crash_cool = maxf(_crash_cool - delta, 0.0)
-	if driver == null and velocity.length_squared() < 0.0001:
+	if driver == null and autopilot == null and velocity.length_squared() < 0.0001:
 		return                                   # parked: costs nothing
 
 	var input := Vector2.ZERO
@@ -377,7 +414,11 @@ func _physics_process(delta: float) -> void:
 		input.x = Input.get_axis("move_right", "move_left")      # + = steer left
 		input.y = Input.get_axis("move_back", "move_forward")    # + = throttle
 		handbrake = Input.is_action_pressed("jump")
-	if driver == null:
+	if driver == null and autopilot:
+		var c := autopilot.control(delta)        # traffic: the AI works the pedals
+		input = Vector2(c.x, c.y)
+		handbrake = c.z > 0.5
+	elif driver == null:
 		handbrake = true                          # abandoned: rolls to a stop
 
 	var fwd := global_basis.z
@@ -388,7 +429,7 @@ func _physics_process(delta: float) -> void:
 	if not engine_on and (input.y > 0.0 or v_f <= 0.5):
 		input.y = 0.0
 	var power := _engine_power(delta)
-	if engine_on:
+	if engine_on and autopilot == null:
 		_burn_fuel(delta, v_f, maxf(input.y, 0.0))
 
 	# Throttle, brake and reverse along the car's nose.
@@ -435,7 +476,7 @@ func _physics_process(delta: float) -> void:
 	_after_move(before, delta)
 
 	speed = velocity.dot(global_basis.z)
-	if driver == null and absf(speed) < 0.05:
+	if driver == null and autopilot == null and absf(speed) < 0.05:
 		velocity = Vector3.ZERO
 	_stick_to_ground(delta)
 	_update_body(delta, v_s)
@@ -591,6 +632,9 @@ func apply_damage(amount: float, info: Dictionary) -> Dictionary:
 	var n: Vector3 = info.get("normal", Vector3.UP)
 	Fx.impact(self, at, n, "spark")
 	Sfx.play(self, "metal_hit", at, -8.0, 0.15)
+	if autopilot:
+		var src = info.get("source")
+		autopilot.bail(src if src is Node3D else null)   # shot at: the driver runs
 	take_damage(amount * BULLET_SHARE)
 	return {"hit": false}
 
@@ -600,6 +644,8 @@ func take_damage(amount: float) -> void:
 		return
 	health = maxf(health - amount, 0.0)
 	if health <= 0.0:
+		if autopilot:
+			autopilot.bail(null)
 		_wreck()
 	_update_smoke()
 
@@ -681,8 +727,8 @@ func repair() -> void:
 
 
 func _set_burnt(on: bool) -> void:
-	var mat := EnvProps.material("car", false, paint.darkened(0.6), Color(0.55, 0.5, 0.46)) if on \
-			else EnvProps.material("car", false, paint)
+	var mat := EnvProps.material(kit, false, paint.darkened(0.6), Color(0.55, 0.5, 0.46)) if on \
+			else EnvProps.material(kit, false, paint)
 	for m in _parts:
 		m.material_override = mat
 
@@ -740,7 +786,7 @@ func _update_smoke() -> void:
 ## was parked, fixed and with some gas, so the street never runs out of cars.
 ## Both spots have to be deep in the fog, so nobody sees it happen.
 func _tow_check(delta: float) -> void:
-	if driver != null or not (wrecked or fuel <= 0.0):
+	if driver != null or traffic_owned or not (wrecked or fuel <= 0.0):
 		_tow_t = 0.0
 		return
 	var p := get_tree().get_first_node_in_group("player") as Node3D
