@@ -142,10 +142,10 @@ func _add_collision() -> void:
 		[Vector3(0.2, CEIL, 7.0), Vector3(-4.9, mid, 1.3)],
 		# partition between the main room and kitchen/bathroom, with two doorways
 		[Vector3(0.2, CEIL, 1.0), Vector3(-1.0, mid, 4.3)],
-		[Vector3(0.2, CEIL, 2.1), Vector3(-1.0, mid, 1.15)],
-		[Vector3(0.2, CEIL, 1.5), Vector3(-1.0, mid, -1.45)],
+		[Vector3(0.2, CEIL, 2.0), Vector3(-1.0, mid, 1.2)],
+		[Vector3(0.2, CEIL, 1.35), Vector3(-1.0, mid, -1.525)],
 		[Vector3(0.2, 0.5, 1.6), Vector3(-1.0, f + 2.45, 3.0)],                      # lintels
-		[Vector3(0.2, 0.65, 0.8), Vector3(-1.0, f + 2.375, -0.3)],
+		[Vector3(0.2, 0.6, 1.05), Vector3(-1.0, f + 2.4, -0.325)],
 		[Vector3(3.7, CEIL, 0.15), Vector3(-2.95, mid, 1.225)],                      # kitchen | bathroom
 		# kitchen counters and the tall oven column
 		[Vector3(3.7, 0.92, 0.62), Vector3(-2.95, f + 0.46, 4.49)],
@@ -156,7 +156,7 @@ func _add_collision() -> void:
 		[Vector3(1.54, 0.86, 0.52), Vector3(-2.2, f + 0.43, -1.94)],
 		[Vector3(1.2, 2.05, 0.04), Vector3(-4.2, f + 1.025, -1.0)],
 		[Vector3(0.04, 2.05, 1.2), Vector3(-3.6, f + 1.025, -1.6)],
-		[Vector3(0.76, 2.0, 0.04), Vector3(-1.5, f + 1.0, 0.08)],
+		[Vector3(1.01, 2.0, 0.04), Vector3(-1.625, f + 1.0, 0.18)],
 		[Vector3(1.6, 0.72, 0.12), Vector3(1.95, f + 0.36, 4.74)],                   # radiator
 	]
 	EnvProps.add_collider(self, Vector3.ZERO, 0.0, shapes)
