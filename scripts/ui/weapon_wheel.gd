@@ -186,7 +186,7 @@ func _draw() -> void:
 	var hub := "PICK" if _hover < 0 else str(_hover + 1)
 	PixelFont.draw_centered(self, hub, c.x, c.y - 2, Color(COL_WARN if _hover >= 0 else COL_DIM, a))
 	if not TouchControls.active:
-		PixelFont.draw_centered(self, "MOVE MOUSE, LET GO OF TAB", c.x, c.y + r_out + 8, Color(COL_DIM, 0.8 * a))
+		PixelFont.draw_centered(self, "MOVE MOUSE, LET GO OF Q", c.x, c.y + r_out + 8, Color(COL_DIM, 0.8 * a))
 	elif _touch_tapmode:
 		PixelFont.draw_centered(self, "TAP A SLOT", c.x, c.y + r_out + 8, Color(COL_DIM, 0.8 * a))
 	# Pointer

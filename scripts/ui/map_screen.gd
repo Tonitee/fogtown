@@ -186,7 +186,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
 		match k:
-			KEY_M, KEY_ESCAPE, KEY_TAB:
+			KEY_TAB, KEY_ESCAPE:
 				hide_map()
 			KEY_E, KEY_EQUAL, KEY_KP_ADD, KEY_PAGEUP:
 				_set_zoom(_zoom_i + 1)
@@ -254,7 +254,7 @@ func _mark_at(screen: Vector2) -> void:
 
 
 static func _is_map_key(event: InputEventKey) -> bool:
-	return event.physical_keycode == KEY_M or (event.physical_keycode == 0 and event.keycode == KEY_M)
+	return event.physical_keycode == KEY_TAB or (event.physical_keycode == 0 and event.keycode == KEY_TAB)
 
 
 func _press(id: String) -> void:
@@ -380,7 +380,7 @@ func _draw_frame(size: Vector2) -> void:
 	PixelFont.draw(o, zoom_text, Vector2(size.x - 8 - PixelFont.width(zoom_text) - (34 if TouchControls.active else 0), 6), COL_DIM)
 	o.draw_rect(Rect2(0, size.y - 11, size.x, 11), COL_PANEL)
 	var help := "DRAG MOVE   TAP SET MARKER (TAP IT TO CLEAR)   + - ZOOM   X CLOSE" if TouchControls.active \
-			else "WASD MOVE   WHEEL ZOOM   CLICK SET MARKER   RIGHT CLICK CLEAR   SPACE YOU   M CLOSE"
+			else "WASD MOVE   WHEEL ZOOM   CLICK SET MARKER   RIGHT CLICK CLEAR   SPACE YOU   TAB CLOSE"
 	PixelFont.draw_centered(o, help, size.x / 2.0, size.y - 8, COL_DIM)
 
 

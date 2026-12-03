@@ -36,6 +36,7 @@ func _ready() -> void:
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
 	_add_street_life()
 	_add_cover()
+	add_child(Traffic.new())          # a few cars driving round the streets
 	_add_player()
 	_add_shops()
 	_add_enemies()
@@ -68,7 +69,7 @@ func _setup_input() -> void:
 		"weapon_2": [KEY_2],
 		"weapon_3": [KEY_3],
 		"weapon_4": [KEY_4],
-		"weapon_wheel": [KEY_TAB, KEY_Q],
+		"weapon_wheel": [KEY_Q],
 	}
 	for action in bindings:
 		if not InputMap.has_action(action):
