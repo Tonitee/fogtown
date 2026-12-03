@@ -713,6 +713,7 @@ func _try_fire() -> bool:
 	if w.id == "sniper" and slot.mag > 0:
 		get_tree().create_timer(0.45, false).timeout.connect(func(): Sfx.play(self, "bolt", null, -4.0))
 	_spring.rotation.x = minf(_spring.rotation.x + w.recoil, deg_to_rad(40))
+	(_body.arms as AimArms).kick += clampf(w.recoil * 18.0, 0.4, 1.6)   # shoulders soak up the shot
 	_recoil += w.recoil * 0.7
 	_shake = maxf(_shake, 0.5 if w.id == "shotgun" or w.id == "sniper" else (0.12 if w.automatic else 0.25))
 	_bloom += w.bloom

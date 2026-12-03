@@ -32,6 +32,7 @@ var _burst_left := 0
 var _shot_timer := 0.0
 var _mag := 10
 var _reload := 0.0
+var _reload_anim: ReloadAnim
 var _w: Dictionary            # Weapons.ENEMY[weapon_id]
 var _idle_yaw := 0.0
 
@@ -51,6 +52,10 @@ func _build() -> void:
 	_w = Weapons.ENEMY[weapon_id]
 	_mag = _w.mag
 	_muzzle = Humanoid.add_gun(_body.hand_r, weapon_id)
+	# Same reload choreography as the player: magazine swap or round by round.
+	_reload_anim = ReloadAnim.new()
+	add_child(_reload_anim)
+	_reload_anim.setup(self, _body)
 	_idle_yaw = rotation.y
 	# The body node turns; the CharacterBody itself stays unrotated.
 	_body.root.rotation.y = rotation.y
@@ -162,9 +167,13 @@ func _shoot_logic(delta: float) -> void:
 	_burst_left -= 1
 	_mag -= 1
 	if _mag <= 0:
-		_reload = 2.2
+		var gun: Node3D = _muzzle.get_parent()
+		if weapon_id in ["pistol", "smg"]:
+			_reload_anim.start(weapon_id, gun)
+		else:
+			_reload_anim.start(weapon_id, gun, _w.mag)
+		_reload = _reload_anim.total + 0.15
 		_burst_left = 0
-		Sfx.play(self, "reload", global_position, -4.0)
 	_shot_timer = _w.gap if _burst_left > 0 else randf_range(_w.pause.x, _w.pause.y)
 
 
@@ -190,6 +199,7 @@ func _fire() -> void:
 				hit.collider.apply_damage(_w.damage, {"source": self, "kind": "bullet"})
 			else:
 				Fx.impact(self, hit.position, hit.normal, "dust")
+	(_body.arms as AimArms).kick += 0.9 if _w.pellets > 1 else 0.6
 	Fx.muzzle_flash(self, from, (target - from).normalized(), _w.pellets > 1 or weapon_id == "sniper")
 	Sfx.play(self, _w.sound, from, -1.0)
 
@@ -222,6 +232,7 @@ func _animate(speed: float) -> void:
 
 
 func _on_death(info: Dictionary) -> void:
+	_reload_anim.cancel()
 	_body.arms.influence = 0.0
 	_body.carry.influence = 0.0
 	var travel: Vector3 = info.get("direction", -_body.root.global_basis.z)
