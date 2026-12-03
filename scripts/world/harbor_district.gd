@@ -232,7 +232,9 @@ func _add_docks() -> void:
 	_col_rect(110.5, 34, 115, 54, 0, 20)
 	_col_rect(105.5, 34, 110.5, 54, 6.0, 20)
 	# the flood wall along z 55 with three gates; the main one stands open
-	var gaps := [[72.0, 76.0], [104.0, 112.0], [141.0, 145.0]]
+	# gaps sit on the 4 m panel grid, or the panels leave a gap wider than the
+	# gate and its colliders turn into invisible walls
+	var gaps := [[72.0, 76.0], [104.0, 112.0], [140.0, 144.0]]
 	var x := 48.0
 	var k := 0
 	while x < 166.0:
@@ -242,22 +244,25 @@ func _add_docks() -> void:
 				blocked = true
 		if not blocked:
 			var part: String = ["floodwall", "floodwall", "floodwall_graf_a", "floodwall", "floodwall_graf_b", "floodwall"][k % 6]
+			if x == 144.0:
+				part = "floodwall"    # filled-in panel by the east gate: keeps the graffiti where it was
+			else:
+				k += 1
 			_put(part, Vector3(x + 2.0, 0, 55), 0.0)
-			k += 1
 		x += 4.0
 	_col_rect(48, 54.6, 72, 55.4, 0, 3)
 	_col_rect(76, 54.6, 104, 55.4, 0, 3)
-	_col_rect(112, 54.6, 141, 55.4, 0, 3)
-	_col_rect(145, 54.6, 166, 55.4, 0, 3)
+	_col_rect(112, 54.6, 140, 55.4, 0, 3)
+	_col_rect(144, 54.6, 168, 55.4, 0, 3)    # the last panel ends at 168
 	for gp in gaps:
 		for gx in [gp[0] - 0.45, gp[1] + 0.45]:
 			_put("floodwall_post", Vector3(gx, 0, 55))
 			_col_rect(gx - 0.45, 54.5, gx + 0.45, 55.5, 0, 3.6)
 	_put("floodwall_gate_8m", Vector3(103.6, 0, 55.4))    # slid back behind the wall
 	_put("floodwall_gate_4m", Vector3(74, 0, 55))          # the side gates are shut
-	_put("floodwall_gate_4m", Vector3(143, 0, 55))
+	_put("floodwall_gate_4m", Vector3(142, 0, 55))
 	_col_rect(72, 54.9, 76, 55.1, 0, 3)
-	_col_rect(141, 54.9, 145, 55.1, 0, 3)
+	_col_rect(140, 54.9, 144, 55.1, 0, 3)
 	# cranes on the quay, jibs out over the river
 	for c in [[78.0, 0.3], [118.0, -0.4], [146.0, 0.15]]:
 		_put("crane_portal", Vector3(c[0], 0, 28))
