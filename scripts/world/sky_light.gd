@@ -2,6 +2,7 @@ class_name SkyLight
 ## Daylight for the foggy city: a low, warm sun that casts soft shadows, a
 ## cool ambient fill so shadows stay blue-grey, an overcast sky with a hazy
 ## sun glow, and distance fog that eats everything past ~60 m.
+## DayNight (day_night.gd) moves the sun and recolours all of it by the hour.
 
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
 
@@ -47,4 +48,7 @@ static func build(parent: Node) -> DirectionalLight3D:
 	sun.shadow_bias = 0.06
 	sun.shadow_normal_bias = 1.5
 	parent.add_child(sun)
+	# the sun, fog and sky then follow the clock (these constants are 16:00)
+	parent.add_child(DayNight.new(env, sun, sky_mat))
+	parent.add_child(StreetLights.new())
 	return sun

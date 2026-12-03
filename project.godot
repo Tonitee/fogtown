@@ -32,3 +32,18 @@ textures/canvas_textures/default_texture_filter=0
 anti_aliasing/quality/msaa_3d=0
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
+
+[shader_globals]
+
+night_glow={
+"type": "float",
+"value": 0.0
+}
+window_share={
+"type": "float",
+"value": 0.5
+}
+world_fog={
+"type": "color",
+"value": Color(0.5, 0.51, 0.53, 1)
+}
