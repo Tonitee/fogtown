@@ -29,6 +29,8 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 		if anim.has_animation(anim_name):
 			anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	anim.play("idle")
+	# everyone breathes on their own clock
+	anim.seek(randf() * anim.current_animation_length, true)
 
 	var sk: Skeleton3D = hero.find_children("*", "Skeleton3D", true, false)[0]
 	# Modifiers run in child order: carry the gun, then aim over it, then reload.

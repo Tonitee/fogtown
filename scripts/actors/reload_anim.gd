@@ -220,6 +220,12 @@ func _punch(arms: ReloadArms) -> void:
 	arms.right_pole = Vector3(1.0, -1.0, -0.4)
 	arms.left_target = GUARD_LEFT
 	arms.left_pole = Vector3(-1.0, -1.0, -0.4)
+	# the punch comes from the hips: a small wind-up, then the trunk turns
+	# the right shoulder through and leans into it, and recovers
+	var turn := -0.10 * smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.12, 0.32, u)) \
+		+ 0.38 * smoothstep(0.12, 0.32, u) * (1.0 - smoothstep(0.5, 1.0, u))
+	var lean := 0.12 * smoothstep(0.12, 0.32, u) * (1.0 - smoothstep(0.5, 1.0, u))
+	(_body.flinch as HitFlinch).drive = Vector3(lean, turn, 0.0)
 	if _once("hit", u >= 0.32):
 		struck.emit()
 
@@ -297,6 +303,8 @@ func _drop_mag() -> void:
 
 func _reset_parts() -> void:
 	_release_held()
+	if _body and _body.has("flinch"):
+		(_body.flinch as HitFlinch).drive = Vector3.ZERO
 	if _gun == null:
 		return
 	var mag := _part("Mag")

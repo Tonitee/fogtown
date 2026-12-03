@@ -10,6 +10,9 @@ const DAMPING := 15.0
 
 ## Current offset (x = pitch back+, y = twist, z = side lean) and its speed.
 var _off := Vector3.ZERO
+## Extra trunk rotation driven directly by actions such as a punch
+## (x = bend forward, y = turn left/right shoulder forward, z = side), radians.
+var drive := Vector3.ZERO
 var _vel := Vector3.ZERO
 var _ids := {}
 
@@ -30,7 +33,7 @@ func _process_modification() -> void:
 	dt = minf(dt, 0.05)
 	_vel += (-STIFFNESS * _off - DAMPING * _vel) * dt
 	_off += _vel * dt
-	if _off.length() < 0.001 and _vel.length() < 0.01:
+	if _off.length() < 0.001 and _vel.length() < 0.01 and drive.length() < 0.001:
 		return
 	if _ids.is_empty():
 		for n in ["spine", "chest", "neck", "head"]:
@@ -43,5 +46,5 @@ func _process_modification() -> void:
 			continue
 		var q := sk.get_bone_pose_rotation(b)
 		# bone local axes on this rig: x = pitch (+ forward), y = twist, z = side
-		var add := Quaternion.from_euler(Vector3(-_off.x, _off.y, _off.z) * w)
+		var add := Quaternion.from_euler((Vector3(-_off.x, _off.y, _off.z) + drive) * w)
 		sk.set_bone_pose_rotation(b, q * add)

@@ -438,17 +438,29 @@ def make_armature(name="hero"):
 # (shins: -X bends the knee), +Z on upper_arm.L / -Z on upper_arm.R lifts the
 # arm out to the side, +X on a foot lifts the toe. hips "loc" is (side, up, fwd).
 def pose_idle(p):
-    s = math.sin(p)
+    """Standing at ease: weight on the right leg (left knee soft, hip
+    dropped), slow breathing, a slow sway over the standing foot and the
+    head looking round now and then. Arms hang relaxed, the elbows a touch
+    bent, not mirrored."""
+    s = math.sin(p)                       # one breath per loop (2.4 s)
+    sway = math.sin(p * 0.5)              # slower sway: one per two loops? kept loopable
+    look = math.sin(p * 0.5) * math.sin(p * 0.5)
     return {
-        "hips": {"loc": (0, 0.003 * s, 0)},
-        "chest": {"rot": (0.025 * s, 0, 0)},
-        "head": {"rot": (-0.03 * s, 0.04 * math.sin(p * 0.5), 0)},
-        "upper_arm.L": {"rot": (0.03 * s, 0, 0.07)},
-        "upper_arm.R": {"rot": (0.03 * s, 0, -0.07)},
-        "forearm.L": {"rot": (0.16 + 0.03 * s, 0, 0)},
-        "forearm.R": {"rot": (0.16 + 0.03 * s, 0, 0)},
-        "thigh.L": {"rot": (0, 0, 0.03)},
-        "thigh.R": {"rot": (0, 0, -0.03)},
+        "hips": {"loc": (-0.025 - 0.006 * sway, 0.002 * s - 0.006, 0), "rot": (0.0, 0.03, -0.045)},
+        "spine": {"rot": (0.012 * s, -0.01, 0.03)},
+        "chest": {"rot": (0.02 * s, -0.02, 0.02)},
+        "neck": {"rot": (0.0, 0.0, -0.01)},
+        "head": {"rot": (-0.02 * s, 0.10 * look - 0.02, -0.02)},
+        "upper_arm.L": {"rot": (0.02 + 0.015 * s, 0, 0.06)},
+        "upper_arm.R": {"rot": (0.05 + 0.015 * s, 0, -0.08)},
+        "forearm.L": {"rot": (0.18 + 0.02 * s, 0, 0)},
+        "forearm.R": {"rot": (0.26 + 0.02 * s, 0, 0)},
+        "hand.L": {"rot": (0.05, 0, 0.05)},
+        "hand.R": {"rot": (0.08, 0, -0.05)},
+        "_ik": {
+            "R": {"ankle": (-0.115, 0.0, gait.ANKLE_H), "pitch": 0.0, "yaw": -0.08},   # standing leg
+            "L": {"ankle": (0.13, 0.07, gait.ANKLE_H), "pitch": 0.0, "yaw": 0.15},     # relaxed leg, a bit forward
+        },
     }
 
 
@@ -616,29 +628,39 @@ def pose_crouch_walk(p):
 
 
 def pose_jump(p):
-    # rising: lead knee driven up, trailing leg extended, arms thrown up and out
-    return {
-        "spine": {"rot": (-0.05, 0, 0)},
-        "head": {"rot": (-0.08, 0, 0)},
-        "thigh.L": {"rot": (1.05, 0, 0.05)}, "shin.L": {"rot": (-1.35, 0, 0)}, "foot.L": {"rot": (0.2, 0, 0)},
-        "thigh.R": {"rot": (-0.25, 0, -0.04)}, "shin.R": {"rot": (-0.55, 0, 0)}, "foot.R": {"rot": (-0.35, 0, 0)},
-        "upper_arm.L": {"rot": (-0.45, 0, 0.55)}, "upper_arm.R": {"rot": (0.85, 0, -0.45)},
-        "forearm.L": {"rot": (0.55, 0, 0)}, "forearm.R": {"rot": (0.75, 0, 0)},
+    """Take-off and rise: legs fully extended off the toes, arms driven up to
+    chest height, then the knees draw up a little as he rises."""
+    t = p / (2 * math.pi)
+    u = math.sin(min(1.0, t / 0.7) * math.pi / 2) ** 2           # 0 push-off -> 1 tucked
+    out = {
+        "spine": {"rot": (0.04 * u, 0, 0)},
+        "chest": {"rot": (-0.04 + 0.06 * u, 0, 0)},
+        "head": {"rot": (-0.05 * (1 - u), 0, 0)},
     }
+    for side, k, lead in (("L", 1, 1.0), ("R", -1, 0.65)):
+        out[f"thigh.{side}"] = {"rot": (-0.08 + 0.62 * lead * u, 0, 0.04 * k)}
+        out[f"shin.{side}"] = {"rot": (-0.08 - 0.95 * lead * u, 0, 0)}
+        out[f"foot.{side}"] = {"rot": (-0.55 + 0.45 * u, 0, 0)}         # toes pointed off the ground
+        out[f"upper_arm.{side}"] = {"rot": (0.85 - 0.30 * u, 0, (0.12 + 0.08 * u) * k)}
+        out[f"forearm.{side}"] = {"rot": (0.45 + 0.15 * u, 0, 0)}
+    return out
 
 
 def pose_fall(p):
-    # coming down: legs reach for the ground, arms out for balance, slow flail
+    """Coming down: legs reach for the ground with soft knees, arms a little
+    out and forward for balance, small corrections, no flailing."""
     s = math.sin(p)
-    return {
+    out = {
         "spine": {"rot": (0.06, 0, 0)},
-        "head": {"rot": (0.10, 0, 0)},
-        "thigh.L": {"rot": (0.55 + 0.06 * s, 0, 0.06)}, "shin.L": {"rot": (-0.75, 0, 0)}, "foot.L": {"rot": (0.15, 0, 0)},
-        "thigh.R": {"rot": (0.20 - 0.06 * s, 0, -0.06)}, "shin.R": {"rot": (-0.45, 0, 0)}, "foot.R": {"rot": (0.10, 0, 0)},
-        "upper_arm.L": {"rot": (0.25 + 0.15 * s, 0, 0.75 + 0.10 * s)},
-        "upper_arm.R": {"rot": (0.25 - 0.15 * s, 0, -0.75 + 0.10 * s)},
-        "forearm.L": {"rot": (0.45, 0, 0)}, "forearm.R": {"rot": (0.45, 0, 0)},
+        "head": {"rot": (0.08, 0, 0)},
     }
+    for side, k, lead in (("L", 1, 1.0), ("R", -1, 0.6)):
+        out[f"thigh.{side}"] = {"rot": (0.15 + 0.22 * lead + 0.03 * s * k, 0, 0.06 * k)}
+        out[f"shin.{side}"] = {"rot": (-0.30 - 0.20 * lead, 0, 0)}
+        out[f"foot.{side}"] = {"rot": (0.12, 0, 0)}
+        out[f"upper_arm.{side}"] = {"rot": (0.35 + 0.04 * s * k, 0, (0.40 + 0.04 * s) * k)}
+        out[f"forearm.{side}"] = {"rot": (0.40, 0, 0)}
+    return out
 
 
 def pose_land(p):
