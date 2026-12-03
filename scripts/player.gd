@@ -150,6 +150,7 @@ var _land_hard := false          # big drop: slows you down for a moment
 var _cam_h := 1.55
 var _lean := Vector2.ZERO        # (pitch, roll) of the body from speed and turns
 var _prev_heading := 0.0
+var _hit_dir := Vector3.FORWARD    # which way the last hit travelled (picks the death fall)
 var _prev_speed := 0.0
 
 
@@ -903,6 +904,11 @@ func apply_damage(amount: float, info: Dictionary) -> Dictionary:
 	var from_pos: Vector3 = src.global_position if src else global_position
 	damaged.emit(amount, from_pos, info.get("kind", "bullet"))
 	Sfx.play(self, "hurt", null, -3.0)
+	_hit_dir = global_position - from_pos
+	_hit_dir.y = 0.0
+	if _hit_dir.length() < 0.01:
+		_hit_dir = _visual.global_basis.z
+	Humanoid.flinch(_body, _hit_dir, amount / 12.0)
 	if health <= 0.0:
 		health = 0.0
 		_die()
@@ -920,11 +926,10 @@ func _die() -> void:
 		menu.close_menu()
 	_body.arms.influence = 0.0
 	_body.carry.influence = 0.0
-	_anim.play("idle", 0.1)
-	_anim.speed_scale = 0.0
-	var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_body.root, "rotation:x", deg_to_rad(80), 0.6)
-	tw.parallel().tween_property(_body.root, "position:y", 0.25, 0.6)
+	# legs give way and he goes down away from the shot
+	_body.root.rotation.y = 0.0
+	_anim.speed_scale = 1.0
+	_anim.play(Humanoid.death_clip(_body, _hit_dir), 0.08)
 	died.emit()
 
 

@@ -67,7 +67,9 @@ func _set_flash(c: Color) -> void:
 		_body.material.set_shader_parameter("flash", c)
 
 
-func _on_hurt(_info: Dictionary) -> void:
+func _on_hurt(info: Dictionary) -> void:
+	if info.has("direction"):
+		Humanoid.flinch(_body, info.direction, 1.0)
 	if state != State.COMBAT and player:
 		state = State.COMBAT
 		_last_known = player.global_position
@@ -222,10 +224,11 @@ func _animate(speed: float) -> void:
 func _on_death(info: Dictionary) -> void:
 	_body.arms.influence = 0.0
 	_body.carry.influence = 0.0
-	_body.anim.speed_scale = 0.0
-	var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_body.root, "rotation:x", deg_to_rad(-85), 0.55)
-	tw.parallel().tween_property(_body.root, "position:y", 0.2, 0.55)
+	var travel: Vector3 = info.get("direction", -_body.root.global_basis.z)
+	travel.y = 0.0
+	(_body.root.get_child(0) as Node3D).rotation.y = PI
+	_body.anim.speed_scale = 1.0
+	_body.anim.play(Humanoid.death_clip(_body, travel), 0.08)
 	# The gun falls where it stood, with what was left in the magazine
 	# plus a spare magazine or two (guess).
 	var data: Dictionary = Weapons.BY_ID[weapon_id]

@@ -703,6 +703,125 @@ def _stand():
     }
 
 
+# ---------------------------------------------------------------- deaths
+# Shot dead, the body doesn't topple like a plank: the legs give way first,
+# the knees fold, the hips drop and only then does the trunk go over, limp.
+# die_back: hit from the front, a stagger back, sits down hard and falls flat
+# on his back. die_fwd: hit from behind, pitches forward onto his knees and
+# then face down. One-shot clips; the game holds the last frame.
+DOWN = 0.80          # hips drop to lie on the street (hips joint 0.92 -> ~0.12)
+
+
+def _limp_arms(out, fwd, out_l, out_r, elbow=0.35):
+    out["upper_arm.L"] = {"rot": (fwd, 0, out_l)}
+    out["upper_arm.R"] = {"rot": (fwd, 0, -out_r)}
+    out["forearm.L"] = {"rot": (elbow, 0, 0)}
+    out["forearm.R"] = {"rot": (elbow + 0.15, 0, 0)}
+    return out
+
+
+DIE_BACK_KEYS = [
+    (0.0, _stand()),
+    # the hit: chest and head snap back, arms jerk up and out
+    (0.08, _limp_arms({
+        "hips": {"loc": (0, -0.01, -0.03), "rot": (-0.06, 0, 0)},
+        "spine": {"rot": (-0.12, 0, 0)}, "chest": {"rot": (-0.18, 0.05, 0)},
+        "neck": {"rot": (-0.15, 0, 0)}, "head": {"rot": (-0.25, 0, 0)},
+        "thigh.L": {"rot": (0.06, 0, 0.03)}, "thigh.R": {"rot": (0.06, 0, -0.03)},
+    }, 0.35, 0.35, 0.30)),
+    # staggers half a step back on the right foot
+    (0.26, _limp_arms({
+        "hips": {"loc": (0, -0.06, -0.12), "rot": (-0.04, 0.05, 0.03)},
+        "spine": {"rot": (-0.05, 0, 0)}, "chest": {"rot": (-0.10, 0.08, 0)},
+        "neck": {"rot": (-0.05, 0, 0)}, "head": {"rot": (-0.12, 0.10, 0.05)},
+        "thigh.L": {"rot": (0.30, 0, 0.04)}, "shin.L": {"rot": (-0.35, 0, 0)}, "foot.L": {"rot": (0.0, 0, 0)},
+        "thigh.R": {"rot": (-0.28, 0, -0.04)}, "shin.R": {"rot": (-0.30, 0, 0)}, "foot.R": {"rot": (0.45, 0, 0)},
+    }, 0.20, 0.30, 0.25)),
+    # legs give way: knees fold, he drops straight down into a squat
+    (0.50, _limp_arms({
+        "hips": {"loc": (0.02, -0.46, -0.16), "rot": (0.10, 0.06, 0.05)},
+        "spine": {"rot": (0.12, 0, 0)}, "chest": {"rot": (0.10, 0.05, 0.04)},
+        "neck": {"rot": (0.15, 0, 0)}, "head": {"rot": (0.20, 0.15, 0.10)},
+        "thigh.L": {"rot": (1.30, 0, 0.18)}, "shin.L": {"rot": (-1.85, 0, 0)}, "foot.L": {"rot": (0.45, 0, 0)},
+        "thigh.R": {"rot": (1.05, 0, -0.20)}, "shin.R": {"rot": (-1.70, 0, 0)}, "foot.R": {"rot": (0.55, 0, 0)},
+    }, 0.30, 0.25, 0.20, 0.4)),
+    # sat down hard on the street, trunk starting to go back
+    (0.68, _limp_arms({
+        "hips": {"loc": (0.02, -0.74, -0.34), "rot": (-0.35, 0.06, 0.06)},
+        "spine": {"rot": (0.05, 0, 0)}, "chest": {"rot": (0.0, 0.05, 0.04)},
+        "neck": {"rot": (0.10, 0, 0)}, "head": {"rot": (0.15, 0.20, 0.10)},
+        "thigh.L": {"rot": (0.95, 0, 0.25)}, "shin.L": {"rot": (-1.10, 0, 0)}, "foot.L": {"rot": (0.25, 0, 0)},
+        "thigh.R": {"rot": (0.75, 0, -0.25)}, "shin.R": {"rot": (-0.95, 0, 0)}, "foot.R": {"rot": (0.20, 0, 0)},
+    }, 0.10, 0.45, 0.40, 0.3)),
+    # back hits the ground, the head knocks back last
+    (0.86, _limp_arms({
+        "hips": {"loc": (0.02, -DOWN, -0.40), "rot": (-1.40, 0.04, 0.06)},
+        "spine": {"rot": (-0.05, 0, 0)}, "chest": {"rot": (-0.08, 0.04, 0.03)},
+        "neck": {"rot": (-0.10, 0, 0)}, "head": {"rot": (-0.25, 0.35, 0.10)},
+        "thigh.L": {"rot": (0.20 - 1.40 + 1.57, 0, 0.22)}, "shin.L": {"rot": (-0.65, 0, 0)}, "foot.L": {"rot": (0.20, 0, 0)},
+        "thigh.R": {"rot": (0.05 - 1.40 + 1.57, 0, -0.22)}, "shin.R": {"rot": (-0.40, 0, 0)}, "foot.R": {"rot": (0.15, 0, 0)},
+    }, -0.20, 0.85, 0.65, 0.35)),
+    # settles: limp, knees sag, head rolls to the side
+    (1.0, _limp_arms({
+        "hips": {"loc": (0.02, -DOWN - 0.01, -0.41), "rot": (-1.52, 0.03, 0.05)},
+        "spine": {"rot": (-0.02, 0, 0)}, "chest": {"rot": (-0.04, 0.03, 0.02)},
+        "neck": {"rot": (0.05, 0, 0)}, "head": {"rot": (0.0, 0.75, 0.12)},
+        "thigh.L": {"rot": (0.12 - 1.52 + 1.57, 0, 0.20)}, "shin.L": {"rot": (-0.30, 0, 0)}, "foot.L": {"rot": (0.35, 0.1, 0)},
+        "thigh.R": {"rot": (0.22 - 1.52 + 1.57, 0, -0.26)}, "shin.R": {"rot": (-0.55, 0, 0)}, "foot.R": {"rot": (0.40, -0.1, 0)},
+    }, -0.25, 1.00, 0.70, 0.25)),
+]
+
+DIE_FWD_KEYS = [
+    (0.0, _stand()),
+    # hit from behind: chest and head thrown forward, arms fly back
+    (0.08, _limp_arms({
+        "hips": {"loc": (0, -0.01, 0.04), "rot": (0.05, 0, 0)},
+        "spine": {"rot": (0.15, 0, 0)}, "chest": {"rot": (0.20, -0.05, 0)},
+        "neck": {"rot": (0.15, 0, 0)}, "head": {"rot": (0.25, 0, 0)},
+    }, -0.30, 0.25, 0.25)),
+    # stumbles forward a step
+    (0.25, _limp_arms({
+        "hips": {"loc": (0, -0.08, 0.14), "rot": (0.15, -0.05, 0)},
+        "spine": {"rot": (0.20, 0, 0)}, "chest": {"rot": (0.15, -0.06, 0)},
+        "neck": {"rot": (0.10, 0, 0)}, "head": {"rot": (0.15, -0.1, 0)},
+        "thigh.L": {"rot": (0.55 + 0.15, 0, 0.04)}, "shin.L": {"rot": (-0.45, 0, 0)}, "foot.L": {"rot": (-0.1, 0, 0)},
+        "thigh.R": {"rot": (-0.25 + 0.15, 0, -0.04)}, "shin.R": {"rot": (-0.35, 0, 0)}, "foot.R": {"rot": (0.45, 0, 0)},
+    }, -0.10, 0.15, 0.15, 0.3)),
+    # knees buckle and hit the street
+    (0.52, _limp_arms({
+        "hips": {"loc": (0, -0.40, 0.10), "rot": (0.30, -0.04, 0.03)},
+        "spine": {"rot": (0.25, 0, 0)}, "chest": {"rot": (0.20, -0.05, 0)},
+        "neck": {"rot": (0.10, 0, 0)}, "head": {"rot": (0.25, -0.1, 0)},
+        "thigh.L": {"rot": (0.10 + 0.30, 0, 0.10)}, "shin.L": {"rot": (-1.60, 0, 0)}, "foot.L": {"rot": (-0.35, 0, 0)},
+        "thigh.R": {"rot": (0.05 + 0.30, 0, -0.10)}, "shin.R": {"rot": (-1.55, 0, 0)}, "foot.R": {"rot": (-0.40, 0, 0)},
+    }, 0.05, 0.15, 0.15, 0.3)),
+    # trunk goes over forward from the knees
+    (0.78, _limp_arms({
+        "hips": {"loc": (0, -0.58, 0.22), "rot": (0.95, -0.04, 0.05)},
+        "spine": {"rot": (0.15, 0, 0)}, "chest": {"rot": (0.10, -0.05, 0)},
+        "neck": {"rot": (-0.10, 0, 0)}, "head": {"rot": (-0.15, -0.3, 0)},
+        "thigh.L": {"rot": (-0.35 + 0.95, 0, 0.10)}, "shin.L": {"rot": (-1.00, 0, 0)}, "foot.L": {"rot": (-0.45, 0, 0)},
+        "thigh.R": {"rot": (-0.40 + 0.95, 0, -0.10)}, "shin.R": {"rot": (-0.90, 0, 0)}, "foot.R": {"rot": (-0.45, 0, 0)},
+    }, 0.45, 0.30, 0.25, 0.4)),
+    # face down, legs slid back straight, head turned to the side
+    (1.0, _limp_arms({
+        "hips": {"loc": (0.02, -DOWN - 0.02, 0.36), "rot": (1.50, -0.03, 0.05)},
+        "spine": {"rot": (0.02, 0, 0)}, "chest": {"rot": (0.02, -0.03, 0.02)},
+        "neck": {"rot": (-0.20, 0, 0)}, "head": {"rot": (-0.10, -0.85, 0.10)},
+        "thigh.L": {"rot": (-1.57 + 1.50 + 0.04, 0, 0.12)}, "shin.L": {"rot": (-0.20, 0, 0)}, "foot.L": {"rot": (-0.75, 0, 0)},
+        "thigh.R": {"rot": (-1.57 + 1.50 + 0.10, 0, -0.16)}, "shin.R": {"rot": (-0.35, 0, 0)}, "foot.R": {"rot": (-0.70, 0, 0)},
+    }, 0.15, 0.35, 0.55, 0.30)),
+]
+
+
+def pose_die_back(p):
+    return _blend_keys(DIE_BACK_KEYS, p / (2 * math.pi))
+
+
+def pose_die_fwd(p):
+    return _blend_keys(DIE_FWD_KEYS, p / (2 * math.pi))
+
+
 CAR_IN_KEYS = [
     (0.0, _stand()),
     # weight onto the left foot, right knee comes up, head starts to duck
@@ -837,6 +956,7 @@ ANIMS = [
     ("strafe_r", mirrored(_STRAFE_L), _STRAFE_SECS),
     ("strafe_fr", mirrored(_STRAFE_FL), _STRAFE_SECS),
     ("jump", pose_jump, 0.5), ("fall", pose_fall, 0.8), ("land", pose_land, 0.4),
+    ("die_back", pose_die_back, 1.5), ("die_fwd", pose_die_fwd, 1.5),
     ("car_door", pose_car_door, 0.7), ("car_in", pose_car_in, 1.4), ("car_in_p", pose_car_in_p, 1.4),
     ("car_sit", pose_car_sit, 2.4),
 ]

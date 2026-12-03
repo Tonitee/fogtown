@@ -8,7 +8,7 @@ const PSX_TEXTURED := preload("res://shaders/psx_textured.gdshader")
 const PSX := preload("res://shaders/psx.gdshader")
 
 
-## Returns {root, anim, skeleton, carry, arms, reload_arms, material, hand_r, hand_l, head}.
+## Returns {root, anim, skeleton, carry, arms, reload_arms, flinch, material, hand_r, hand_l, head}.
 ## `scene` swaps in another body built on the same skeleton and animations
 ## (e.g. models/gangster/gangster.glb from tools/hero/build_gangster.py).
 static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SCENE) -> Dictionary:
@@ -43,6 +43,10 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	reload_arms.influence = 0.0
 	sk.add_child(reload_arms)
 
+	# Last: bullet hits jolt the trunk on top of everything else.
+	var flinch := HitFlinch.new()
+	sk.add_child(flinch)
+
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand.R"
 	sk.add_child(hand)
@@ -53,7 +57,7 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	head.bone_name = "head"
 	sk.add_child(head)
 
-	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "reload_arms": reload_arms, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
+	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "reload_arms": reload_arms, "flinch": flinch, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
 
 
 ## Aiming footwork, one clip per 45 degrees of travel, counter-clockwise from
@@ -90,6 +94,21 @@ static func play_loco(anim: AnimationPlayer, clip: String, blend: float) -> void
 	anim.play(clip, blend)
 	if phase > 0.0:
 		anim.seek(phase * anim.current_animation_length, true)
+
+
+## Bullet hit: jolt the trunk. `travel` = world direction the shot moves.
+static func flinch(body: Dictionary, travel: Vector3, strength := 1.0) -> void:
+	var root: Node3D = body.root
+	var local := root.global_basis.orthonormalized().inverse() * travel
+	# root faces -Z: his forward = -z, his right = +x
+	(body.flinch as HitFlinch).hit(Vector3(local.x, 0, -local.z), strength)
+
+
+## One of the death clips, falling away from the shot.
+static func death_clip(body: Dictionary, travel: Vector3) -> String:
+	var root: Node3D = body.root
+	var local := root.global_basis.orthonormalized().inverse() * travel
+	return "die_fwd" if local.z < 0.0 else "die_back"
 
 
 static func psx_mat(color: Color) -> ShaderMaterial:
