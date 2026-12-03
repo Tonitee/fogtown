@@ -278,11 +278,28 @@ def build_body():
     ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark"])
 
     # --- torso: jacket over the jeans
-    loft("hips", (0, 0, 0.80), (0, 0, 1.0), [
-        (0.0, 0.150, 0.096), (0.2, 0.165, 0.104), (0.2, 0.202, 0.142), (0.55, 0.198, 0.140),
-        (1.0, 0.198, 0.140),
-    ], sides=10, bands=["denim", "jacket_dark", "jacket_dark", "jacket"], cap0="denim_dark",
-       ring_weights={4: WAIST})
+    # jeans seat and waistband, a separate layer inside the jacket
+    loft("hips", (0, 0, 0.78), (0, 0, 0.97), [
+        (0.0, 0.150, 0.096), (0.30, 0.172, 0.112), (1.0, 0.184, 0.126),
+    ], sides=10, bands=["denim", "denim"], cap0="denim_dark")
+    # jacket skirt: an open hem turned under, with a dark lining inside. The
+    # lower edge follows the thighs a little (each side its own leg, smoothly)
+    # so a long stride swings the hem instead of the thighs poking through.
+    hem_z, hip_z = 0.84, 0.92
+
+    def jacket_w(phi, ri):
+        z = (0.928, 0.84, 0.84, 0.904, 1.0)[ri]
+        k = 0.6 * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem_z)))
+        if k <= 0.02:
+            return None
+        sn = math.sin(phi)
+        wl = 0.5 + 0.5 * math.copysign(min(1.0, abs(sn) * 3.2), sn)
+        return {"hips": 1 - k, "thigh.L": k * wl, "thigh.R": k * (1 - wl)}
+    loft("hips", (0, 0, hem_z), (0, 0, 1.0), [
+        (0.55, 0.188, 0.128), (0.0, 0.190, 0.130),             # lining, then the turned lip
+        (0.0, 0.204, 0.144), (0.40, 0.199, 0.141), (1.0, 0.198, 0.140),
+    ], sides=10, bands=["jacket_dark", "jacket_dark", "jacket_dark", "jacket"],
+       ring_weights={4: WAIST}, wfun=jacket_w)
     loft("spine", (0, 0, 1.0), (0, 0, 1.20), [(0, 0.198, 0.140), (0.5, 0.202, 0.143, 0, -0.002),
                                              (1, 0.205, 0.145, 0, -0.004)],
          sides=10, bands=["jacket", "jacket"], ring_weights={0: WAIST, 2: RIBS})
@@ -316,8 +333,9 @@ def build_body():
            cap0="jacket_panel")
         loft(f"forearm.{side}", el + (el - wr) * 0.06, wr, [
             (0.0, 0.068, 0.070), (0.25, 0.073, 0.076, 0, -0.004), (0.80, 0.058, 0.060),
-            (0.80, 0.064, 0.066), (0.90, 0.063, 0.065), (0.90, 0.030, 0.030),
-        ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark", "jacket_dark"])
+            (0.80, 0.064, 0.066), (0.90, 0.063, 0.065), (0.90, 0.052, 0.054), (0.74, 0.052, 0.054),
+        ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark", "jacket_dark", "jacket_dark"])
+        # (open cuff: the lip turns in and a lining runs back up the sleeve)
         # elbow plug, so a bent arm has no hole at the joint
         dn = (wr - el).normalized()
         loft(f"forearm.{side}", el - dn * 0.055, el + dn * 0.05, [
@@ -349,14 +367,17 @@ def build_body():
         hp, kn = BONE_POS[f"thigh.{side}"]
         _, an = BONE_POS[f"shin.{side}"]
         loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
-            (0.0, 0.110, 0.108), (0.2, 0.114, 0.112, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
+            # top of the thigh slimmer: it sits inside the jacket hem, and a wide
+            # hip would poke out through the jacket's sides in a long stride
+            (0.0, 0.096, 0.100), (0.2, 0.104, 0.108, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
             (0.8, 0.094, 0.094), (1.0, 0.088, 0.090, 0, 0.006),
         ], sides=8, bands=["denim", "denim", "denim", "denim"])
         loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [
             (0.0, 0.088, 0.092, 0, 0.008), (0.08, 0.090, 0.094, 0, 0.011),         # knee
             (0.30, 0.086, 0.094, 0, -0.007), (0.60, 0.080, 0.082),                # calf
             (0.93, 0.086, 0.088), (1.0, 0.089, 0.092),
-        ], sides=8, bands=["denim", "denim", "denim", "denim", "denim_dark"], cap1="denim_dark")
+            (1.0, 0.079, 0.082), (0.82, 0.079, 0.082),       # open hem: lip turns in, lining up inside
+        ], sides=8, bands=["denim", "denim", "denim", "denim", "denim_dark", "denim_dark", "denim_dark"])
         # knee plug: a rounded block that fills the gap when the knee bends
         loft(f"shin.{side}", kn + Vector((0, 0, 0.06)), kn + Vector((0, 0, -0.05)), [
             (0.0, 0.070, 0.070), (0.45, 0.090, 0.094, 0, 0.004), (1.0, 0.084, 0.088),
