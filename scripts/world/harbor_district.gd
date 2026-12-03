@@ -26,6 +26,11 @@ const SURFACE_Y := 0.045
 const VIEW := 110.0
 ## Where the promenade ends and the cobbles begin (railing and lamps here).
 const QUAY_RAIL_Z := 26.0           # big buildings stay drawn a bit further than street props
+## The riverside bike lane, between the promenade's trees and the shore road.
+const LANE_X0 := 27.8
+const LANE_X1 := 29.8
+const LANE_Z0 := 70.0
+const LANE_Z1 := 158.0
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
 const WH_COLORS := [Color8(222, 206, 170), Color8(214, 178, 116), Color8(206, 162, 142), Color8(170, 178, 180)]
@@ -186,9 +191,38 @@ func _add_streets() -> void:
 	_kerb_ew(36, 160, 156.1)
 	# power station yard and coal heap ground, the riverside promenade
 	_slab(18, 22, 48, 70, lot, SURFACE_Y)
-	_slab(18, 70, 30, 160, lot, SURFACE_Y)
+	_slab(18, 70, LANE_X0, 160, lot, SURFACE_Y)
+	_slab(LANE_X1, 70, 30, 160, lot, SURFACE_Y)
+	_slab(LANE_X0, LANE_Z1, LANE_X1, 160, lot, SURFACE_Y)
 	var path := _ground_mat("sidewalk", Vector2(3, 3))
 	_slab(20, 70, 23, 160, path, SURFACE_Y + 0.045)
+	_add_bike_lane()
+
+
+## The riverside bike lane (Antonio: on the waterfront, between the road and
+## the park, like the one along Porto Alegre's Orla): 2 m, two-way, painted
+## red, down the promenade between the shore road's kerb and the tree line.
+## Laid in 4 m pieces at the same height as the ground beside it (no
+## overlapping slabs, so nothing z-fights); every sixth piece carries the
+## bike symbol and arrows.
+func _add_bike_lane() -> void:
+	var w := LANE_X1 - LANE_X0
+	var off := Vector2(-(LANE_X0 + ORIGIN.x) / w, -(LANE_Z0 + ORIGIN.z) / 4.0)
+	var plain := _ground_mat("bike_lane", Vector2(w, 4), off)
+	var mark := _ground_mat("bike_lane_mark", Vector2(w, 4), off)
+	var i := 0
+	var z := LANE_Z0
+	while z < LANE_Z1 - 0.01:
+		_slab(LANE_X0, z, LANE_X1, minf(z + 4.0, LANE_Z1), mark if i % 6 == 1 else plain, SURFACE_Y)
+		z += 4.0
+		i += 1
+	# bike-share docks on the park side, in gaps between the trees, posts on
+	# the park side and the bikes nosed out toward the lane
+	for dz in [84.5, 140.5]:
+		var dock := BikeDock.new(3, 2)
+		dock.position = Vector3(24.4, SURFACE_Y, dz)
+		dock.rotation.y = PI / 2
+		add_child(dock)
 
 
 # ------------------------------------------------------------------ docks
