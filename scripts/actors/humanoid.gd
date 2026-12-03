@@ -8,7 +8,7 @@ const PSX_TEXTURED := preload("res://shaders/psx_textured.gdshader")
 const PSX := preload("res://shaders/psx.gdshader")
 
 
-## Returns {root, anim, skeleton, carry, arms, reload_arms, material, hand_r, hand_l, head}.
+## Returns {root, anim, skeleton, carry, arms, reload_arms, flinch, material, hand_r, hand_l, head}.
 ## `scene` swaps in another body built on the same skeleton and animations
 ## (e.g. models/gangster/gangster.glb from tools/hero/build_gangster.py).
 static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SCENE) -> Dictionary:
@@ -25,10 +25,12 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 		(mesh as MeshInstance3D).material_override = mat
 
 	var anim: AnimationPlayer = hero.find_child("AnimationPlayer", true, false)
-	for anim_name in ["idle", "walk", "run", "walk_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit"]:
+	for anim_name in ["idle", "walk", "run", "walk_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit"] + STRAFE_CLIPS:
 		if anim.has_animation(anim_name):
 			anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	anim.play("idle")
+	# everyone breathes on their own clock
+	anim.seek(randf() * anim.current_animation_length, true)
 
 	var sk: Skeleton3D = hero.find_children("*", "Skeleton3D", true, false)[0]
 	# Modifiers run in child order: carry the gun, then aim over it, then reload.
@@ -43,6 +45,10 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	reload_arms.influence = 0.0
 	sk.add_child(reload_arms)
 
+	# Last: bullet hits jolt the trunk on top of everything else.
+	var flinch := HitFlinch.new()
+	sk.add_child(flinch)
+
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand.R"
 	sk.add_child(hand)
@@ -53,7 +59,58 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	head.bone_name = "head"
 	sk.add_child(head)
 
-	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "reload_arms": reload_arms, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
+	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "reload_arms": reload_arms, "flinch": flinch, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
+
+
+## Aiming footwork, one clip per 45 degrees of travel, counter-clockwise from
+## straight ahead (tools/hero/build_hero.py). Every locomotion clip lands the
+## left foot at time 0, so switching keeps the stride phase.
+const STRAFE_CLIPS := ["strafe_f", "strafe_fl", "strafe_l", "strafe_bl", "strafe_b", "strafe_br", "strafe_r", "strafe_fr"]
+const LOCO_CLIPS := ["walk", "run", "walk_armed", "run_armed", "crouch_walk", "strafe_f", "strafe_fl", "strafe_l", "strafe_bl", "strafe_b", "strafe_br", "strafe_r", "strafe_fr"]
+
+
+## Direction of travel relative to where the body faces (radians, + = left).
+static func travel_angle(facing: Basis, velocity: Vector3) -> float:
+	var local := facing.orthonormalized().inverse() * velocity
+	return atan2(-local.x, -local.z)
+
+
+## Picks the strafe clip nearest the direction of travel. `residual` is the
+## leftover angle (at most 22.5 deg) to turn the legs by so the clip's steps
+## run exactly along the travel line and the feet stay planted.
+static func strafe_clip(facing: Basis, velocity: Vector3) -> Dictionary:
+	var a := travel_angle(facing, velocity)
+	var sector := int(round(a / (PI / 4.0)))
+	return {"anim": STRAFE_CLIPS[posmod(sector, 8)], "residual": a - sector * PI / 4.0}
+
+
+## Cross-fades to a clip; going from one walking clip to another picks up at
+## the same point of the stride instead of restarting it (no foot swap).
+static func play_loco(anim: AnimationPlayer, clip: String, blend: float) -> void:
+	if anim.current_animation == clip:
+		return
+	var from := anim.current_animation
+	var phase := 0.0
+	if from in LOCO_CLIPS and clip in LOCO_CLIPS and anim.current_animation_length > 0.0:
+		phase = anim.current_animation_position / anim.current_animation_length
+	anim.play(clip, blend)
+	if phase > 0.0:
+		anim.seek(phase * anim.current_animation_length, true)
+
+
+## Bullet hit: jolt the trunk. `travel` = world direction the shot moves.
+static func flinch(body: Dictionary, travel: Vector3, strength := 1.0) -> void:
+	var root: Node3D = body.root
+	var local := root.global_basis.orthonormalized().inverse() * travel
+	# root faces -Z: his forward = -z, his right = +x
+	(body.flinch as HitFlinch).hit(Vector3(local.x, 0, -local.z), strength)
+
+
+## One of the death clips, falling away from the shot.
+static func death_clip(body: Dictionary, travel: Vector3) -> String:
+	var root: Node3D = body.root
+	var local := root.global_basis.orthonormalized().inverse() * travel
+	return "die_fwd" if local.z < 0.0 else "die_back"
 
 
 static func psx_mat(color: Color) -> ShaderMaterial:

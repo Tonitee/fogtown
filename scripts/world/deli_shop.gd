@@ -27,6 +27,7 @@ var _serving := ""
 var _serve_t := 0.0
 var _serve_item: Node3D
 var _yaw := 0.0
+var _body_yaw := 0.0
 
 
 func _ready() -> void:
@@ -96,7 +97,11 @@ func _process(delta: float) -> void:
 		var local := global_basis.inverse() * to
 		want = clampf(atan2(-local.x, -local.z), -1.1, 1.1)
 	_yaw = lerp_angle(_yaw, want, minf(1.0, delta * 4.0))
-	(_body.root as Node3D).rotation.y = _yaw
+	# Eyes, head and chest turn first; only a big turn moves the feet.
+	var twist := clampf(_yaw, -0.7, 0.7)
+	_body_yaw = lerp_angle(_body_yaw, _yaw - twist, minf(1.0, delta * 1.5))
+	(_body.root as Node3D).rotation.y = _body_yaw
+	(_body.flinch as HitFlinch).drive.y = (_yaw - _body_yaw) / 1.1
 	if dist < GREET_RANGE and to.dot(fwd) > 0.5 and _greet_cd <= 0.0 and not player.dead:
 		_say("MORNING. TOAST'S HOT, COFFEE'S FRESH.")
 		_greet_cd = GREET_COOLDOWN

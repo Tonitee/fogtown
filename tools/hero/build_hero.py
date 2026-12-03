@@ -18,6 +18,7 @@ from mathutils import Vector
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 ROOT = os.path.abspath(ARGS[0] if ARGS and not ARGS[0].startswith("--") else ".")
 sys.path.insert(0, os.path.join(ROOT, "tools", "hero"))
+import gait  # noqa: E402
 from palette import swatch_uv, tile_rect, ATLAS, HEAD_Z0, HEAD_Z1  # noqa: E402
 
 ATLAS_PATH = os.path.join(ROOT, "models", "hero", "hero_atlas.png")
@@ -437,63 +438,71 @@ def make_armature(name="hero"):
 # (shins: -X bends the knee), +Z on upper_arm.L / -Z on upper_arm.R lifts the
 # arm out to the side, +X on a foot lifts the toe. hips "loc" is (side, up, fwd).
 def pose_idle(p):
-    s = math.sin(p)
+    """Standing at ease: weight on the right leg (left knee soft, hip
+    dropped), slow breathing, a slow sway over the standing foot and the
+    head looking round now and then. Arms hang relaxed, the elbows a touch
+    bent, not mirrored."""
+    s = math.sin(p)                       # one breath per loop (2.4 s)
+    sway = math.sin(p * 0.5)              # slower sway: one per two loops? kept loopable
+    look = math.sin(p * 0.5) * math.sin(p * 0.5)
     return {
-        "hips": {"loc": (0, 0.003 * s, 0)},
-        "chest": {"rot": (0.025 * s, 0, 0)},
-        "head": {"rot": (-0.03 * s, 0.04 * math.sin(p * 0.5), 0)},
-        "upper_arm.L": {"rot": (0.03 * s, 0, 0.07)},
-        "upper_arm.R": {"rot": (0.03 * s, 0, -0.07)},
-        "forearm.L": {"rot": (0.16 + 0.03 * s, 0, 0)},
-        "forearm.R": {"rot": (0.16 + 0.03 * s, 0, 0)},
-        "thigh.L": {"rot": (0, 0, 0.03)},
-        "thigh.R": {"rot": (0, 0, -0.03)},
+        "hips": {"loc": (-0.025 - 0.006 * sway, 0.002 * s - 0.006, 0), "rot": (0.0, 0.03, -0.045)},
+        "spine": {"rot": (0.012 * s, -0.01, 0.03)},
+        "chest": {"rot": (0.02 * s, -0.02, 0.02)},
+        "neck": {"rot": (0.0, 0.0, -0.01)},
+        "head": {"rot": (-0.02 * s, 0.10 * look - 0.02, -0.02)},
+        "upper_arm.L": {"rot": (0.02 + 0.015 * s, 0, 0.06)},
+        "upper_arm.R": {"rot": (0.05 + 0.015 * s, 0, -0.08)},
+        "forearm.L": {"rot": (0.18 + 0.02 * s, 0, 0)},
+        "forearm.R": {"rot": (0.26 + 0.02 * s, 0, 0)},
+        "hand.L": {"rot": (0.05, 0, 0.05)},
+        "hand.R": {"rot": (0.08, 0, -0.05)},
+        "_ik": {
+            "R": {"ankle": (-0.115, 0.0, gait.ANKLE_H), "pitch": 0.0, "yaw": -0.08},   # standing leg
+            "L": {"ankle": (0.13, 0.07, gait.ANKLE_H), "pitch": 0.0, "yaw": 0.15},     # relaxed leg, a bit forward
+        },
     }
 
 
-def _gait(p, thigh, knee, arm, elbow, lean, bob, twist, arm_out=0.07, pump=0.25):
-    sp, cp = math.sin(p), math.cos(p)
-    out = {
-        "hips": {"loc": (0, bob * math.cos(2 * p) - bob, 0), "rot": (lean * 0.5, twist * sp, 0)},
-        "spine": {"rot": (lean * 0.5, 0, 0)},
-        "chest": {"rot": (0.02, -twist * 1.4 * sp, 0)},
-        "head": {"rot": (-lean * 0.8, twist * 0.6 * sp, 0)},
-    }
-    for side, k in (("L", 1), ("R", -1)):
-        ph = sp * k
-        swing_fwd = max(0.0, cp * k)  # leg travelling forward -> bend the knee
-        out[f"thigh.{side}"] = {"rot": (thigh * ph + 0.05 + lean * 0.5, 0, 0)}
-        out[f"shin.{side}"] = {"rot": (-(0.08 + knee * swing_fwd), 0, 0)}
-        out[f"foot.{side}"] = {"rot": (0.25 * thigh * ph * 0.6, 0, 0)}
-        out[f"upper_arm.{side}"] = {"rot": (-arm * ph, 0, arm_out * k)}
-        out[f"forearm.{side}"] = {"rot": (elbow + pump * max(0.0, -ph), 0, 0)}
+def _arm_swing(out, ph, amp, elbow, pump, out_z, lag=0.04, across=0.0):
+    """Arms swing opposite the legs, trailing them slightly. ph = 0 when the
+    left foot lands (right arm then furthest forward)."""
+    for side, k, off in (("L", 1, 0.5), ("R", -1, 0.0)):
+        sw = math.cos(2 * math.pi * (ph - off - lag))          # +1 = arm forward
+        out[f"upper_arm.{side}"] = {"rot": (amp * sw, across * max(0.0, sw) * k, out_z * k)}
+        out[f"forearm.{side}"] = {"rot": (elbow + pump * max(0.0, sw), 0, 0)}
+        out[f"hand.{side}"] = {"rot": (0.05, 0, 0)}
+
+
+def _trunk(out, g, p, chest_yaw=1.4, head_steady=True):
+    """Pelvis from the gait, spine and chest counter-rotating against it so
+    the shoulders turn the other way, head kept level and looking ahead."""
+    h = gait.hips(g, p)
+    out["hips"] = h
+    yaw, tilt = h["rot"][1], h["rot"][2]
+    out["spine"] = {"rot": (0.0, -0.45 * yaw, -0.6 * tilt)}
+    out["chest"] = {"rot": (0.0, -chest_yaw * yaw * 0.65, -0.3 * tilt)}
+    net_yaw = yaw * (1 - 0.45 - chest_yaw * 0.65)
+    out["neck"] = {"rot": (0.0, -0.5 * net_yaw if head_steady else 0.0, 0.4 * tilt)}
+    out["head"] = {"rot": (-g.lean * 0.9, -0.5 * net_yaw if head_steady else 0.0, 0.3 * tilt)}
+    out["_ik"] = gait.legs(g, p)
     return out
 
 
 def pose_walk(p):
-    return _gait(p, thigh=0.50, knee=0.80, arm=0.38, elbow=0.28, lean=0.05, bob=0.018, twist=0.08)
+    """Brisk city walk: heel strike, roll through, push off the ball."""
+    out = _trunk({}, gait.WALK, p)
+    _arm_swing(out, p / (2 * math.pi), amp=0.30, elbow=0.20, pump=0.22, out_z=0.07)
+    return out
 
 
 def pose_run(p):
-    # relaxed street jog: upright chest, heel flicks high behind right after
-    # toe-off, short knee lift in front, elbows at ~90 deg held a bit wide,
-    # shoulders rolling with the stride
-    out = _gait(p, thigh=0.80, knee=0.0, arm=0.62, elbow=1.55, lean=0.12, bob=0.045, twist=0.20,
-                arm_out=0.24, pump=0.20)
-    out["hips"]["loc"] = (0, 0.045 * math.cos(2 * p) - 0.05, 0)
-    out["chest"]["rot"] = (0.0, -0.20 * 1.6 * math.sin(p), 0.05 * math.sin(p))
-    out["head"]["rot"] = (-0.10, 0.12 * math.sin(p), 0)
-    for side, k in (("L", 1), ("R", -1)):
-        ph = math.sin(p) * k
-        # back-kick: knee bend peaks while the thigh is still behind the body
-        kick = max(0.0, math.cos(p + 0.85) * k)
-        stance = 0.25 * max(0.0, -math.cos(p) * k) * max(0.0, 1 - abs(ph))
-        kn = 0.12 + 1.85 * kick ** 1.4 + stance
-        out[f"shin.{side}"] = {"rot": (-kn, 0, 0)}
-        th = out[f"thigh.{side}"]["rot"][0]
-        out[f"foot.{side}"] = {"rot": (0.35 * kick + 0.15 * ph, 0, 0)}
-        # hands swing slightly across the body on the forward swing
-        out[f"upper_arm.{side}"]["rot"] = (-0.62 * ph, 0.18 * max(0.0, -ph) * k, 0.24 * k)
+    """Running stride: short ground contact, a flight phase, heel drawn up
+    high behind after push-off (Antonio's street-run reference), elbows
+    bent near 90 deg and driving back."""
+    out = _trunk({}, gait.RUN, p, chest_yaw=1.5)
+    _arm_swing(out, p / (2 * math.pi), amp=0.60, elbow=1.25, pump=0.30, out_z=0.18,
+               lag=0.02, across=0.15)
     return out
 
 
@@ -524,6 +533,34 @@ def pose_run_armed(p):
     out["spine"]["rot"] = (0.10, 0, 0)
     out["head"]["rot"] = (-0.16, 0, 0)
     return out
+
+
+def pose_strafe(direction_deg, turn_deg=0.0):
+    """Combat footwork in any direction while the upper body stays on the
+    target (the game's aim IK takes over the arms)."""
+    g = gait.with_direction(gait.STRAFE, direction_deg, turn_deg)
+
+    def fn(p):
+        out = _trunk({}, g, p, chest_yaw=1.2)
+        # the pelvis (and so the legs) turns toward the way he's stepping;
+        # spine, chest and neck wind back the other way to stay square on
+        turn = g.turn
+        sp, ch, nk = out["spine"]["rot"], out["chest"]["rot"], out["neck"]["rot"]
+        out["spine"]["rot"] = (0.02, sp[1] - 0.45 * turn, sp[2])
+        out["chest"]["rot"] = (0.02, ch[1] - 0.40 * turn, ch[2])
+        out["neck"]["rot"] = (nk[0], nk[1] - 0.15 * turn, nk[2])
+        _arm_swing(out, p / (2 * math.pi), amp=0.10, elbow=0.55, pump=0.08, out_z=0.10)
+        return out
+    return fn
+
+
+def reverse(fn):
+    """Same motion played backwards: walking forward becomes backing up."""
+    return lambda p: fn(2 * math.pi - p)
+
+
+def mirrored(fn):
+    return lambda p: mirror_pose(fn(p))
 
 
 HUNCH_PELVIS = 0.36   # forward pelvis tilt; the jacket hem rides on the pelvis
@@ -573,33 +610,57 @@ def pose_crouch_idle(p):
 
 
 def pose_crouch_walk(p):
-    return _crouch(walk_p=p)
+    """Sneaking walk: the crouch's hunched upper body over planted,
+    unhurried steps."""
+    g = gait.CROUCH
+    out = {k: v for k, v in _crouch().items() if not k.startswith(("thigh", "shin", "foot"))}
+    h = gait.hips(g, p)
+    out["hips"] = {"loc": (h["loc"][0], h["loc"][1], -0.10),
+                   "rot": (HUNCH_PELVIS, h["rot"][1], h["rot"][2])}
+    sp = math.cos(2 * math.pi * p / (2 * math.pi))
+    out["chest"]["rot"] = (0.22, -0.9 * h["rot"][1], 0)
+    for side, k in (("L", 1), ("R", -1)):
+        # loose arms that swing a little, opposite to the legs
+        out[f"upper_arm.{side}"]["rot"] = (0.95 + 0.12 * sp * k, 0, 0.12 * k)
+        out[f"forearm.{side}"]["rot"] = (0.30 + 0.10 * max(0.0, sp * k), 0, 0)
+    out["_ik"] = gait.legs(g, p)
+    return out
 
 
 def pose_jump(p):
-    # rising: lead knee driven up, trailing leg extended, arms thrown up and out
-    return {
-        "spine": {"rot": (-0.05, 0, 0)},
-        "head": {"rot": (-0.08, 0, 0)},
-        "thigh.L": {"rot": (1.05, 0, 0.05)}, "shin.L": {"rot": (-1.35, 0, 0)}, "foot.L": {"rot": (0.2, 0, 0)},
-        "thigh.R": {"rot": (-0.25, 0, -0.04)}, "shin.R": {"rot": (-0.55, 0, 0)}, "foot.R": {"rot": (-0.35, 0, 0)},
-        "upper_arm.L": {"rot": (-0.45, 0, 0.55)}, "upper_arm.R": {"rot": (0.85, 0, -0.45)},
-        "forearm.L": {"rot": (0.55, 0, 0)}, "forearm.R": {"rot": (0.75, 0, 0)},
+    """Take-off and rise: legs fully extended off the toes, arms driven up to
+    chest height, then the knees draw up a little as he rises."""
+    t = p / (2 * math.pi)
+    u = math.sin(min(1.0, t / 0.7) * math.pi / 2) ** 2           # 0 push-off -> 1 tucked
+    out = {
+        "spine": {"rot": (0.04 * u, 0, 0)},
+        "chest": {"rot": (-0.04 + 0.06 * u, 0, 0)},
+        "head": {"rot": (-0.05 * (1 - u), 0, 0)},
     }
+    for side, k, lead in (("L", 1, 1.0), ("R", -1, 0.65)):
+        out[f"thigh.{side}"] = {"rot": (-0.08 + 0.62 * lead * u, 0, 0.04 * k)}
+        out[f"shin.{side}"] = {"rot": (-0.08 - 0.95 * lead * u, 0, 0)}
+        out[f"foot.{side}"] = {"rot": (-0.55 + 0.45 * u, 0, 0)}         # toes pointed off the ground
+        out[f"upper_arm.{side}"] = {"rot": (0.85 - 0.30 * u, 0, (0.12 + 0.08 * u) * k)}
+        out[f"forearm.{side}"] = {"rot": (0.45 + 0.15 * u, 0, 0)}
+    return out
 
 
 def pose_fall(p):
-    # coming down: legs reach for the ground, arms out for balance, slow flail
+    """Coming down: legs reach for the ground with soft knees, arms a little
+    out and forward for balance, small corrections, no flailing."""
     s = math.sin(p)
-    return {
+    out = {
         "spine": {"rot": (0.06, 0, 0)},
-        "head": {"rot": (0.10, 0, 0)},
-        "thigh.L": {"rot": (0.55 + 0.06 * s, 0, 0.06)}, "shin.L": {"rot": (-0.75, 0, 0)}, "foot.L": {"rot": (0.15, 0, 0)},
-        "thigh.R": {"rot": (0.20 - 0.06 * s, 0, -0.06)}, "shin.R": {"rot": (-0.45, 0, 0)}, "foot.R": {"rot": (0.10, 0, 0)},
-        "upper_arm.L": {"rot": (0.25 + 0.15 * s, 0, 0.75 + 0.10 * s)},
-        "upper_arm.R": {"rot": (0.25 - 0.15 * s, 0, -0.75 + 0.10 * s)},
-        "forearm.L": {"rot": (0.45, 0, 0)}, "forearm.R": {"rot": (0.45, 0, 0)},
+        "head": {"rot": (0.08, 0, 0)},
     }
+    for side, k, lead in (("L", 1, 1.0), ("R", -1, 0.6)):
+        out[f"thigh.{side}"] = {"rot": (0.15 + 0.22 * lead + 0.03 * s * k, 0, 0.06 * k)}
+        out[f"shin.{side}"] = {"rot": (-0.30 - 0.20 * lead, 0, 0)}
+        out[f"foot.{side}"] = {"rot": (0.12, 0, 0)}
+        out[f"upper_arm.{side}"] = {"rot": (0.35 + 0.04 * s * k, 0, (0.40 + 0.04 * s) * k)}
+        out[f"forearm.{side}"] = {"rot": (0.40, 0, 0)}
+    return out
 
 
 def pose_land(p):
@@ -662,6 +723,125 @@ def _stand():
         "forearm.L": {"rot": (0.16, 0, 0)}, "forearm.R": {"rot": (0.16, 0, 0)},
         "thigh.L": {"rot": (0, 0, 0.03)}, "thigh.R": {"rot": (0, 0, -0.03)},
     }
+
+
+# ---------------------------------------------------------------- deaths
+# Shot dead, the body doesn't topple like a plank: the legs give way first,
+# the knees fold, the hips drop and only then does the trunk go over, limp.
+# die_back: hit from the front, a stagger back, sits down hard and falls flat
+# on his back. die_fwd: hit from behind, pitches forward onto his knees and
+# then face down. One-shot clips; the game holds the last frame.
+DOWN = 0.80          # hips drop to lie on the street (hips joint 0.92 -> ~0.12)
+
+
+def _limp_arms(out, fwd, out_l, out_r, elbow=0.35):
+    out["upper_arm.L"] = {"rot": (fwd, 0, out_l)}
+    out["upper_arm.R"] = {"rot": (fwd, 0, -out_r)}
+    out["forearm.L"] = {"rot": (elbow, 0, 0)}
+    out["forearm.R"] = {"rot": (elbow + 0.15, 0, 0)}
+    return out
+
+
+DIE_BACK_KEYS = [
+    (0.0, _stand()),
+    # the hit: chest and head snap back, arms jerk up and out
+    (0.08, _limp_arms({
+        "hips": {"loc": (0, -0.01, -0.03), "rot": (-0.06, 0, 0)},
+        "spine": {"rot": (-0.12, 0, 0)}, "chest": {"rot": (-0.18, 0.05, 0)},
+        "neck": {"rot": (-0.15, 0, 0)}, "head": {"rot": (-0.25, 0, 0)},
+        "thigh.L": {"rot": (0.06, 0, 0.03)}, "thigh.R": {"rot": (0.06, 0, -0.03)},
+    }, 0.35, 0.35, 0.30)),
+    # staggers half a step back on the right foot
+    (0.26, _limp_arms({
+        "hips": {"loc": (0, -0.06, -0.12), "rot": (-0.04, 0.05, 0.03)},
+        "spine": {"rot": (-0.05, 0, 0)}, "chest": {"rot": (-0.10, 0.08, 0)},
+        "neck": {"rot": (-0.05, 0, 0)}, "head": {"rot": (-0.12, 0.10, 0.05)},
+        "thigh.L": {"rot": (0.30, 0, 0.04)}, "shin.L": {"rot": (-0.35, 0, 0)}, "foot.L": {"rot": (0.0, 0, 0)},
+        "thigh.R": {"rot": (-0.28, 0, -0.04)}, "shin.R": {"rot": (-0.30, 0, 0)}, "foot.R": {"rot": (0.45, 0, 0)},
+    }, 0.20, 0.30, 0.25)),
+    # legs give way: knees fold, he drops straight down into a squat
+    (0.50, _limp_arms({
+        "hips": {"loc": (0.02, -0.46, -0.16), "rot": (0.10, 0.06, 0.05)},
+        "spine": {"rot": (0.12, 0, 0)}, "chest": {"rot": (0.10, 0.05, 0.04)},
+        "neck": {"rot": (0.15, 0, 0)}, "head": {"rot": (0.20, 0.15, 0.10)},
+        "thigh.L": {"rot": (1.30, 0, 0.18)}, "shin.L": {"rot": (-1.85, 0, 0)}, "foot.L": {"rot": (0.45, 0, 0)},
+        "thigh.R": {"rot": (1.05, 0, -0.20)}, "shin.R": {"rot": (-1.70, 0, 0)}, "foot.R": {"rot": (0.55, 0, 0)},
+    }, 0.30, 0.25, 0.20, 0.4)),
+    # sat down hard on the street, trunk starting to go back
+    (0.68, _limp_arms({
+        "hips": {"loc": (0.02, -0.74, -0.34), "rot": (-0.35, 0.06, 0.06)},
+        "spine": {"rot": (0.05, 0, 0)}, "chest": {"rot": (0.0, 0.05, 0.04)},
+        "neck": {"rot": (0.10, 0, 0)}, "head": {"rot": (0.15, 0.20, 0.10)},
+        "thigh.L": {"rot": (0.95, 0, 0.25)}, "shin.L": {"rot": (-1.10, 0, 0)}, "foot.L": {"rot": (0.25, 0, 0)},
+        "thigh.R": {"rot": (0.75, 0, -0.25)}, "shin.R": {"rot": (-0.95, 0, 0)}, "foot.R": {"rot": (0.20, 0, 0)},
+    }, 0.10, 0.45, 0.40, 0.3)),
+    # back hits the ground, the head knocks back last
+    (0.86, _limp_arms({
+        "hips": {"loc": (0.02, -DOWN, -0.40), "rot": (-1.40, 0.04, 0.06)},
+        "spine": {"rot": (-0.05, 0, 0)}, "chest": {"rot": (-0.08, 0.04, 0.03)},
+        "neck": {"rot": (-0.10, 0, 0)}, "head": {"rot": (-0.25, 0.35, 0.10)},
+        "thigh.L": {"rot": (0.20 - 1.40 + 1.57, 0, 0.22)}, "shin.L": {"rot": (-0.65, 0, 0)}, "foot.L": {"rot": (0.20, 0, 0)},
+        "thigh.R": {"rot": (0.05 - 1.40 + 1.57, 0, -0.22)}, "shin.R": {"rot": (-0.40, 0, 0)}, "foot.R": {"rot": (0.15, 0, 0)},
+    }, -0.20, 0.85, 0.65, 0.35)),
+    # settles: limp, knees sag, head rolls to the side
+    (1.0, _limp_arms({
+        "hips": {"loc": (0.02, -DOWN - 0.01, -0.41), "rot": (-1.52, 0.03, 0.05)},
+        "spine": {"rot": (-0.02, 0, 0)}, "chest": {"rot": (-0.04, 0.03, 0.02)},
+        "neck": {"rot": (0.05, 0, 0)}, "head": {"rot": (0.0, 0.75, 0.12)},
+        "thigh.L": {"rot": (0.12 - 1.52 + 1.57, 0, 0.20)}, "shin.L": {"rot": (-0.30, 0, 0)}, "foot.L": {"rot": (0.35, 0.1, 0)},
+        "thigh.R": {"rot": (0.22 - 1.52 + 1.57, 0, -0.26)}, "shin.R": {"rot": (-0.55, 0, 0)}, "foot.R": {"rot": (0.40, -0.1, 0)},
+    }, -0.25, 1.00, 0.70, 0.25)),
+]
+
+DIE_FWD_KEYS = [
+    (0.0, _stand()),
+    # hit from behind: chest and head thrown forward, arms fly back
+    (0.08, _limp_arms({
+        "hips": {"loc": (0, -0.01, 0.04), "rot": (0.05, 0, 0)},
+        "spine": {"rot": (0.15, 0, 0)}, "chest": {"rot": (0.20, -0.05, 0)},
+        "neck": {"rot": (0.15, 0, 0)}, "head": {"rot": (0.25, 0, 0)},
+    }, -0.30, 0.25, 0.25)),
+    # stumbles forward a step
+    (0.25, _limp_arms({
+        "hips": {"loc": (0, -0.08, 0.14), "rot": (0.15, -0.05, 0)},
+        "spine": {"rot": (0.20, 0, 0)}, "chest": {"rot": (0.15, -0.06, 0)},
+        "neck": {"rot": (0.10, 0, 0)}, "head": {"rot": (0.15, -0.1, 0)},
+        "thigh.L": {"rot": (0.55 + 0.15, 0, 0.04)}, "shin.L": {"rot": (-0.45, 0, 0)}, "foot.L": {"rot": (-0.1, 0, 0)},
+        "thigh.R": {"rot": (-0.25 + 0.15, 0, -0.04)}, "shin.R": {"rot": (-0.35, 0, 0)}, "foot.R": {"rot": (0.45, 0, 0)},
+    }, -0.10, 0.15, 0.15, 0.3)),
+    # knees buckle and hit the street
+    (0.52, _limp_arms({
+        "hips": {"loc": (0, -0.40, 0.10), "rot": (0.30, -0.04, 0.03)},
+        "spine": {"rot": (0.25, 0, 0)}, "chest": {"rot": (0.20, -0.05, 0)},
+        "neck": {"rot": (0.10, 0, 0)}, "head": {"rot": (0.25, -0.1, 0)},
+        "thigh.L": {"rot": (0.10 + 0.30, 0, 0.10)}, "shin.L": {"rot": (-1.60, 0, 0)}, "foot.L": {"rot": (-0.35, 0, 0)},
+        "thigh.R": {"rot": (0.05 + 0.30, 0, -0.10)}, "shin.R": {"rot": (-1.55, 0, 0)}, "foot.R": {"rot": (-0.40, 0, 0)},
+    }, 0.05, 0.15, 0.15, 0.3)),
+    # trunk goes over forward from the knees
+    (0.78, _limp_arms({
+        "hips": {"loc": (0, -0.58, 0.22), "rot": (0.95, -0.04, 0.05)},
+        "spine": {"rot": (0.15, 0, 0)}, "chest": {"rot": (0.10, -0.05, 0)},
+        "neck": {"rot": (-0.10, 0, 0)}, "head": {"rot": (-0.15, -0.3, 0)},
+        "thigh.L": {"rot": (-0.35 + 0.95, 0, 0.10)}, "shin.L": {"rot": (-1.00, 0, 0)}, "foot.L": {"rot": (-0.45, 0, 0)},
+        "thigh.R": {"rot": (-0.40 + 0.95, 0, -0.10)}, "shin.R": {"rot": (-0.90, 0, 0)}, "foot.R": {"rot": (-0.45, 0, 0)},
+    }, 0.45, 0.30, 0.25, 0.4)),
+    # face down, legs slid back straight, head turned to the side
+    (1.0, _limp_arms({
+        "hips": {"loc": (0.02, -DOWN - 0.02, 0.36), "rot": (1.50, -0.03, 0.05)},
+        "spine": {"rot": (0.02, 0, 0)}, "chest": {"rot": (0.02, -0.03, 0.02)},
+        "neck": {"rot": (-0.20, 0, 0)}, "head": {"rot": (-0.10, -0.85, 0.10)},
+        "thigh.L": {"rot": (-1.57 + 1.50 + 0.04, 0, 0.12)}, "shin.L": {"rot": (-0.20, 0, 0)}, "foot.L": {"rot": (-0.75, 0, 0)},
+        "thigh.R": {"rot": (-1.57 + 1.50 + 0.10, 0, -0.16)}, "shin.R": {"rot": (-0.35, 0, 0)}, "foot.R": {"rot": (-0.70, 0, 0)},
+    }, 0.15, 0.35, 0.55, 0.30)),
+]
+
+
+def pose_die_back(p):
+    return _blend_keys(DIE_BACK_KEYS, p / (2 * math.pi))
+
+
+def pose_die_fwd(p):
+    return _blend_keys(DIE_FWD_KEYS, p / (2 * math.pi))
 
 
 CAR_IN_KEYS = [
@@ -731,6 +911,8 @@ def mirror_pose(pose):
     """Left <-> right: swap sides, flip the side-to-side axes."""
     out = {}
     for bone, spec in pose.items():
+        if bone == "_ik":
+            continue
         name = bone.replace(".L", ".tmp").replace(".R", ".L").replace(".tmp", ".R")
         m = {}
         if "rot" in spec:
@@ -740,6 +922,10 @@ def mirror_pose(pose):
             x, y, z = spec["loc"]
             m["loc"] = (-x, y, z)
         out[name] = m
+    if "_ik" in pose:
+        out["_ik"] = {("R" if s == "L" else "L"): {"ankle": (-t["ankle"][0], t["ankle"][1], t["ankle"][2]),
+                                                    "pitch": t["pitch"], "yaw": -t.get("yaw", 0.0)}
+                      for s, t in pose["_ik"].items()}
     return out
 
 
@@ -769,14 +955,84 @@ def pose_car_door(p):
     return out
 
 
+_STRAFE_F = pose_strafe(0)
+_STRAFE_FL = pose_strafe(45, 15)
+_STRAFE_L = pose_strafe(90, 45)
+_STRAFE_SECS = round(gait.STRAFE.period, 3)
+
 ANIMS = [
-    ("idle", pose_idle, 2.4), ("walk", pose_walk, 0.8), ("run", pose_run, 0.62),
-    ("walk_armed", pose_walk_armed, 0.8), ("run_armed", pose_run_armed, 0.62),
-    ("crouch_idle", pose_crouch_idle, 2.4), ("crouch_walk", pose_crouch_walk, 1.1),
+    ("idle", pose_idle, 2.4),
+    ("walk", pose_walk, round(gait.WALK.period, 3)),
+    ("run", pose_run, round(gait.RUN.period, 3)),
+    ("walk_armed", pose_walk_armed, round(gait.WALK.period, 3)),
+    ("run_armed", pose_run_armed, round(gait.RUN.period, 3)),
+    ("crouch_idle", pose_crouch_idle, 2.4),
+    ("crouch_walk", pose_crouch_walk, round(gait.CROUCH.period, 3)),
+    # combat footwork while aiming, eight directions (f = forward, l = left)
+    ("strafe_f", _STRAFE_F, _STRAFE_SECS),
+    ("strafe_fl", _STRAFE_FL, _STRAFE_SECS),
+    ("strafe_l", _STRAFE_L, _STRAFE_SECS),
+    ("strafe_bl", reverse(mirrored(_STRAFE_FL)), _STRAFE_SECS),
+    ("strafe_b", reverse(_STRAFE_F), _STRAFE_SECS),
+    ("strafe_br", reverse(_STRAFE_FL), _STRAFE_SECS),
+    ("strafe_r", mirrored(_STRAFE_L), _STRAFE_SECS),
+    ("strafe_fr", mirrored(_STRAFE_FL), _STRAFE_SECS),
     ("jump", pose_jump, 0.5), ("fall", pose_fall, 0.8), ("land", pose_land, 0.4),
+    ("die_back", pose_die_back, 1.5), ("die_fwd", pose_die_fwd, 1.5),
     ("car_door", pose_car_door, 0.7), ("car_in", pose_car_in, 1.4), ("car_in_p", pose_car_in_p, 1.4),
     ("car_sit", pose_car_sit, 2.4),
 ]
+
+
+def _solve_leg(rig, side, target):
+    """Two-bone IK in the leg's own frame: thigh swings forward (X) and out
+    (Z), the knee folds back, then the foot is turned to the wanted pitch."""
+    bones = rig.data.bones
+    pb = rig.pose.bones
+    th, sh, ft = (f"thigh.{side}", f"shin.{side}", f"foot.{side}")
+    x, f, u = target["ankle"]
+    goal = Vector((x, -f, u))
+    w0 = pb["hips"].matrix @ bones["hips"].matrix_local.inverted() @ bones[th].matrix_local
+    v = w0.to_3x3().inverted() @ (goal - w0.translation)
+    l1 = bones[th].length
+    l2 = (bones[ft].head_local - bones[sh].head_local).length
+    dd = math.hypot(v.x, v.y)
+    d = math.hypot(dd, v.z)
+    if d > (l1 + l2) * 0.9995 and os.environ.get("IK_DEBUG"):
+        print("IK reach", side, round(d / (l1 + l2), 3), target)
+    d = min(d, (l1 + l2) * 0.9995)
+    gamma = math.atan2(-v.x, v.y)
+    phi = math.atan2(v.z, dd)
+    alpha = math.acos(max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d))))
+    beta = math.acos(max(-1.0, min(1.0, (l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2))))
+    pb[th].rotation_euler = (phi + alpha, 0, gamma)
+    pb[sh].rotation_euler = (-(math.pi - beta), 0, 0)
+    return ft, target["pitch"], target.get("yaw", 0.0)
+
+
+def _solve_feet(rig, feet):
+    from mathutils import Matrix
+    bones = rig.data.bones
+    pb = rig.pose.bones
+    for ft, pitch, yaw in feet:
+        sh = bones[ft].parent.name
+        f0 = (pb[sh].matrix @ bones[sh].matrix_local.inverted() @ bones[ft].matrix_local).to_3x3()
+        want = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Rotation(-pitch, 3, "X") @ bones[ft].matrix_local.to_3x3()
+        pb[ft].rotation_euler = (f0.inverted() @ want).to_euler("XYZ")
+
+
+def apply_pose(rig, pose):
+    """Poses the rig from a pose dict; '_ik' entries place the feet."""
+    for pb in rig.pose.bones:
+        spec = pose.get(pb.name, {})
+        pb.rotation_euler = spec.get("rot", (0, 0, 0))
+        pb.location = spec.get("loc", (0, 0, 0))
+    if "_ik" not in pose:
+        return
+    bpy.context.view_layer.update()
+    feet = [_solve_leg(rig, side, t) for side, t in pose["_ik"].items()]
+    bpy.context.view_layer.update()
+    _solve_feet(rig, feet)
 
 
 def make_actions(rig):
@@ -788,14 +1044,11 @@ def make_actions(rig):
         act.use_fake_user = True
         rig.animation_data.action = act
         frames = int(round(seconds * FPS))
-        step = 3 if frames > 30 else 2
+        step = 1
         keys = list(range(0, frames, step)) + [frames]
         for f in keys:
-            pose = fn(2 * math.pi * f / frames)
+            apply_pose(rig, fn(2 * math.pi * f / frames))
             for pb in rig.pose.bones:
-                spec = pose.get(pb.name, {})
-                pb.rotation_euler = spec.get("rot", (0, 0, 0))
-                pb.location = spec.get("loc", (0, 0, 0))
                 pb.keyframe_insert("rotation_euler", frame=f)
                 pb.keyframe_insert("location", frame=f)
         track = rig.animation_data.nla_tracks.new()

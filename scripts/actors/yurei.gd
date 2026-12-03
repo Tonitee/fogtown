@@ -309,13 +309,22 @@ func _on_death(_info: Dictionary) -> void:
 	for f in _flames:
 		if f.state == "orbit":
 			_burst(f, (f.node as Node3D).global_position, Vector3.UP)
-	var tw := create_tween()
-	tw.tween_method(func(v: float): _opacity = v, 1.0, 0.0, 1.0)
-	tw.parallel().tween_property(_visual, "scale", Vector3(1.4, 0.2, 1.4), 1.0)
+	# No cartoon squash: her head drops, she folds forward at the waist and
+	# sinks into the street as she fades, hair hanging, arms falling slack.
+	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_method(func(v: float): _opacity = v, 1.0, 0.0, 1.6)
+	tw.parallel().tween_property(_visual, "rotation:x", -0.55, 0.9).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(_visual, "position:y", -1.3, 1.6)
+	if _hair:
+		tw.parallel().tween_property(_hair, "rotation:x", 0.5, 0.7).set_ease(Tween.EASE_OUT)
+	for arm in _arms:
+		tw.parallel().tween_property(arm, "rotation:x", deg_to_rad(60), 0.8).set_ease(Tween.EASE_OUT)
 
 
 func _on_reset() -> void:
 	_visual.scale = Vector3.ONE
+	_visual.rotation = Vector3.ZERO
+	_visual.position.y = 0.0
 	_opacity = 1.0
 	_solid = true
 	_awake = false

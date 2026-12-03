@@ -8,7 +8,9 @@ extends Enemy
 const ATLAS := preload("res://models/gangster/gangster_atlas.png")
 const BODY := preload("res://models/gangster/gangster.glb")
 
-const MOVE_SPEED := 2.6
+const MOVE_SPEED := 1.6           # combat footwork (guess; was 2.6, too fast for real steps)
+const STRAFE_ANIM_SPEED := 1.5     # tools/hero/gait.py STRAFE
+const WALK_ANIM_SPEED := 1.9       # tools/hero/gait.py WALK
 
 @export var weapon_id := "pistol"
 
@@ -30,6 +32,7 @@ var _burst_left := 0
 var _shot_timer := 0.0
 var _mag := 10
 var _reload := 0.0
+var _reload_anim: ReloadAnim
 var _w: Dictionary            # Weapons.ENEMY[weapon_id]
 var _idle_yaw := 0.0
 
@@ -49,6 +52,10 @@ func _build() -> void:
 	_w = Weapons.ENEMY[weapon_id]
 	_mag = _w.mag
 	_muzzle = Humanoid.add_gun(_body.hand_r, weapon_id)
+	# Same reload choreography as the player: magazine swap or round by round.
+	_reload_anim = ReloadAnim.new()
+	add_child(_reload_anim)
+	_reload_anim.setup(self, _body)
 	_idle_yaw = rotation.y
 	# The body node turns; the CharacterBody itself stays unrotated.
 	_body.root.rotation.y = rotation.y
@@ -65,7 +72,9 @@ func _set_flash(c: Color) -> void:
 		_body.material.set_shader_parameter("flash", c)
 
 
-func _on_hurt(_info: Dictionary) -> void:
+func _on_hurt(info: Dictionary) -> void:
+	if info.has("direction"):
+		Humanoid.flinch(_body, info.direction, 1.0)
 	if state != State.COMBAT and player:
 		state = State.COMBAT
 		_last_known = player.global_position
@@ -158,9 +167,13 @@ func _shoot_logic(delta: float) -> void:
 	_burst_left -= 1
 	_mag -= 1
 	if _mag <= 0:
-		_reload = 2.2
+		var gun: Node3D = _muzzle.get_parent()
+		if weapon_id in ["pistol", "smg"]:
+			_reload_anim.start(weapon_id, gun)
+		else:
+			_reload_anim.start(weapon_id, gun, _w.mag)
+		_reload = _reload_anim.total + 0.15
 		_burst_left = 0
-		Sfx.play(self, "reload", global_position, -4.0)
 	_shot_timer = _w.gap if _burst_left > 0 else randf_range(_w.pause.x, _w.pause.y)
 
 
@@ -186,32 +199,47 @@ func _fire() -> void:
 				hit.collider.apply_damage(_w.damage, {"source": self, "kind": "bullet"})
 			else:
 				Fx.impact(self, hit.position, hit.normal, "dust")
+	(_body.arms as AimArms).kick += 0.9 if _w.pellets > 1 else 0.6
 	Fx.muzzle_flash(self, from, (target - from).normalized(), _w.pellets > 1 or weapon_id == "sniper")
 	Sfx.play(self, _w.sound, from, -1.0)
 
 
 func _animate(speed: float) -> void:
 	var anim: AnimationPlayer = _body.anim
-	var a := "walk_armed" if speed > 0.3 else "idle"
-	if anim.current_animation != a:
-		anim.play(a, 0.2)
-	anim.speed_scale = speed / 2.2 if a == "walk_armed" else 1.0
+	var a := "idle"
+	var legs_yaw := 0.0
+	var ref := 1.0
+	if speed > 0.3 and state == State.COMBAT:
+		# facing the player while stepping any which way: directional footwork
+		var step := Humanoid.strafe_clip(_body.root.global_basis, velocity)
+		a = step.anim
+		legs_yaw = step.residual
+		ref = STRAFE_ANIM_SPEED
+	elif speed > 0.3:
+		a = "walk_armed"
+		ref = WALK_ANIM_SPEED
+	Humanoid.play_loco(anim, a, 0.2)
+	anim.speed_scale = speed / ref if a != "idle" else 1.0
+	var legs: Node3D = _body.root.get_child(0)
+	legs.rotation.y = lerp_angle(legs.rotation.y, PI + legs_yaw, minf(1.0, get_physics_process_delta_time() * 10.0))
 	# Gun held in a carry pose while not aiming (aiming blends over it).
 	var carry: CarryArms = _body.carry
 	carry.kind = weapon_id
 	carry.influence = 0.0 if dead else 1.0
 	var alen := anim.current_animation_length
 	carry.phase = TAU * anim.current_animation_position / alen if alen > 0.0 else 0.0
-	carry.stride = clampf(speed / 6.5, 0.0, 1.0) if a == "walk_armed" else 0.0
+	carry.stride = clampf(speed / 6.5, 0.0, 1.0) if a != "idle" else 0.0
 
 
 func _on_death(info: Dictionary) -> void:
+	_reload_anim.cancel()
 	_body.arms.influence = 0.0
 	_body.carry.influence = 0.0
-	_body.anim.speed_scale = 0.0
-	var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_body.root, "rotation:x", deg_to_rad(-85), 0.55)
-	tw.parallel().tween_property(_body.root, "position:y", 0.2, 0.55)
+	var travel: Vector3 = info.get("direction", -_body.root.global_basis.z)
+	travel.y = 0.0
+	(_body.root.get_child(0) as Node3D).rotation.y = PI
+	_body.anim.speed_scale = 1.0
+	_body.anim.play(Humanoid.death_clip(_body, travel), 0.08)
 	# The gun falls where it stood, with what was left in the magazine
 	# plus a spare magazine or two (guess).
 	var data: Dictionary = Weapons.BY_ID[weapon_id]
