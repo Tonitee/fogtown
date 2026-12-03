@@ -11,6 +11,8 @@ shader can repeat it in world space:
   sidewalk.png    48x48  3 m of concrete slabs (1.5 m), cracks and gum stains
   kerb.png        16x16  granite kerb stone, 1 m (wraps along the street)
   lot.png         64x64  4 m of trampled dirt, gravel and grass tufts
+  cobble.png      64x64  4 m of old granite setts with grass in the joints
+                         (the port's quay apron, Antonio's reference photo)
   water.png     128x128  8 m of murky river: olive-brown water, ripple crests
                          stretched along the flow (x), sky glints, foam flecks
 """
@@ -212,6 +214,44 @@ def lot():
     return t
 
 
+def cobble():
+    """Grey-brown granite setts in staggered rows, grass growing in the
+    joints, thicker where the big noise says nobody walks."""
+    t = Tex(64, 64)
+    rnd = random.Random(61)
+    weeds = tile_noise(64, 64, 16, 62)
+    wet = tile_noise(64, 64, 32, 63)
+    sw, sh = 4, 3                                   # one sett = 4 x 3 px (25 x 19 cm)
+    stones = {}
+    for y in range(64):
+        row = y // sh
+        for x in range(64):
+            xs = x + (2 if row % 2 else 0)
+            key = ((xs // sw) % (64 // sw), row)
+            if key not in stones:
+                f = 0.78 + rnd.random() * 0.34
+                tint = rnd.choice([(112, 106, 98), (100, 98, 96), (120, 112, 100), (94, 90, 86)])
+                stones[key] = shade(tint, f)
+            c = stones[key]
+            jx, jy = xs % sw == 0, y % sh == 0
+            if jx or jy:
+                g = weeds(x, y)
+                if g > 0.42 or rnd.random() < 0.25:
+                    c = mix((58, 74, 40), (88, 102, 56), rnd.random())   # grass in the joint
+                else:
+                    c = (52, 50, 46)
+            elif xs % sw == 1 and y % sh == 1:
+                c = shade(c, 1.12)                  # worn, lit top edge
+            c = shade(c, 0.85 + 0.15 * wet(x, y))   # damp, darker patches
+            t.put(x, y, c)
+    for _ in range(30):                             # tufts spilling over the stones
+        x, y = rnd.randrange(64), rnd.randrange(64)
+        if weeds(x, y) > 0.5:
+            for i in range(rnd.randint(1, 3)):
+                t.put(x + rnd.randint(-1, 1), y - i, (76 + i * 8, 94 + i * 8, 48))
+    return t
+
+
 def water():
     """Murky river water (the harbor). Ripples run along x; the shader
     scrolls two copies of it at different speeds and scales."""
@@ -253,7 +293,7 @@ def water():
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, fn in (("road", road), ("asphalt", asphalt), ("crosswalk", crosswalk),
-                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot), ("water", water)):
+                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot), ("cobble", cobble), ("water", water)):
         fn().img.save(os.path.join(OUT, f"{name}.png"))
     print("ground textures written to", OUT)
 

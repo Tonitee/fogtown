@@ -34,6 +34,12 @@ Batch 2 (river + old town):
                         two storeys with a tiled front; tinted per house
   town_hall             24 x 14 m old town hall with the police post door
   church                hilltop church, 16 m front with two bell towers
+
+Quay furniture (from Antonio's Cais reference photo):
+  quay_rail             4 m of low pipe railing: posts at each end, two
+                        galvanised rails (0.5 and 1.0 m), along X
+  quay_lamp             8 m street lamp: plain pole, arm reaching out to -Y,
+                        flat lantern head
 """
 import math
 import os
@@ -722,6 +728,29 @@ def church():
     return p
 
 
+# =================================================================== quay furniture
+def quay_rail():
+    p = new("quay_rail")
+    for x in (-2.0, 2.0):
+        beam(p, (x, 0, 0), (x, 0, 1.05), 0.09, "wall_top")
+        box(p, (x - 0.1, -0.1, 0), (x + 0.1, 0.1, 0.06), "stone")
+    for z in (0.5, 1.0):
+        beam(p, (-2.0, 0, z), (2.0, 0, z), 0.07, "wall_top")
+    return p
+
+
+def quay_lamp():
+    p = new("quay_lamp")
+    box(p, (-0.18, -0.18, 0), (0.18, 0.18, 0.5), "crane_dark")
+    beam(p, (0, 0, 0.5), (0, 0, 8.0), 0.14, "crane_dark")
+    beam(p, (0, 0, 7.6), (0, -0.9, 8.15), 0.08, "crane_dark")
+    beam(p, (0, -0.9, 8.15), (0, -1.5, 8.15), 0.08, "crane_dark")
+    # flat lantern head, light glass underneath
+    box(p, (-0.35, -2.1, 7.95), (0.35, -1.3, 8.2), "crane_dark", ("-y", "+y", "+x", "-x", "+z"))
+    p.quad(Vector((-0.3, -1.35, 7.95)), Vector((0.3, -1.35, 7.95)), Vector((0.3, -2.05, 7.95)), Vector((-0.3, -2.05, 7.95)), "wall_top")
+    return p
+
+
 def build():
     parts = [warehouse(i) for i in range(1, 5)]
     parts += [gatehouse(), floodwall("floodwall", "wall"), floodwall("floodwall_graf_a", "wall_graf_a"),
@@ -730,7 +759,7 @@ def build():
               crane_portal(), crane_top(), power_station(), chimney(),
               freighter(), ferry(), pier(), market(),
               colonial("colonial_a", 2, "col_win"), colonial("colonial_b", 3, "col_win", ("col_shop_b", "col_shop")),
-              colonial("colonial_c", 2, "col_azulejo"), town_hall(), church()]
+              colonial("colonial_c", 2, "col_azulejo"), town_hall(), church(), quay_rail(), quay_lamp()]
     return parts
 
 
