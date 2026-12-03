@@ -7,6 +7,7 @@ const ENV_SHADER := preload("res://shaders/psx_env.gdshader")
 const KITS := {
 	"plants": [preload("res://models/env/plants.glb"), preload("res://models/env/plants_atlas.png")],
 	"car": [preload("res://models/env/car.glb"), preload("res://models/env/car_atlas.png")],
+	"sports": [preload("res://models/env/sports.glb"), preload("res://models/env/sports_atlas.png")],
 	"building": [preload("res://models/env/building.glb"), preload("res://models/env/building_atlas.png")],
 	"residential": [preload("res://models/env/residential.glb"), preload("res://models/env/residential_atlas.png")],
 	"deli": [preload("res://models/env/deli.glb"), preload("res://models/env/deli_atlas.png")],
@@ -14,6 +15,7 @@ const KITS := {
 	"harbor": [preload("res://models/env/harbor.glb"), preload("res://models/env/harbor_atlas.png")],
 	"gas": [preload("res://models/env/gas.glb"), preload("res://models/env/gas_atlas.png")],
 	"neighbors": [preload("res://models/env/neighbors.glb"), preload("res://models/env/neighbors_atlas.png")],
+	"bike": [preload("res://models/env/bike.glb"), preload("res://models/env/bike_atlas.png")],
 }
 ## Where the deli clerk stands, in tenement_deli building space (facing +Z, the door).
 const DELI_CLERK_SPOT := Vector3(-2.9, 0, -0.1)

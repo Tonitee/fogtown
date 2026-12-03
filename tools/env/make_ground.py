@@ -13,6 +13,10 @@ shader can repeat it in world space:
   lot.png         64x64  4 m of trampled dirt, gravel and grass tufts
   cobble.png      64x64  4 m of old granite setts with grass in the joints
                          (the port's quay apron, Antonio's reference photo)
+  bike_lane.png   32x64  2 m two-way bike lane x 4 m: red asphalt, white edge
+                         lines, dashed white centre line (runs along v)
+  bike_lane_mark.png 64x128  the same 4 m (at 32 px/m) with a white bike symbol and an
+                         arrow each way (one every 24 m along the lane)
   water.png     128x128  8 m of murky river: olive-brown water, ripple crests
                          stretched along the flow (x), sky glints, foam flecks
 """
@@ -252,6 +256,77 @@ def cobble():
     return t
 
 
+LANE_RED = (124, 62, 52)
+
+
+def bike_lane(mark=False):
+    """Two-way lane, 2 m (32 px) across, 4 m (64 px) along. Painted red
+    asphalt like the city's bike lanes along the waterfront, worn where the
+    tyres run, white edge lines, a dashed white centre line."""
+    t = Tex(32, 64)
+    asphalt_base(t, 91 if not mark else 92, LANE_RED)
+    rnd = random.Random(93 if not mark else 94)
+    paint = (188, 184, 172)
+    for y in range(t.h):
+        for x in range(t.w):
+            c = t.get(x, y)
+            if x in (8, 9, 22, 23):                  # darker, polished tyre tracks
+                c = shade(c, 0.93)
+            if x in (1, 30) and rnd.random() < 0.85:
+                c = mix(paint, c, rnd.random() * 0.3)
+            if x in (15, 16) and y % 32 < 16 and rnd.random() < 0.85:
+                c = mix(paint, c, rnd.random() * 0.3)
+            t.put(x, y, c)
+    if mark:
+        # The marking is painted at twice the ground's resolution (32 px/m)
+        # so the symbol keeps its shape; the asphalt under it is the same
+        # 16 px/m texture blown up.
+        big = Tex(64, 128)
+        for y in range(128):
+            for x in range(64):
+                big.put(x, y, t.get(x // 2, y // 2))
+        t = big
+        # a white bike symbol and an arrow in each half, laid along the lane
+        # so they read upright to someone riding that half (right-hand
+        # traffic: the +u half rides toward +v, the other half toward -v)
+        def dot(x, y):     # a 2 x 2 px brush (6 cm): stencil paint is thick
+            for ox in (0, 1):
+                for oy in (0, 1):
+                    if rnd.random() < 0.95:
+                        px, py = int(x) + ox, int(y) + oy
+                        t.put(px, py, mix(paint, t.get(px, py), 0.12))
+
+        def line(a, b):
+            n = int(max(abs(b[0] - a[0]), abs(b[1] - a[1]))) * 2 + 1
+            for k in range(n + 1):
+                dot(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
+
+        for half, sgn in ((0, -1), (1, 1)):
+            # painted side-on, stretched along the lane (like real lane
+            # stencils): wheels side by side across the half, the top of the
+            # bike pointing the way you ride
+            cx = half * 32 + 16
+            base = 16 if sgn > 0 else 112
+            f = lambda u, h: (cx + u * 2 * sgn, base + h * 4.0 * sgn)   # noqa: E731
+            for wu in (-3.8, 3.8):
+                for k in range(64):
+                    ang = 2 * math.pi * k / 64
+                    dot(*f(wu + math.cos(ang) * 2.6, 3 + math.sin(ang) * 2.6))
+            line(f(-3.8, 3), f(0, 3))            # chain stay
+            line(f(0, 3), f(-1.5, 7.5))          # seat tube
+            line(f(-3, 8), f(-0.5, 8))           # saddle
+            line(f(0, 3), f(3, 7))               # down tube
+            line(f(-1.2, 6.5), f(3, 7))          # top tube
+            line(f(3.8, 3), f(3, 8.5))           # fork and stem
+            line(f(3, 8.5), f(4.5, 9))           # bars
+            # arrow beyond the top of the bike
+            for w in (-0.25, 0.0, 0.25):
+                line(f(w, 12), f(w, 16.5))
+            for k in range(8):
+                line(f(-k * 0.5, 18.5 - k * 0.3), f(k * 0.5, 18.5 - k * 0.3))
+    return t
+
+
 def water():
     """Murky river water (the harbor). Ripples run along x; the shader
     scrolls two copies of it at different speeds and scales."""
@@ -293,7 +368,8 @@ def water():
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, fn in (("road", road), ("asphalt", asphalt), ("crosswalk", crosswalk),
-                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot), ("cobble", cobble), ("water", water)):
+                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot), ("cobble", cobble), ("water", water),
+                     ("bike_lane", bike_lane), ("bike_lane_mark", lambda: bike_lane(True))):
         fn().img.save(os.path.join(OUT, f"{name}.png"))
     print("ground textures written to", OUT)
 

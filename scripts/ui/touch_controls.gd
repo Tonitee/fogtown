@@ -67,7 +67,7 @@ func _process(_delta: float) -> void:
 		_release_all()
 	elif player:
 		_buttons = _layout(get_viewport_rect().size)
-		if player.get("vehicle") != null or player.dead:
+		if player.get("vehicle") != null or player.get("bike") != null or player.dead:
 			_set_crouch(false)
 	queue_redraw()
 
@@ -216,7 +216,7 @@ func _press(id: String, down: bool) -> void:
 			player.touch_fire(down)
 		"aim":
 			player.touch_aim(down)
-		"jump", "brake":
+		"jump", "brake", "bell":
 			_key(KEY_SPACE, down)
 		"crouch":
 			if down:
@@ -294,6 +294,13 @@ func _layout(size: Vector2) -> Array:
 		for n in mini(entries.size(), 2):
 			out.append(_btn("menu%d" % (n + 1), Vector2(w - 26, y + n * 34), 14, str(entries[n].key), 2, COL_TEXT))
 		out.append(_btn("back", Vector2(w - 26, y + 68), 12, "BACK", 1, COL_DIM))
+		return out
+	if player.get("bike") != null:
+		# on a bike the stick pedals (pull back to brake); push it all the way to pedal hard
+		if player.is_riding():
+			out.append(_btn("bell", fire, 16, "BELL", 1, COL_TEXT))
+			if player.interact_text != "":
+				out.append(_btn("exit", aim, 14, "E", 2, COL_WARN))
 		return out
 	if player.vehicle != null:
 		if player.is_seated():

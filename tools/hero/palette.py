@@ -61,6 +61,44 @@ VARIANTS = {
         "shoe":         (0.36, 0.24, 0.13),
         "sole":         (0.14, 0.12, 0.10),
     },
+    # Traffic drivers (scripts/vehicles/fleeing_driver.gd, and the one you see
+    # at the wheel of the convertible): ordinary townsfolk, two looks.
+    # A: tan car coat, grey slacks, brown shoes, dark hair, darker skin.
+    "motorist_a": {
+        "jacket":       (0.55, 0.45, 0.31),
+        "jacket_panel": (0.62, 0.52, 0.37),
+        "jacket_dark":  (0.40, 0.32, 0.22),
+        "accent":       (0.30, 0.22, 0.15),
+        "zipper":       (0.44, 0.36, 0.25),
+        "denim":        (0.34, 0.34, 0.33),
+        "denim_dark":   (0.24, 0.24, 0.23),
+        "hair":         (0.07, 0.06, 0.05),
+        "beard":        (0.12, 0.10, 0.08),
+        "skin":         (0.55, 0.38, 0.27),
+        "skin_shadow":  (0.44, 0.30, 0.21),
+        "lip":          (0.42, 0.27, 0.22),
+        "watch_band":   (0.30, 0.20, 0.12),
+        "watch_face":   (0.80, 0.72, 0.48),
+        "shoe":         (0.28, 0.17, 0.09),
+        "sole":         (0.12, 0.10, 0.08),
+    },
+    # B: burgundy wool jacket, black trousers, brown hair, fair skin.
+    "motorist_b": {
+        "jacket":       (0.34, 0.12, 0.13),
+        "jacket_panel": (0.42, 0.17, 0.17),
+        "jacket_dark":  (0.22, 0.08, 0.09),
+        "accent":       (0.60, 0.58, 0.52),
+        "zipper":       (0.55, 0.55, 0.52),
+        "denim":        (0.12, 0.12, 0.13),
+        "denim_dark":   (0.08, 0.08, 0.09),
+        "hair":         (0.30, 0.20, 0.12),
+        "beard":        (0.36, 0.25, 0.16),
+        "skin":         (0.88, 0.70, 0.58),
+        "skin_shadow":  (0.76, 0.58, 0.48),
+        "watch_band":   (0.08, 0.08, 0.09),
+        "watch_face":   (0.72, 0.74, 0.77),
+        "shoe":         (0.06, 0.06, 0.07),
+    },
 }
 INDEX = {name: i for i, (name, _) in enumerate(SWATCHES)}
 

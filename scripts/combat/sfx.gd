@@ -146,9 +146,29 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _concat([_click(rng, 0.03), _glug(rng, 1.3), _click(rng, 0.03)])
 		"explosion":      # bang, then a long low rumble
 			return _concat([_shot(rng, 1.4, 0.55, 38.0, 1.5), _shot(rng, 0.6, 0.12, 30.0, 0.5)])
+		"bell":           # thumb bell on the handlebar: two bright dings
+			return _concat([_bell(1900.0, 0.35), _bell(1900.0, 0.5)])
+		"bike_lock":      # dock jaw letting go / snapping shut
+			return _concat([_click(rng, 0.02), _silence(0.04), _tone(520.0, 0.04, 0.2, true), _click(rng, 0.03)])
+		"kickstand":
+			return _concat([_click(rng, 0.02), _tone(900.0, 0.03, 0.12, false)])
 		"metal_hit":
 			return _concat([_click(rng, 0.02), _tone(1450.0, 0.09, 0.25, false)])
+		"horn":           # two short toots, old two-note car horn
+			return _concat([_horn(0.18), _silence(0.08), _horn(0.32)])
 	return _silence(0.05)
+
+
+## A struck bell: a bright partial and an inharmonic one, ringing down.
+static func _bell(hz: float, length: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var n := int(length * RATE)
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var env := exp(-t * 9.0) * minf(1.0, t * 400.0)
+		out[i] = (sin(TAU * hz * t) * 0.6 + sin(TAU * hz * 2.4 * t) * 0.25 * exp(-t * 14.0)) * env * 0.35
+	return out
 
 
 ## Liquid pouring: low noise with a bubbly wobble.
@@ -268,6 +288,19 @@ static func _starter(rng: RandomNumberGenerator, length: float) -> PackedFloat32
 		var t := float(i) / RATE
 		var wob := 0.6 + 0.4 * sin(TAU * 9.0 * t)
 		out[i] = (signf(sin(TAU * 95.0 * t)) * 0.25 + rng.randf_range(-0.15, 0.15)) * wob * 0.7
+	return out
+
+
+## Car horn: two detuned notes a third apart, squared off, steady (no decay).
+static func _horn(length: float) -> PackedFloat32Array:
+	var n := int(RATE * length)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var s := signf(sin(TAU * 392.0 * t)) + signf(sin(TAU * 494.0 * t))
+		var env := minf(1.0, t / 0.01) * minf(1.0, (length - t) / 0.02)
+		out[i] = s * 0.16 * env
 	return out
 
 

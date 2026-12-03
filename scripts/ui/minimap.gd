@@ -60,6 +60,8 @@ func _process(delta: float) -> void:
 	var speed := 0.0
 	if player.vehicle:
 		speed = absf(player.vehicle.speed)
+	elif player.bike:
+		speed = player.bike.speed
 	_zoom = lerpf(_zoom, lerpf(ZOOM_FOOT, ZOOM_FAST, clampf(speed / 18.0, 0.0, 1.0)), clampf(delta * 2.0, 0.0, 1.0))
 	CityMap.update_route(_xz(player.global_position))
 	_mat.set_shader_parameter("center", CityMap.to_map(_xz(player.global_position)))
@@ -92,6 +94,8 @@ static func facing(p: Node3D) -> Vector2:
 	var f: Vector3
 	if p.vehicle:
 		f = p.vehicle.global_basis.z
+	elif p.get("bike") and p.bike.riding:
+		f = p.bike.global_basis.z
 	else:
 		var v: Node3D = p.get("_visual")
 		f = -v.global_basis.z if v else -p.global_basis.z
