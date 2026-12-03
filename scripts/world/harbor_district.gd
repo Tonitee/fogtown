@@ -63,6 +63,7 @@ func _ready() -> void:
 	_add_trees()
 	_add_bounds()
 	_add_map_spots()
+	Neighbours.spawn_all(self)
 
 
 ## Landmarks and names for the city map (scripts/ui/city_map.gd).

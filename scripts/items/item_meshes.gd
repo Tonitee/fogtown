@@ -118,6 +118,16 @@ static func toast() -> Node3D:
 	return _finish(st, "Toast")
 
 
+## A pastel: a fried half-moon pastry, about 14 x 8 cm, standing up from the
+## hand like the toast (origin at the straight edge).
+static func pastel() -> Node3D:
+	var st := _begin()
+	_box(st, Vector3(0.14, 0.05, 0.03), Vector3(0, 0.025, 0), {"side": "crust", "front": "crust"})
+	_box(st, Vector3(0.10, 0.025, 0.026), Vector3(0, 0.062, 0), {"side": "crust"})
+	_box(st, Vector3(0.05, 0.012, 0.022), Vector3(0, 0.08, 0), {"side": "crust"})
+	return _finish(st, "Pastel")
+
+
 ## Paper coffee cup with a sleeve and a lid, 12 cm tall; origin at its base.
 static func coffee() -> Node3D:
 	var st := _begin()

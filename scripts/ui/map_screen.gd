@@ -375,6 +375,7 @@ func _draw_frame(size: Vector2) -> void:
 	o.draw_rect(Rect2(0, 14, size.x, 1), Color(COL_WARN, 0.6))
 	PixelFont.draw(o, "FOGTOWN", Vector2(6, 3), COL_WARN, 2)
 	PixelFont.draw(o, "CITY MAP", Vector2(66, 6), COL_DIM)
+	PixelFont.draw(o, "DAY %d  %s" % [WorldClock.day, WorldClock.text()], Vector2(116, 6), COL_TEXT)
 	var zoom_text := "ZOOM %dX" % int(_zoom())
 	PixelFont.draw(o, zoom_text, Vector2(size.x - 8 - PixelFont.width(zoom_text) - (34 if TouchControls.active else 0), 6), COL_DIM)
 	o.draw_rect(Rect2(0, size.y - 11, size.x, 11), COL_PANEL)
