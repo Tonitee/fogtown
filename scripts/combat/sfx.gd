@@ -146,9 +146,27 @@ static func _samples(sound: String) -> PackedFloat32Array:
 			return _concat([_click(rng, 0.03), _glug(rng, 1.3), _click(rng, 0.03)])
 		"explosion":      # bang, then a long low rumble
 			return _concat([_shot(rng, 1.4, 0.55, 38.0, 1.5), _shot(rng, 0.6, 0.12, 30.0, 0.5)])
+		"bell":           # thumb bell on the handlebar: two bright dings
+			return _concat([_bell(1900.0, 0.35), _bell(1900.0, 0.5)])
+		"bike_lock":      # dock jaw letting go / snapping shut
+			return _concat([_click(rng, 0.02), _silence(0.04), _tone(520.0, 0.04, 0.2, true), _click(rng, 0.03)])
+		"kickstand":
+			return _concat([_click(rng, 0.02), _tone(900.0, 0.03, 0.12, false)])
 		"metal_hit":
 			return _concat([_click(rng, 0.02), _tone(1450.0, 0.09, 0.25, false)])
 	return _silence(0.05)
+
+
+## A struck bell: a bright partial and an inharmonic one, ringing down.
+static func _bell(hz: float, length: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var n := int(length * RATE)
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var env := exp(-t * 9.0) * minf(1.0, t * 400.0)
+		out[i] = (sin(TAU * hz * t) * 0.6 + sin(TAU * hz * 2.4 * t) * 0.25 * exp(-t * 14.0)) * env * 0.35
+	return out
 
 
 ## Liquid pouring: low noise with a bubbly wobble.

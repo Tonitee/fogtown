@@ -264,3 +264,34 @@ GAS = {
     "kiosk_roof":   (192, 144, 32, 32),
     "kiosk_trim":   (16, 144, 48, 16),
 }
+
+# Shared city bike + docking station kit (tools/env/build_bike.py, paint_bike.py).
+# Frame, fenders and dock posts use the paint mask (alpha 0 = scheme colour);
+# wheels, chainring and basket go on the cut-out material (alpha 0 = hole).
+BIKE_SIZE = 128
+BIKE = {
+    "paint":     (0, 0, 16, 16),     # frame tube enamel (paint mask, soft highlight)
+    "steel":     (16, 0, 16, 16),    # bars, stem, seatpost, rack, spokes hub
+    "black":     (32, 0, 16, 16),    # grips, pedals, kickstand foot
+    "saddle":    (48, 0, 16, 16),    # sprung saddle top, black-brown leather
+    "tyre":      (64, 0, 16, 16),    # black rubber, side wall
+    "tread":     (80, 0, 16, 16),
+    "guard":     (96, 0, 32, 16),    # chain guard: dark plate with a stripe (paint) and the fleet number
+    "spokes":    (0, 16, 64, 64),    # CUT-OUT wheel face: rim, 28 spokes, hub
+    "chainring": (64, 16, 32, 32),   # CUT-OUT chainring with lightening holes
+    "basket":    (96, 16, 32, 32),   # CUT-OUT black wire mesh
+    "lamp":      (64, 48, 16, 16),   # front lamp lens
+    "reflector": (80, 48, 16, 16),   # red rear reflector
+    "chain":     (96, 48, 32, 8),
+    "post":      (0, 80, 16, 48),    # dock bollard face: lock jaw, LEDs, number plate (0.25 x 0.95 m)
+    "post_side": (16, 80, 16, 48),
+    "totem":     (32, 80, 32, 48),   # station totem front: header with bike pictogram, map, screen
+    "totem_side": (64, 80, 16, 48),
+    "concrete":  (80, 64, 16, 16),
+    "led_green": (96, 56, 8, 8),
+    "led_red":   (104, 56, 8, 8),
+    "rubber_strip": (112, 56, 16, 8),  # the black wheel channel set in the plinth
+    "plinth":    (80, 80, 48, 16),   # concrete plinth top with the wheel channel
+    "header":    (80, 96, 48, 16),   # totem roof sign: pictogram + BIKES
+    "dark":      (80, 112, 16, 16),
+}

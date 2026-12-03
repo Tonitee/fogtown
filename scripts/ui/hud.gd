@@ -157,13 +157,15 @@ func _draw() -> void:
 	if not player.dead:
 		if player.scoped():
 			_draw_scope(size)
-		elif player.vehicle == null:
+		elif player.vehicle == null and player.bike == null:
 			_draw_crosshair(size / 2.0)
 		_draw_arrows(size / 2.0)
 	_draw_health(size)
 	if player.vehicle and player.is_seated():
 		_draw_speed(size)
-	else:
+	elif player.is_riding():
+		_draw_bike_speed(size)
+	elif player.bike == null:
 		_draw_ammo(size)
 	_draw_feed(size)
 	_draw_jobs(size)
@@ -347,6 +349,21 @@ func _draw_speed(size: Vector2) -> void:
 	_px(Rect2(right - 60, y + 14, 60, 2), Color(0.2, 0.2, 0.2, 0.8))
 	_px(Rect2(right - 60, y + 14, 60 * t, 2), COL_WARN.lerp(COL_RED, t * t))
 	_draw_car_gauges(car, right, y - 20)
+
+
+## On a bike: just the speed, the same way the car shows it.
+func _draw_bike_speed(size: Vector2) -> void:
+	var b: Bike = player.bike
+	var mph := roundi(b.speed * 2.237)
+	var right := size.x - 8.0
+	var y := size.y - 22.0
+	_px(Rect2(right - 64, y - 4, 67, 20), COL_PANEL)
+	var num := "%d" % mph
+	PixelFont.draw(self, "MPH", Vector2(right - PixelFont.width("MPH"), y + 6), COL_DIM)
+	PixelFont.draw(self, num, Vector2(right - PixelFont.width("MPH") - PixelFont.width(num, 2) - 3, y + 2), COL_TEXT, 2)
+	var t := clampf(b.speed / Bike.SPRINT, 0.0, 1.0)
+	_px(Rect2(right - 60, y + 14, 60, 2), Color(0.2, 0.2, 0.2, 0.8))
+	_px(Rect2(right - 60, y + 14, 60 * t, 2), COL_WARN)
 
 
 ## Gas and engine condition, in a small panel over the speedo. Each bar
