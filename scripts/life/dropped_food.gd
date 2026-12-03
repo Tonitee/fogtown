@@ -13,7 +13,7 @@ func _ready() -> void:
 	mass = 0.2
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.1, 0.11, 0.06) if food_id != "coffee" else Vector3(0.08, 0.12, 0.08)
+	box.size = Vector3(0.08, 0.12, 0.08) if food_id != "" and Food.is_drink(food_id) else Vector3(0.1, 0.11, 0.06)
 	shape.shape = box
 	shape.position.y = 0.055
 	add_child(shape)

@@ -517,6 +517,13 @@ def pose_walk(p):
     return out
 
 
+def pose_walk_slow(p):
+    """Older neighbours' stroll: short steps, small arm swing, a slight stoop."""
+    out = _trunk({}, gait.STROLL, p)
+    _arm_swing(out, p / (2 * math.pi), amp=0.16, elbow=0.24, pump=0.10, out_z=0.08)
+    return out
+
+
 def pose_run(p):
     """Running stride: short ground contact, a flight phase, heel drawn up
     high behind after push-off (Antonio's street-run reference), elbows
@@ -748,6 +755,109 @@ def pose_car_sit(p):
         out[f"upper_arm.{side}"] = {"rot": (1.30, 0, -0.10 * k)}
         out[f"forearm.{side}"] = {"rot": (0.45, 0, 0)}
         out[f"hand.{side}"] = {"rot": (0.0, 0, 0.15 * k)}
+    return out
+
+
+# ------------------------------------------------- neighbourhood life poses
+# Used by the Harbor's neighbours (tools/npc): sitting on a bench or a bar
+# stool, holding a fishing rod, riding a bike. Slow breathing and small
+# shifts keep them alive; feet are placed by IK so they stay planted.
+SIT_DROP = 0.43        # hips joint 0.92 -> 0.49: a 0.43 m bench seat
+
+
+def _sit_base(p, drop, recline, feet_f, feet_u, look_amp=0.12):
+    s = math.sin(p)
+    look = math.sin(p * 0.5)
+    out = {
+        "hips": {"loc": (0, -drop, 0), "rot": (recline, 0, 0)},
+        "spine": {"rot": (0.03 + 0.01 * s, 0, 0)},
+        "chest": {"rot": (0.05 + 0.012 * s, 0, 0)},
+        "neck": {"rot": (0.02, 0, 0)},
+        "head": {"rot": (0.05 - 0.02 * s, look_amp * look, 0)},
+        "_ik": {
+            "L": {"ankle": (0.13, feet_f, feet_u), "pitch": 0.0, "yaw": 0.12},
+            "R": {"ankle": (-0.12, feet_f - 0.04, feet_u), "pitch": 0.0, "yaw": -0.10},
+        },
+    }
+    return out, s
+
+
+def pose_sit(p):
+    """Sitting on a bench, leaning back a little, hands resting on the thighs,
+    feet flat on the ground; breathing and a slow look around."""
+    out, s = _sit_base(p, SIT_DROP, -0.05, 0.40, gait.ANKLE_H)
+    for side, k in (("L", 1), ("R", -1)):
+        out[f"upper_arm.{side}"] = {"rot": (0.12 + 0.01 * s, 0, 0.12 * k)}
+        out[f"forearm.{side}"] = {"rot": (1.05, 0, 0)}
+        out[f"hand.{side}"] = {"rot": (-0.15, 0, -0.10 * k)}
+    return out
+
+
+def pose_sit_bar(p):
+    """On a bar stool: right forearm on the counter with a drink, left hand on
+    the thigh, feet on the stool's rung."""
+    out, s = _sit_base(p, 0.24, 0.0, 0.24, 0.30, look_amp=0.08)
+    out["chest"]["rot"] = (0.10 + 0.012 * s, -0.10, 0)
+    out["upper_arm.R"] = {"rot": (0.95, 0, -0.18)}
+    out["forearm.R"] = {"rot": (0.85 + 0.03 * s, 0, 0)}
+    out["hand.R"] = {"rot": (0.0, 0, 0)}
+    out["upper_arm.L"] = {"rot": (0.35, 0, 0.12)}
+    out["forearm.L"] = {"rot": (0.75, 0, 0)}
+    out["hand.L"] = {"rot": (0.25, 0, 0.1)}
+    return out
+
+
+def pose_fish(p):
+    """Standing at the quay edge with a rod: right hand on the butt at the
+    hip, left hand up the rod, feet staggered, weight back; the rod tip
+    bobs a little as he works the line."""
+    s = math.sin(p)
+    bob = math.sin(p * 2.0)
+    out = {
+        "hips": {"loc": (-0.01, -0.012 + 0.002 * s, 0), "rot": (0.04, -0.12, 0)},
+        "spine": {"rot": (0.04 + 0.01 * s, 0.05, 0)},
+        "chest": {"rot": (0.06 + 0.01 * s, 0.07, 0)},
+        "neck": {"rot": (0.02, 0, 0)},
+        "head": {"rot": (0.10, 0.0, 0)},
+        # hands on the rod (solved for wrists at R (-0.13, fwd 0.22, 1.0) and
+        # L (0.06, fwd 0.38, 1.10)): the game lays the rod from hand to hand
+        "upper_arm.R": {"rot": (0.24, -0.42, 0.11)},
+        "forearm.R": {"rot": (0.80 + 0.02 * bob, 0, 0)},
+        "hand.R": {"rot": (0.0, 0, -0.1)},
+        "upper_arm.L": {"rot": (0.85 + 0.02 * bob, 0.28, -0.25)},
+        "forearm.L": {"rot": (0.30, 0, 0)},
+        "hand.L": {"rot": (0.1, 0, 0.2)},
+        "_ik": {
+            "R": {"ankle": (-0.14, -0.06, gait.ANKLE_H), "pitch": 0.0, "yaw": -0.25},
+            "L": {"ankle": (0.12, 0.16, gait.ANKLE_H), "pitch": 0.0, "yaw": 0.05},
+        },
+    }
+    return out
+
+
+BIKE_BB = (0.17, 0.30)     # bottom bracket (forward, up) from the hips' rest spot
+BIKE_CRANK = 0.17
+
+
+def pose_bike(p):
+    """Riding a bike: seated, leaning to the bars, hands on the grips, feet
+    on the pedals going round (one turn per loop, ~70 rpm)."""
+    out = {
+        "hips": {"loc": (0, -0.03, 0), "rot": (0.30, 0, 0)},
+        "spine": {"rot": (0.14, 0, 0)},
+        "chest": {"rot": (0.16, 0, 0)},
+        "neck": {"rot": (-0.20, 0, 0)},
+        "head": {"rot": (-0.25, 0, 0)},
+        "_ik": {},
+    }
+    for side, k in (("L", 1), ("R", -1)):
+        out[f"upper_arm.{side}"] = {"rot": (0.95, 0, 0.12 * k)}
+        out[f"forearm.{side}"] = {"rot": (0.30, 0, 0)}
+        out[f"hand.{side}"] = {"rot": (-0.2, 0, 0.0)}
+        th = p + (0.0 if side == "L" else math.pi)
+        f = BIKE_BB[0] + BIKE_CRANK * math.sin(th)
+        u = BIKE_BB[1] + BIKE_CRANK * math.cos(th) + 0.08
+        out["_ik"][side] = {"ankle": (0.13 * k, f, u), "pitch": -0.25 + 0.20 * math.cos(th), "yaw": 0.0}
     return out
 
 
@@ -997,6 +1107,7 @@ _STRAFE_SECS = round(gait.STRAFE.period, 3)
 ANIMS = [
     ("idle", pose_idle, 2.4),
     ("walk", pose_walk, round(gait.WALK.period, 3)),
+    ("walk_slow", pose_walk_slow, round(gait.STROLL.period, 3)),
     ("run", pose_run, round(gait.RUN.period, 3)),
     ("jog", pose_jog, round(gait.JOG.period, 3)),
     ("walk_armed", pose_walk_armed, round(gait.WALK.period, 3)),
@@ -1017,6 +1128,8 @@ ANIMS = [
     ("die_back", pose_die_back, 1.5), ("die_fwd", pose_die_fwd, 1.5),
     ("car_door", pose_car_door, 0.7), ("car_in", pose_car_in, 1.4), ("car_in_p", pose_car_in_p, 1.4),
     ("car_sit", pose_car_sit, 2.4),
+    ("sit", pose_sit, 4.0), ("sit_bar", pose_sit_bar, 4.0), ("fish", pose_fish, 4.0),
+    ("bike", pose_bike, 0.86),
 ]
 
 
@@ -1081,7 +1194,9 @@ def make_actions(rig):
         rig.animation_data.action = act
         frames = int(round(seconds * FPS))
         step = 1
-        keys = list(range(0, frames, step)) + [frames]
+        # frame 0 is keyed again at the end: the very first insert on a new
+        # action picks up the previous clip's last pose (a one-frame pop).
+        keys = list(range(0, frames, step)) + [frames, 0]
         for f in keys:
             apply_pose(rig, fn(2 * math.pi * f / frames))
             for pb in rig.pose.bones:

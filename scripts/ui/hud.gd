@@ -53,7 +53,7 @@ func setup(p: Node3D) -> void:
 	p.damaged.connect(_on_damaged)
 	p.picked_up.connect(_on_picked_up)
 	p.cash_changed.connect(_on_cash)
-	p.ate.connect(func(id: String): message("ATE " + Food.MENU[id].name if id == "toast" else "DRANK COFFEE", COL_FOOD))
+	p.ate.connect(func(id: String): message(("DRANK " if Food.is_drink(id) else "ATE ") + Food.MENU[id].name, COL_FOOD))
 
 
 ## A line of dialogue at the bottom of the screen.

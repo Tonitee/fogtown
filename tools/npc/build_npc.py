@@ -631,14 +631,8 @@ def build_valdir():
         leg(side, ["suit"] * 4, ["suit", "suit", "suit", "suit", "suit_dark"], rt=0.98, rs=1.0,
             lining="suit_dark")
         shoe(side, "shoe", "shoe", k=0.96, h=0.85)
-    # the cane, held in the right hand, its tip on the ground by the foot
-    _, hn = BONE_POS["hand.R"]
-    top = hn + Vector((0.004, -0.030, 0.050))
-    box("hand.R", top, top + Vector((0.0, -0.020, -0.840)), [(0, 0.010, 0.010), (0.97, 0.010, 0.010),
-                                                             (0.97, 0.013, 0.013), (1, 0.013, 0.013)],
-        ["cane", "cane", "suit_dark"], "cane", "suit_dark")
-    box("hand.R", top + Vector((0.0, 0.03, 0.0)), top + Vector((0.0, -0.035, 0.0)),
-        [(0, 0.012, 0.012), (1, 0.012, 0.012)], ["cane"], "cane", "cane")       # crook handle
+    # his cane is a separate prop (models/env/neighbors, part 'cane') held in
+    # hand.R in game, so it can rest against the bench when he sits
 
 
 BUILDERS = {"tanaka": build_tanaka, "celeste": build_celeste, "biel": build_biel,
