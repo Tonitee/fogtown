@@ -173,7 +173,7 @@ func _draw_overlay() -> void:
 	PixelFont.draw(o, "N", (n - Vector2(1, 2)).round(), COL_TEXT, 1, false)
 	o.draw_arc(c, RADIUS, 0.0, TAU, 64, Color(COL_DIM, 0.8), 1.0, false)
 	# how to open the big map
-	var hint := "MAP" if TouchControls.active else "M MAP"
+	var hint := "MAP" if TouchControls.active else "TAB MAP"
 	PixelFont.draw_centered(o, hint, c.x, c.y + RADIUS + 3, Color(COL_DIM, 0.7))
 
 

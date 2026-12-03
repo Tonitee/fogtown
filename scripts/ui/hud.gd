@@ -431,7 +431,7 @@ func _draw_life(size: Vector2) -> void:
 	var hands: FoodHands = player.hands
 	if hands.holding():
 		var name: String = Food.MENU[hands.held_id].name
-		var line := name + "    F EAT   G DROP" if hands.state == FoodHands.State.HOLD else name
+		var line := name + "    CLICK EAT   RIGHT CLICK DROP" if hands.state == FoodHands.State.HOLD else name
 		var w := PixelFont.width(line) + 10
 		_px(Rect2(cx - w / 2.0, size.y - 21, w, 11), COL_PANEL)
 		PixelFont.draw_centered(self, line, cx, size.y - 18, COL_FOOD)
@@ -634,10 +634,10 @@ func _draw_start(size: Vector2) -> void:
 		"CTRL OR C CROUCH",
 		"RIGHT MOUSE AIM  HOLD OR TAP",
 		"LEFT MOUSE SHOOT",
-		"R RELOAD   1 2 OR WHEEL SWITCH GUN",
-		"E TALK   F EAT   G DROP",
+		"R RELOAD   HOLD Q WEAPON WHEEL",
+		"E TALK   CLICK EAT   RIGHT CLICK OR G DROP",
 		"THE CONTRACTOR ON THE CORNER HAS JOBS",
-		"M CITY MAP   ESC PAUSE AND SETTINGS",
+		"TAB CITY MAP   ESC PAUSE AND SETTINGS",
 	]
 	for i in lines.size():
 		PixelFont.draw_centered(self, lines[i], cx, y + 56 + i * 9, COL_TEXT)
