@@ -99,6 +99,7 @@ func _on_hit(killed: bool, headshot: bool) -> void:
 
 func _on_damaged(amount: float, from_pos: Vector3, kind: String) -> void:
 	_hurt = clampf(_hurt + amount / 25.0, 0.0, 1.0)
+	_hp_latched = true          # any hit shows health until it's back to full
 	if kind == "chill":
 		_chill = 1.0
 	_arrows.append({"pos": from_pos, "t": 1.2})
@@ -285,7 +286,8 @@ func _draw_enemy_bars() -> void:
 
 # --- health & hunger: only when low ---------------------------------------------
 ## Bottom left, stacked: a tiny glyph and a short thin line. Hidden until
-## it drops to LOW_AT, then shown until it's back to full; the line still spans the full range, so what's left
+## it drops to LOW_AT (health: or you get hit), then shown until it's back
+## to full; the line still spans the full range, so what's left
 ## reads as "almost empty". Both pulse gently.
 func _draw_health(size: Vector2) -> void:
 	if _health_a <= 0.0:
