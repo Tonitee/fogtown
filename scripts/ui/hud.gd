@@ -42,6 +42,8 @@ var _shown_slot := -1
 const LOW_AT := 0.3
 var _health_a := 0.0
 var _food_a := 0.0
+var _hp_latched := false
+var _food_latched := false
 
 
 func setup(p: Node3D) -> void:
@@ -122,8 +124,17 @@ func _process(delta: float) -> void:
 	_cash_flash = maxf(_cash_flash - delta * 1.5, 0.0)
 	if player:
 		_shown_health = move_toward(_shown_health, player.health, delta * 60.0)
-		var hp_low: bool = player.health <= player.MAX_HEALTH * LOW_AT and not player.dead
-		var food_low: bool = player.fullness <= player.MAX_FULLNESS * LOW_AT and not player.dead
+		# Shown once at or below LOW_AT, and kept up while it refills until full.
+		if player.health <= player.MAX_HEALTH * LOW_AT:
+			_hp_latched = true
+		elif player.health >= player.MAX_HEALTH:
+			_hp_latched = false
+		if player.fullness <= player.MAX_FULLNESS * LOW_AT:
+			_food_latched = true
+		elif player.fullness >= player.MAX_FULLNESS:
+			_food_latched = false
+		var hp_low: bool = _hp_latched and not player.dead
+		var food_low: bool = _food_latched and not player.dead
 		_health_a = move_toward(_health_a, 1.0 if hp_low else 0.0, delta * 3.0)
 		_food_a = move_toward(_food_a, 1.0 if food_low else 0.0, delta * 3.0)
 		var slot: Dictionary = player.weapon()
@@ -273,8 +284,8 @@ func _draw_enemy_bars() -> void:
 
 
 # --- health & hunger: only when low ---------------------------------------------
-## Bottom left, stacked: a tiny glyph and a short thin line. Hidden while
-## you're above LOW_AT; the line still spans the full range, so what's left
+## Bottom left, stacked: a tiny glyph and a short thin line. Hidden until
+## it drops to LOW_AT, then shown until it's back to full; the line still spans the full range, so what's left
 ## reads as "almost empty". Both pulse gently.
 func _draw_health(size: Vector2) -> void:
 	if _health_a <= 0.0:
