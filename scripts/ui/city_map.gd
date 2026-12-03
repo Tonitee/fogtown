@@ -19,7 +19,7 @@ const MARGIN := 18.0             # metres of surroundings kept round the land
 enum { VOID, WATER, DECK, LOT, PAVING, ROAD, TREE, BUILDING }
 
 const TEX_KIND := {
-	"lot": LOT, "sidewalk": PAVING, "road": ROAD, "crosswalk": ROAD, "asphalt": ROAD,
+	"lot": LOT, "sidewalk": PAVING, "cobble": PAVING, "road": ROAD, "crosswalk": ROAD, "asphalt": ROAD,
 }
 
 ## Map icons: 5x5 glyphs on a coloured tag. [glyph rows, colour, legend name]
