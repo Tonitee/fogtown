@@ -2,7 +2,9 @@ name: Deploy web build to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    # TEMPORARY (PR #36): pushes to this branch also publish it at /preview/,
+    # next to the unchanged main build. Revert before merging.
+    branches: [main, claude/project-thread-gfr6gf]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Cache Godot and export templates
         id: cache-godot
@@ -57,6 +61,23 @@ jobs:
           test -f build/web/index.html
           touch build/web/.nojekyll
           ls -la build/web
+
+      - name: Check out the preview branch
+        if: github.ref != 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          path: preview_src
+
+      - name: Export preview build to /preview/
+        if: github.ref != 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          GODOT=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          mkdir -p build/web/preview
+          cd preview_src
+          "$GODOT" --headless --import || true
+          "$GODOT" --headless --export-release "Web" ../build/web/preview/index.html
+          test -f ../build/web/preview/index.html
 
       - uses: actions/upload-pages-artifact@v3
         with:
