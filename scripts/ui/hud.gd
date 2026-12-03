@@ -37,6 +37,13 @@ var _cash_flash := 0.0
 ## reload instead of jumping, so you see the bullets go in.
 var _shown_mag := 0.0
 var _shown_slot := -1
+## Health and fullness only show when they're low (LOW_AT of max); these
+## fade them in and out instead of popping.
+const LOW_AT := 0.3
+var _health_a := 0.0
+var _food_a := 0.0
+var _hp_latched := false
+var _food_latched := false
 
 
 func setup(p: Node3D) -> void:
@@ -117,6 +124,19 @@ func _process(delta: float) -> void:
 	_cash_flash = maxf(_cash_flash - delta * 1.5, 0.0)
 	if player:
 		_shown_health = move_toward(_shown_health, player.health, delta * 60.0)
+		# Shown once at or below LOW_AT, and kept up while it refills until full.
+		if player.health <= player.MAX_HEALTH * LOW_AT:
+			_hp_latched = true
+		elif player.health >= player.MAX_HEALTH:
+			_hp_latched = false
+		if player.fullness <= player.MAX_FULLNESS * LOW_AT:
+			_food_latched = true
+		elif player.fullness >= player.MAX_FULLNESS:
+			_food_latched = false
+		var hp_low: bool = _hp_latched and not player.dead
+		var food_low: bool = _food_latched and not player.dead
+		_health_a = move_toward(_health_a, 1.0 if hp_low else 0.0, delta * 3.0)
+		_food_a = move_toward(_food_a, 1.0 if food_low else 0.0, delta * 3.0)
 		var slot: Dictionary = player.weapon()
 		var mag: float = slot.get("mag", 0)
 		if player.current != _shown_slot or mag < _shown_mag:
@@ -263,16 +283,49 @@ func _draw_enemy_bars() -> void:
 		_px(Rect2(r.position, Vector2(w * e.health / e.max_health, 3)), COL_RED)
 
 
-# --- health ------------------------------------------------------------------
+# --- health & hunger: only when low ---------------------------------------------
+## Bottom left, stacked: a tiny glyph and a short thin line. Hidden until
+## it drops to LOW_AT, then shown until it's back to full; the line still spans the full range, so what's left
+## reads as "almost empty". Both pulse gently.
 func _draw_health(size: Vector2) -> void:
-	# A single thin line that fills with green. Damage just taken shows as a
-	# short dark-red trail that catches up.
-	var r := Rect2(8, size.y - 12, 110, 3)
-	_px(r.grow(1), Color(0, 0, 0, 0.6))
-	_px(r, Color(0.12, 0.13, 0.12, 0.85))
+	if _health_a <= 0.0:
+		return
 	var max_hp: float = player.MAX_HEALTH
-	_px(Rect2(r.position, Vector2(r.size.x * clampf(_shown_health / max_hp, 0.0, 1.0), r.size.y)), Color(0.5, 0.1, 0.08))
-	_px(Rect2(r.position, Vector2(r.size.x * clampf(player.health / max_hp, 0.0, 1.0), r.size.y)), COL_GREEN)
+	var pulse := 0.75 + 0.25 * sin(_t * 6.0)
+	var col := Color(COL_RED, _health_a * pulse)
+	var y := size.y - 25.0               # just above the cash
+	_glyph(GLYPH_HEALTH, Vector2(8, y - 2), col)
+	_low_bar(Rect2(16, y, 48, 2), _shown_health / max_hp, player.health / max_hp, col)
+
+
+func _draw_hunger(size: Vector2) -> void:
+	if _food_a <= 0.0:
+		return
+	var pulse := 0.75 + 0.25 * sin(_t * 4.0)
+	var col := Color(COL_FOOD, _food_a * pulse)
+	var y := size.y - 25.0 - roundf(6.0 * _health_a)     # sits above health when both show
+	_glyph(GLYPH_FOOD, Vector2(8, y - 2), col)
+	_low_bar(Rect2(16, y, 48, 2), -1.0, player.fullness / player.MAX_FULLNESS, col)
+
+
+const GLYPH_HEALTH := [".#.", "###", ".#."]
+const GLYPH_FOOD := ["#.#", "###", ".#."]   # a bowl
+
+
+func _glyph(rows: Array, at: Vector2, col: Color) -> void:
+	for y in rows.size():
+		for x in (rows[y] as String).length():
+			if rows[y][x] == "#":
+				_px(Rect2(at + Vector2(x + 1, y + 1), Vector2.ONE), Color(0, 0, 0, col.a * 0.6))
+				_px(Rect2(at + Vector2(x, y), Vector2.ONE), col)
+
+
+## A thin line: dark track, an optional trail (damage just taken), the fill.
+func _low_bar(r: Rect2, trail: float, fill: float, col: Color) -> void:
+	_px(r, Color(0.08, 0.08, 0.08, 0.6 * col.a))
+	if trail > fill:
+		_px(Rect2(r.position, Vector2(roundf(r.size.x * clampf(trail, 0.0, 1.0)), r.size.y)), Color(0.5, 0.1, 0.08, col.a))
+	_px(Rect2(r.position, Vector2(maxf(1.0, roundf(r.size.x * clampf(fill, 0.0, 1.0))), r.size.y)), col)
 
 
 # --- driving: speed in the corner where the ammo usually is -----------------
@@ -314,63 +367,44 @@ func _draw_car_gauges(car: Car, right: float, y: float) -> void:
 		_px(Rect2(bar.position, Vector2(roundf(bar.size.x * clampf(r[1], 0.0, 1.0)), bar.size.y)), col)
 
 
-# --- ammo --------------------------------------------------------------------
+# --- ammo: the selected weapon's icon and its round count ---------------------
 func _draw_ammo(size: Vector2) -> void:
 	var slot: Dictionary = player.weapon()
 	var w: Dictionary = slot.data
+	if w.is_empty():
+		return
 	var right := size.x - 8.0
-	var y := size.y - 22.0
-	_px(Rect2(right - 104, y - 4, 107, 20), COL_PANEL)
-	PixelFont.draw(self, w.name, Vector2(right - 100, y), COL_DIM)
+	var base := size.y - 8.0           # bottom line of the corner
+	var x := right
 	if Weapons.is_gun(w):
-		# No reload indicator: the count and the pips just fill back up.
+		# No reload indicator: the count just fills back up.
 		var shown := int(_shown_mag)
-		var mag_col := COL_TEXT if shown > 0 else COL_RED
+		var res_text := "%d" % slot.reserve
+		x -= PixelFont.width(res_text)
+		PixelFont.draw(self, res_text, Vector2(x, base - 5), COL_DIM)
+		x -= PixelFont.width("/") + 1
+		PixelFont.draw(self, "/", Vector2(x, base - 5), COL_DIM)
 		var mag_text := "%d" % shown
-		var res_text := "/%d" % slot.reserve
-		var mx := right - PixelFont.width(res_text) - PixelFont.width(mag_text, 2) - 2
-		PixelFont.draw(self, mag_text, Vector2(mx, y + 2), mag_col, 2)
-		PixelFont.draw(self, res_text, Vector2(right - PixelFont.width(res_text), y + 6), COL_DIM)
-		# One pip per round in the magazine (thin ones for big magazines).
-		var pip_w := 4.0 if w.mag_size <= 8 else (2.0 if w.mag_size <= 15 else 1.0)
-		for i in w.mag_size:
-			var c := COL_WARN if i < shown else Color(0.2, 0.2, 0.2, 0.8)
-			_px(Rect2(right - 100 + i * (pip_w + 1), y + 8, pip_w, 4), c)
+		x -= PixelFont.width(mag_text, 2) + 3      # room for the big digits' shadow
+		PixelFont.draw(self, mag_text, Vector2(x, base - 10), COL_TEXT if shown > 0 else COL_RED, 2)
 		if slot.mag == 0 and slot.reserve == 0 and player.reload_left <= 0.0:
 			PixelFont.draw_centered(self, "NO AMMO", size.x / 2.0, size.y / 2.0 + 18, COL_RED)
 	elif w.id == "medkit":
-		var n_text := "X%d" % slot.count
-		PixelFont.draw(self, n_text, Vector2(right - PixelFont.width(n_text, 2), y + 2), COL_TEXT if slot.count > 0 else COL_RED, 2)
-		for i in w.max_count:
-			_px(Rect2(right - 100 + i * 6, y + 8, 5, 4), COL_GREEN if i < slot.count else Color(0.2, 0.2, 0.2, 0.8))
-	# Wheel slots, keys 1-4 (touch screens have a GUN button instead).
-	if TouchControls.active:
-		return
-	for i in player.weapons.size():
-		var sel: bool = i == player.current
-		var d: Dictionary = player.weapons[i].data
-		var label := "%d %s" % [i + 1, "-" if d.is_empty() else d.name]
-		var col := COL_TEXT if sel else Color(COL_DIM, 0.6 if not d.is_empty() else 0.3)
-		PixelFont.draw(self, label, Vector2(right - PixelFont.width(label), y - 36 + i * 7), col)
-	PixelFont.draw(self, "TAB WHEEL", Vector2(right - PixelFont.width("TAB WHEEL"), y - 43), Color(COL_DIM, 0.4))
+		var n_text := "%d" % slot.count
+		x -= PixelFont.width(n_text, 2)
+		PixelFont.draw(self, n_text, Vector2(x, base - 10), COL_TEXT if slot.count > 0 else COL_RED, 2)
+	else:
+		x += 6                         # fists: just the icon
+	GunIcons.draw(self, w.id, Vector2(x - 6, base), COL_TEXT)
 
 
 # --- life sim: cash, fullness, hands, prompts, shop menu, subtitles --------------
 func _draw_life(size: Vector2) -> void:
-	# Fullness: a thin amber line under the health line; pulses when hungry.
-	var r := Rect2(8, size.y - 7, 110, 2)
-	var full: float = player.fullness / player.MAX_FULLNESS
-	_px(r.grow(1), Color(0, 0, 0, 0.6))
-	_px(r, Color(0.12, 0.11, 0.1, 0.85))
-	var col := COL_FOOD
-	if player.fullness < player.HUNGRY:
-		col = COL_FOOD.lerp(COL_RED, 0.5 + 0.5 * sin(_t * 5.0))
-		PixelFont.draw(self, "HUNGRY", Vector2(122, size.y - 10), col)
-	_px(Rect2(r.position, Vector2(r.size.x * full, r.size.y)), col)
-	# Cash, above the health line.
+	_draw_hunger(size)
+	# Cash, bottom left, level with the ammo count.
 	var cash_col := COL_TEXT.lerp(COL_CASH, _cash_flash)
-	PixelFont.draw(self, "$", Vector2(8, size.y - 24), COL_CASH, 2)
-	PixelFont.draw(self, str(player.cash), Vector2(17, size.y - 24), cash_col, 2)
+	PixelFont.draw(self, "$", Vector2(8, size.y - 18), COL_CASH, 2)
+	PixelFont.draw(self, str(player.cash), Vector2(17, size.y - 18), cash_col, 2)
 	if player.dead:
 		return
 	var cx := size.x / 2.0
