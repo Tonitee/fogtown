@@ -237,10 +237,10 @@ func _draw() -> void:
 		"controls":
 			var lines := TOUCH_CONTROLS if TouchControls.active else [
 				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP / HANDBRAKE / BIKE BELL"], ["C / CTRL", "CROUCH"],
-				["RIGHT MOUSE", "AIM (HOLD OR TAP)"], ["LEFT MOUSE", "SHOOT"], ["R", "RELOAD"],
-				["TAB / Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
-				["E", "TALK / ORDER / PICK UP / CAR / BIKE"], ["F / G", "EAT / DROP FOOD OR GUN"],
-				["ESC / M", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"], ["F7", "MOVEMENT STYLE"],
+				["RIGHT MOUSE", "AIM (HOLD OR TAP) / DROP FOOD"], ["LEFT MOUSE", "SHOOT / EAT FOOD"], ["R", "RELOAD"],
+				["Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
+				["E", "TALK / ORDER / PICK UP / CAR / BIKE"], ["G", "DROP FOOD OR GUN"],
+				["ESC / TAB", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"], ["F7", "MOVEMENT STYLE"],
 			]
 			var ly := panel.position.y + 36
 			for l in lines:

@@ -124,18 +124,18 @@ func _eat_step(delta: float) -> void:
 	var u := _t / bt
 	var up := smoothstep(0.0, 0.35, u) * (1.0 - smoothstep(0.6, 1.0, u))
 	_arms.right_target = HOLD_POS.lerp(MOUTH_POS, up)
-	if held_id == "coffee":
+	if Food.is_drink(held_id):
 		_tilt = up * 0.9            # tip the cup toward the face to sip
 	if u >= 0.45 and _t - delta < 0.45 * bt:
 		bites_left -= 1
 		Sfx.play(_owner3d, info.sound, null, -6.0)
-		if held_id == "toast" and _item:
+		if not Food.is_drink(held_id) and _item:
 			_item.scale.y = maxf(0.2, float(bites_left) / info.bites)
 	if u >= 1.0:
 		_t = 0.0
 		if bites_left <= 0:
-			if held_id == "coffee":
-				# the empty cup goes in the gutter
+			if Food.is_drink(held_id):
+				# the empty cup or bottle goes in the gutter
 				_release_item(-_visual.global_basis.z * 0.8 + Vector3(0, 0.8, 0), false, 8.0)
 			elif _item:
 				_item.queue_free()

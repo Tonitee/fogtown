@@ -290,6 +290,45 @@ GAS = {
     "kiosk_trim":   (16, 144, 48, 16),
 }
 
+# Harbor neighbours' props (tools/env/build_neighbors.py): Rita's boteco
+# kiosk, benches, bar stools, plastic tables, Tanaka's rod and fish cooler,
+# Celeste's shopping trolley and thermos, Biel's bike, Valdir's cane.
+NEIGHBORS_SIZE = 128
+NEIGHBORS = {
+    "kiosk_front": (0, 0, 64, 32),      # 2 m x 1 m counter front: painted planks
+    "sign":        (64, 0, 64, 16),     # BAR DA RITA board
+    "awning":      (64, 16, 64, 16),    # striped canvas, scalloped edge
+    "shutter":     (0, 32, 32, 32),     # corrugated roll-down door
+    "shelves":     (32, 32, 32, 32),    # bottles and tins on shelves
+    "kiosk_wall":  (64, 32, 32, 32),    # painted sheet metal
+    "zinc":        (96, 32, 32, 16),    # counter top
+    "crate":       (96, 48, 32, 16),    # beer crate side, bottle necks on top
+    "bench_wood":  (0, 64, 32, 16),     # green painted slats
+    "trolley":     (32, 64, 32, 16),    # tartan shopping trolley bag
+    "iron":        (64, 64, 16, 16),    # dark green cast iron
+    "concrete":    (80, 64, 16, 16),
+    "bike":        (96, 64, 16, 16),    # black frame paint, chipped
+    "chrome":      (112, 64, 16, 16),
+    "rubber":      (0, 80, 16, 16),     # tyre
+    "plastic_red": (16, 80, 16, 16),    # bar table and chairs
+    "plastic_wht": (32, 80, 16, 16),
+    "thermos":     (48, 80, 16, 16),    # red thermos
+    "rod":         (64, 80, 16, 16),    # dark fibreglass with thread wraps
+    "cork":        (80, 80, 16, 16),
+    "bucket":      (96, 80, 16, 16),    # blue plastic
+    "canvas":      (112, 80, 16, 16),   # folding stool seat
+    "cane":        (0, 96, 16, 16),     # dark wood
+    "bottle":      (16, 96, 16, 16),    # brown glass with a label
+    "fish":        (32, 96, 16, 16),
+    "bollard":     (48, 96, 16, 16),    # black iron
+    "rust":        (64, 96, 16, 16),
+    "crate_or":    (80, 96, 16, 16),    # orange plastic crate on the bike rack
+    "cooler":      (96, 96, 16, 16),    # white polystyrene box
+    "saddle":      (112, 96, 16, 16),   # brown leather
+    "table_top":   (0, 112, 32, 16),
+    "floor":       (32, 112, 32, 16),   # kiosk floor boards
+}
+
 # Shared city bike + docking station kit (tools/env/build_bike.py, paint_bike.py).
 # Frame, fenders and dock posts use the paint mask (alpha 0 = scheme colour);
 # wheels, chainring and basket go on the cut-out material (alpha 0 = hole).

@@ -14,7 +14,14 @@ const KITS := {
 	"apartment": [preload("res://models/env/apartment.glb"), preload("res://models/env/apartment_atlas.png")],
 	"harbor": [preload("res://models/env/harbor.glb"), preload("res://models/env/harbor_atlas.png")],
 	"gas": [preload("res://models/env/gas.glb"), preload("res://models/env/gas_atlas.png")],
+	"neighbors": [preload("res://models/env/neighbors.glb"), preload("res://models/env/neighbors_atlas.png")],
 	"bike": [preload("res://models/env/bike.glb"), preload("res://models/env/bike_atlas.png")],
+}
+## Night window masks (tools/env/make_glow.py) for the kits with windows.
+const GLOWS := {
+	"building": preload("res://models/env/building_glow.png"),
+	"residential": preload("res://models/env/residential_glow.png"),
+	"harbor": preload("res://models/env/harbor_glow.png"),
 }
 ## Where the deli clerk stands, in tenement_deli building space (facing +Z, the door).
 const DELI_CLERK_SPOT := Vector3(-2.9, 0, -0.1)
@@ -55,6 +62,8 @@ static func material(kit: String, cutout := false, paint := Color.WHITE, tint :=
 		mat.set_shader_parameter("cutout", cutout)
 		mat.set_shader_parameter("paint", paint)
 		mat.set_shader_parameter("tint", tint)
+		if GLOWS.has(kit) and not cutout:
+			mat.set_shader_parameter("glow_texture", GLOWS[kit])
 		_materials[key] = mat
 	return _materials[key]
 

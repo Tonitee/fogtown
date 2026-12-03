@@ -318,6 +318,13 @@ CROUCH = Gait(speed=1.5, cadence=108, duty=0.62, heel_strike=0.12, toe_off=-0.60
               heel_roll=0.08, ball_roll=0.18, hip_h=0.17, bob=0.018,
               sway=0.03, yaw=0.06, tilt=0.03, lean=0.0, lift=0.07, lift_at=0.35,
               stance_w=0.12)
+# An older person's unhurried stroll (the Harbor neighbours, scripts/world/
+# neighbour.gd STROLL_SPEED): short steps, slower cadence, feet kept low,
+# a slight forward stoop.
+STROLL = Gait(speed=1.15, cadence=102, duty=0.62, heel_strike=0.16, toe_off=-0.65,
+              heel_roll=0.10, ball_roll=0.22, hip_h=0.06, bob=0.022,
+              sway=0.025, yaw=0.05, tilt=0.03, lean=0.07, lift=0.035, lift_at=0.30,
+              stance_w=0.11)
 # Aiming / combat footwork in any direction (scripts/player.gd AIM_SPEED).
 STRAFE = Gait(speed=1.5, cadence=128, duty=0.58, heel_strike=0.22, toe_off=-0.85,
               heel_roll=0.10, ball_roll=0.20, hip_h=0.06, bob=0.03,

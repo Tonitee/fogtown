@@ -13,7 +13,8 @@ uniform float tile_b = 13.0;
 // Drift in metres per second for each layer (x east, y = z south).
 uniform vec2 flow_a = vec2(-0.35, 0.12);
 uniform vec2 flow_b = vec2(-0.18, 0.28);
-uniform vec3 sky_color : source_color = vec3(0.5, 0.51, 0.53);
+// The scene fog colour of the moment (scripts/world/day_night.gd).
+global uniform vec4 world_fog;
 uniform float sky_amount = 0.3;
 uniform float bob = 0.05;
 uniform float darkness = 0.8;
@@ -45,5 +46,5 @@ void fragment() {
 	c = max((c - 0.18) * 1.35 + 0.18, vec3(0.0)) * darkness;
 	// glancing angles reflect the grey sky
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0) * sky_amount;
-	ALBEDO = mix(c, sky_color, f);
+	ALBEDO = mix(c, world_fog.rgb, f);
 }

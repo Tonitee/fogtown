@@ -8,7 +8,8 @@ uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_disable;
 uniform vec3 paint : source_color = vec3(1.0);
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float snap_pixels = 1.0;
-uniform vec3 fog_color : source_color = vec3(0.5, 0.51, 0.53);
+// The scene fog colour of the moment (scripts/world/day_night.gd).
+global uniform vec4 world_fog;
 // Scene fog is 0.038; this keeps the chimney a faint shape out to ~150 m.
 uniform float fog_density = 0.012;
 // Never quite let the shape disappear into the haze.
@@ -36,5 +37,5 @@ void fragment() {
 	// colour out and add the fog colour back as emission.
 	float f = min(1.0 - exp(-fog_density * length(VERTEX)), max_fog);
 	ALBEDO = c * tint * (1.0 - f);
-	EMISSION = fog_color * f;
+	EMISSION = world_fog.rgb * f;
 }

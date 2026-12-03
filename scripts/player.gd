@@ -348,8 +348,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("interact"):
 		if interact_target and is_instance_valid(interact_target):
 			interact_target.interact(self)
-	elif event.is_action_pressed("eat"):
-		hands.eat()
 	elif event.is_action_pressed("drop_item"):
 		if hands.holding():
 			hands.drop()
@@ -450,7 +448,12 @@ func _physics_process(delta: float) -> void:
 	_update_arms(delta)
 
 	_find_interactable()
-	if not dead and TouchControls.playing() and not hands.holding():
+	if hands.holding():
+		# Holding food: the fire button eats it (right mouse / G drops it).
+		if not dead and _fire_queued > 0.0 and TouchControls.playing():
+			hands.eat()
+		_fire_queued = 0.0
+	elif not dead and TouchControls.playing():
 		var w: Dictionary = weapon().data
 		if WeaponWheel.open:
 			_fire_queued = 0.0
@@ -707,6 +710,13 @@ func touch_aim(pressed: bool) -> void:
 ## Hold right mouse to aim, or tap it to toggle aim on and off (handy on
 ## trackpads, where holding one button while clicking another is awkward).
 func _on_aim_button(pressed: bool) -> void:
+	if hands.holding() and not dead:
+		# Holding food: the aim button drops it instead.
+		if pressed:
+			hands.drop()
+		_aim_held = false
+		_aim_untoggling = pressed
+		return
 	print("AIMBTN ", pressed, " t=", Time.get_ticks_msec(), " toggled=", _aim_toggled)
 	if pressed:
 		_aim_held = true
@@ -1352,7 +1362,7 @@ func _setup_crouch() -> void:
 		if c is CollisionShape3D:
 			_shape = c
 	# Ctrl, plus C as a spare: browsers keep some Ctrl shortcuts (Ctrl+W closes the tab).
-	for extra in [["interact", KEY_E], ["eat", KEY_F], ["drop_item", KEY_G], ["walk_toggle", KEY_Z]]:
+	for extra in [["interact", KEY_E], ["drop_item", KEY_G], ["walk_toggle", KEY_Z]]:
 		if not InputMap.has_action(extra[0]):
 			InputMap.add_action(extra[0])
 			var k := InputEventKey.new()

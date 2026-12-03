@@ -15,8 +15,18 @@ uniform vec3 tint : source_color = vec3(1.0);
 // Size of the vertex snapping grid in screen pixels (1 = PS1-style whole-pixel
 // wobble). Bigger = chunkier.
 uniform float snap_pixels = 1.0;
+// Night windows (tools/env/make_glow.py): R = glass (140 sometimes lit, 255
+// always lit at night), G/B = offset to the window's centre in pixels + 128.
+uniform sampler2D glow_texture : filter_nearest, repeat_disable, hint_default_black;
+// 0 by day, 1 at night (scripts/world/day_night.gd), and the share of
+// ordinary windows with the light on (fewer in the small hours).
+global uniform float night_glow;
+global uniform float window_share;
+
+varying vec3 world_pos;
 
 void vertex() {
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// Only snap for the camera. The sun's shadow pass uses an orthographic
 	// projection that follows the camera, and snapping there made shadows jump
@@ -46,4 +56,32 @@ void fragment() {
 		c = t.rgb / 0.588 * paint;
 	}
 	ALBEDO = c * tint;
+
+	vec4 g = texture(glow_texture, UV);
+	if (g.r > 0.1 && night_glow > 0.001) {
+		// Find the window's centre in world space, so every window gets its
+		// own dice roll: map the pixel offset back through the UV -> world
+		// derivatives of this face.
+		vec2 off = (floor(g.gb * 255.0 + 0.5) - 128.0) / vec2(textureSize(glow_texture, 0));
+		vec3 centre = world_pos;
+		vec2 ux = dFdx(UV);
+		vec2 uy = dFdy(UV);
+		float det = ux.x * uy.y - ux.y * uy.x;
+		if (abs(det) > 1e-14) {
+			float a = (off.x * uy.y - off.y * uy.x) / det;
+			float b = (ux.x * off.y - ux.y * off.x) / det;
+			centre += a * dFdx(world_pos) + b * dFdy(world_pos);
+		}
+		vec3 cell = floor(centre * 0.8 + vec3(0.37, 0.21, 0.43));
+		float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		float h2 = fract(h * 91.7);
+		float share = window_share + (g.r > 0.9 ? 0.4 : 0.0);
+		if (h < share) {
+			// mostly warm bulbs, now and then a cold fluorescent or a TV
+			vec3 lamp = h2 < 0.8 ? vec3(1.0, 0.7, 0.36) : (h2 < 0.92 ? vec3(0.75, 0.85, 0.9) : vec3(0.45, 0.55, 0.95));
+			float bright = 0.75 + 0.5 * fract(h * 37.1);
+			ALBEDO *= 1.0 - night_glow * 0.6;
+			EMISSION = lamp * bright * night_glow * (0.55 + 0.45 * c.r);
+		}
+	}
 }
