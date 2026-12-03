@@ -494,6 +494,35 @@ def pose_run(p):
     return out
 
 
+def _armed(out, twist_keep, arm_keep):
+    """Gait with a gun in hand: the shoulders stay square so the gun points
+    where he is going, and the arm swing is smaller. The game holds the gun
+    with IK on top (scripts/actors/carry_arms.gd): both arms for two-handed
+    guns, only the right one for the pistol, so the left arm keeps this swing."""
+    hx, hy, hz = out["hips"]["rot"]
+    out["hips"]["rot"] = (hx, hy * twist_keep, hz)
+    cx, cy, cz = out["chest"]["rot"]
+    out["chest"]["rot"] = (cx, cy * twist_keep, cz * twist_keep)
+    hx, hy, hz = out["head"]["rot"]
+    out["head"]["rot"] = (hx, 0.0, hz)
+    for side in ("L", "R"):
+        ax, ay, az = out[f"upper_arm.{side}"]["rot"]
+        out[f"upper_arm.{side}"]["rot"] = (ax * arm_keep, ay * arm_keep, az)
+    return out
+
+
+def pose_walk_armed(p):
+    return _armed(pose_walk(p), twist_keep=0.3, arm_keep=0.7)
+
+
+def pose_run_armed(p):
+    out = _armed(pose_run(p), twist_keep=0.3, arm_keep=0.8)
+    # a slightly lower, more forward combat jog
+    out["spine"]["rot"] = (0.10, 0, 0)
+    out["head"]["rot"] = (-0.16, 0, 0)
+    return out
+
+
 def pose_strafe(direction_deg, turn_deg=0.0):
     """Combat footwork in any direction while the upper body stays on the
     target (the game's aim IK takes over the arms)."""
@@ -794,6 +823,8 @@ ANIMS = [
     ("idle", pose_idle, 2.4),
     ("walk", pose_walk, round(gait.WALK.period, 3)),
     ("run", pose_run, round(gait.RUN.period, 3)),
+    ("walk_armed", pose_walk_armed, round(gait.WALK.period, 3)),
+    ("run_armed", pose_run_armed, round(gait.RUN.period, 3)),
     ("crouch_idle", pose_crouch_idle, 2.4),
     ("crouch_walk", pose_crouch_walk, round(gait.CROUCH.period, 3)),
     # combat footwork while aiming, eight directions (f = forward, l = left)

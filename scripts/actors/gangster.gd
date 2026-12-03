@@ -192,14 +192,22 @@ func _fire() -> void:
 
 func _animate(speed: float) -> void:
 	var anim: AnimationPlayer = _body.anim
-	var a := "walk" if speed > 0.3 else "idle"
+	var a := "walk_armed" if speed > 0.3 else "idle"
 	if anim.current_animation != a:
 		anim.play(a, 0.2)
-	anim.speed_scale = speed / 2.2 if a == "walk" else 1.0
+	anim.speed_scale = speed / 2.2 if a == "walk_armed" else 1.0
+	# Gun held in a carry pose while not aiming (aiming blends over it).
+	var carry: CarryArms = _body.carry
+	carry.kind = weapon_id
+	carry.influence = 0.0 if dead else 1.0
+	var alen := anim.current_animation_length
+	carry.phase = TAU * anim.current_animation_position / alen if alen > 0.0 else 0.0
+	carry.stride = clampf(speed / 6.5, 0.0, 1.0) if a == "walk_armed" else 0.0
 
 
 func _on_death(info: Dictionary) -> void:
 	_body.arms.influence = 0.0
+	_body.carry.influence = 0.0
 	_body.anim.speed_scale = 0.0
 	var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(_body.root, "rotation:x", deg_to_rad(-85), 0.55)
