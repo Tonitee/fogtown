@@ -9,6 +9,8 @@ extends CharacterBody3D
 ## holding, G drops it, or drops the gun in your hand when it's empty.
 ## E next to a car gets in (driving controls are in scripts/vehicles/car.gd);
 ## E again, once it has nearly stopped, gets out.
+## E at a shared bike (or one in a dock) gets on it (riding controls are in
+## scripts/vehicles/bike.gd); E once stopped gets off, or docks it at a station.
 ## Click the game to capture the mouse; Esc releases it.
 ## Model, rig and animations come from tools/hero/build_hero.py.
 
@@ -123,6 +125,12 @@ var _board_released := false     # move keys let go since E (so pressing them ag
 const CAR_DOOR_ANIM := 0.7       # length of "car_door" (tools/hero/build_hero.py)
 const CAR_DOOR_GRAB := 0.3       # into it, the hand is on the handle and the door swings
 const CAR_IN_TIME := 1.4         # length of "car_in"
+## The bike you're on (or getting on / off), or null.
+var bike: Bike
+var _bike_path: Array[Vector3] = []   # bike-space waypoints to its left side
+var _bike_walk := false               # walking round to it
+var _rider: BikeRider
+var _bike_clear: Bike                 # just got off it: still ignored until you step away
 
 var _pivot: Node3D
 var _spring: SpringArm3D
@@ -195,6 +203,12 @@ func _ready() -> void:
 	add_child(_visual)
 	_body = Humanoid.build(_visual, HERO_ATLAS)
 	_anim = _body.anim
+	# on a bike: the whole body by IK, after the arm modifiers, before hit flinches
+	_rider = BikeRider.new()
+	_rider.influence = 0.0
+	var sk: Skeleton3D = _body.skeleton
+	sk.add_child(_rider)
+	sk.move_child(_rider, (_body.flinch as Node).get_index())
 	for id in ["pistol", "shotgun", "smg", "sniper", "medkit"]:
 		var muzzle := Humanoid.add_gun(_body.hand_r, id)
 		_muzzles[id] = muzzle
@@ -261,7 +275,7 @@ func slot_usable(i: int) -> bool:
 
 ## Weapon wheel / number keys / touch: switch to slot i if it holds something.
 func select_slot(i: int) -> void:
-	if dead or vehicle or i < 0 or i >= weapons.size() or not slot_usable(i):
+	if dead or vehicle or bike or i < 0 or i >= weapons.size() or not slot_usable(i):
 		return
 	_select(i)
 
@@ -272,7 +286,7 @@ func scoped() -> bool:
 
 
 func is_aiming() -> bool:
-	return not dead and vehicle == null and not _transition and not hands.holding() and TouchControls.playing() and (_aim_held or _aim_toggled)
+	return not dead and vehicle == null and bike == null and not _transition and not hands.holding() and TouchControls.playing() and (_aim_held or _aim_toggled)
 
 
 func _notification(what: int) -> void:
@@ -296,7 +310,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if menu and menu.menu_input(event):
 		get_viewport().set_input_as_handled()
 		return
-	if vehicle or _transition:
+	if vehicle or bike or _transition:
 		_vehicle_input(event)
 		return
 	# Esc is handled by the pause menu (scripts/ui/pause_menu.gd).
@@ -361,7 +375,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
-	if vehicle or _transition:
+	if _bike_clear and bike != _bike_clear:
+		if not is_instance_valid(_bike_clear):
+			_bike_clear = null
+		elif _bike_clear.to_local(global_position).length() > 1.4:
+			remove_collision_exception_with(_bike_clear)
+			_bike_clear = null
+	if vehicle or bike or _transition:
 		_vehicle_tick(delta)
 		return
 	_pre_move(delta)
@@ -529,7 +549,7 @@ const CARRY_ANIMS := ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "
 
 ## True while a gun is out in the hand (it is carried, not swung).
 func _carrying() -> bool:
-	return not dead and vehicle == null and slot_is_gun(current) and not hands.holding() \
+	return not dead and vehicle == null and bike == null and slot_is_gun(current) and not hands.holding() \
 		and CarryArms.carries(weapon().data.get("id", ""))
 
 
@@ -664,6 +684,9 @@ func touch_look(rel: Vector2) -> void:
 		rel.y = -rel.y
 	if vehicle:
 		vehicle.look(rel, TOUCH_LOOK * GameSettings.mouse_sensitivity)
+		return
+	if bike and bike.camera():
+		bike.look(rel, TOUCH_LOOK * GameSettings.mouse_sensitivity)
 		return
 	var sens := lerpf(TOUCH_LOOK, TOUCH_AIM_LOOK, aim_t) * GameSettings.mouse_sensitivity * _zoom_sens()
 	_pivot.rotate_y(-rel.x * sens)
@@ -965,6 +988,8 @@ func apply_damage(amount: float, info: Dictionary) -> Dictionary:
 
 func _die() -> void:
 	dead = true
+	if bike:
+		_leave_bike_now()
 	if vehicle or _transition:
 		_leave_vehicle_now()
 	_cancel_reload()
@@ -1477,7 +1502,7 @@ func _climb_in() -> void:
 	tw.tween_callback(func(): car.swing_door(false, p))
 	tw.tween_interval(Car.DOOR_TIME * 0.8)
 	tw.tween_callback(func():
-		_visual.visible = false          # the glass is painted on, nobody can see in
+		_visual.visible = car.open_top   # saloon glass is painted on, nobody can see in
 		_transition = false
 		car.start_driving(self, _cam.global_transform, Vector2(_pivot.rotation.y, _spring.rotation.x)))
 
@@ -1570,24 +1595,27 @@ func _leave_vehicle_now() -> void:
 func _vehicle_input(event: InputEvent) -> void:
 	if dead:
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
-		GameSettings.movement = posmod(GameSettings.movement + 1, 3)
-		GameSettings.save()
-		_turn_t = -1.0
-		_hud_message("MOVEMENT: " + GameSettings.MOVE_STYLES[GameSettings.movement])
-		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and vehicle:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (vehicle or (bike and bike.camera())):
 		var rel: Vector2 = event.relative
 		if GameSettings.invert_y:
 			rel.y = -rel.y
-		vehicle.look(rel, MOUSE_SENSITIVITY * GameSettings.mouse_sensitivity)
+		(vehicle if vehicle else bike).look(rel, MOUSE_SENSITIVITY * GameSettings.mouse_sensitivity)
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _bike_walk:
+		var rel: Vector2 = event.relative
+		_pivot.rotate_y(-rel.x * MOUSE_SENSITIVITY * GameSettings.mouse_sensitivity)
 	elif event.is_action_pressed("interact") and vehicle and not _transition:
 		exit_vehicle()
+	elif event.is_action_pressed("interact") and bike and bike.riding:
+		get_off_bike()
 
 
 func _vehicle_tick(delta: float) -> void:
 	interact_target = null
 	interact_text = ""
+	if bike:
+		_bike_tick(delta)
+		_update_carry(delta)
+		return
 	if _boarding:
 		_walk_to_door(delta)
 	elif vehicle and not _transition:
@@ -1608,3 +1636,198 @@ func _hud_message(text: String) -> void:
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud:
 		hud.message(text)
+
+
+# --- bikes ---------------------------------------------------------------------
+## E at a bike: walk round to its left side (round the back wheel if you're
+## on the right), take the bars, step through the frame and sit
+## (Bike.rider_targets has the choreography). Moving off on the way calls it off.
+func get_on_bike(b: Bike) -> void:
+	if vehicle or bike or _transition or dead or hands.holding():
+		return
+	if not b.mount_clear():
+		_hud_message("NO ROOM TO GET ON")
+		return
+	if _bike_clear:
+		remove_collision_exception_with(_bike_clear)
+		_bike_clear = null
+	bike = b
+	_bike_walk = true
+	_bike_path.clear()
+	_bike_path = b.path_to_mount(global_position)
+	if _bike_path.is_empty():
+		bike = null
+		_bike_walk = false
+		_hud_message("CAN'T REACH THE BIKE")
+		return
+	_board_stuck = 0.0
+	_board_released = Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() < 0.2
+	_transition = true
+	_cancel_reload()
+	_aim_toggled = false
+	_aim_held = false
+	_fire_queued = 0.0
+	_fire_held = false
+	_select(Weapons.SLOT_FISTS)          # both hands on the bars
+	velocity = Vector3.ZERO
+	add_collision_exception_with(b)
+	_anim.play(_gait_anim("walk"), 0.15)
+
+
+func _bike_tick(delta: float) -> void:
+	var b := bike
+	if _bike_walk:
+		_walk_to_bike(delta)
+		_update_camera(delta)
+		return
+	if b.riding:
+		global_position = b.global_position
+		_visual.rotation = Vector3(0, b.rotation.y + PI, 0)
+		interact_text = b.ride_prompt()
+	elif b.camera() == null:
+		_update_camera(delta)
+
+
+func _walk_to_bike(delta: float) -> void:
+	var b := bike
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if input.length() < 0.2:
+		_board_released = true
+	if b.rider != null or (_board_released and input.length() > 0.5):
+		_cancel_bike()
+		return
+	var to := b.to_global(_bike_path[0]) - global_position
+	to.y = 0.0
+	if to.length() < 0.12:
+		_bike_path.remove_at(0)
+		if _bike_path.is_empty():
+			_mount_bike()
+			return
+		to = b.to_global(_bike_path[0]) - global_position
+		to.y = 0.0
+	var dir := to.normalized()
+	var before := global_position
+	var spd := WALK_SPEED if to.length() < 1.2 and _bike_path.size() == 1 else JOG_SPEED
+	velocity = Vector3(dir.x * spd, 0.0 if is_on_floor() else velocity.y - gravity * delta, dir.z * spd)
+	move_and_slide()
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
+	var gait := "jog" if spd > WALK_SPEED else "walk"
+	if _anim.current_animation != _gait_anim(gait):
+		_anim.play(_gait_anim(gait), 0.15)
+	_anim.speed_scale = spd / (JOG_ANIM_SPEED if gait == "jog" else WALK_ANIM_SPEED)
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	_board_stuck = _board_stuck + delta if moved < spd * delta * 0.3 else 0.0
+	if _board_stuck > 0.5:
+		_cancel_bike()
+		_hud_message("CAN'T REACH THE BIKE")
+
+
+func _cancel_bike() -> void:
+	if bike and is_instance_valid(bike):
+		remove_collision_exception_with(bike)
+	bike = null
+	_bike_walk = false
+	_bike_path.clear()
+	_transition = false
+	_anim.speed_scale = 1.0
+
+
+## At its left side: hands on the bars, step through, sit with the left
+## foot down, ready to push off.
+func _mount_bike() -> void:
+	var b := bike
+	_bike_walk = false
+	velocity = Vector3.ZERO
+	collision_mask = 0                   # the bike carries you; bullets still find you
+	_anim.speed_scale = 1.0
+	_anim.play("idle", 0.2)
+	global_position = b.mount_position()
+	b.mount = 0.0
+	b.begin_mount(self, _cam.global_transform, Vector2(_pivot.rotation.y, _spring.rotation.x))
+	_rider.bike = b
+	var face := _near_angle(b.rotation.y + PI - 0.3)
+	var tw := create_tween()
+	_car_tween = tw
+	tw.tween_property(_visual, "rotation:y", face, 0.2)
+	tw.parallel().tween_property(_rider, "influence", 1.0, 0.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(b, "mount", 1.0, Bike.MOUNT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		global_position = b.global_position
+		_visual.rotation = Vector3(0, b.rotation.y + PI, 0)
+		_transition = false
+		b.start_riding())
+
+
+## E once stopped: foot down, step back through the frame, stand beside it;
+## it goes on its stand (or into the dock you rode up to).
+func get_off_bike() -> void:
+	var b := bike
+	if b == null or not b.riding or b.ride_prompt() == "":
+		return
+	var dock := b.free_dock_nearby()
+	b.begin_dismount()
+	_transition = true
+	var tw := create_tween()
+	_car_tween = tw
+	tw.tween_property(b, "mount", 0.0, Bike.DISMOUNT_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		var angles := b.view_angles()
+		global_position = b.mount_position()
+		_visual.rotation = Vector3(0, b.rotation.y + PI - 0.3, 0)
+		_pivot.rotation.y = angles.x
+		_spring.rotation.x = clampf(angles.y, deg_to_rad(-70), deg_to_rad(40))
+		_cam.make_current())
+	tw.tween_property(_rider, "influence", 0.0, 0.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		_rider.bike = null
+		# you're standing right against it: keep ignoring it until you've
+		# stepped away, or you'd be pushed off it and hang in the air
+		_bike_clear = b
+		b.end_dismount(dock)
+		bike = null
+		_restore_on_foot())
+
+
+## Hit something hard: thrown off forward, the bike goes down.
+func bike_crash(impact: float) -> void:
+	var b := bike
+	if b == null:
+		return
+	var fwd := b.global_basis.z
+	_leave_bike_now()
+	global_position = b.global_position + fwd * 0.5
+	velocity = fwd * minf(impact * 0.4, 3.0) + Vector3(0, 2.0, 0)
+	_anim.play("fall", 0.1)               # over the bars, landing heavily
+	apply_damage(impact * 3.0, {"kind": "fall"})
+
+
+## Off the bike on the spot (died, crashed): no animation.
+func _leave_bike_now() -> void:
+	if _car_tween:
+		_car_tween.kill()
+	var b := bike
+	if b == null:
+		return
+	if _bike_walk:
+		_cancel_bike()
+		return
+	var angles := b.view_angles()
+	_rider.bike = null
+	_rider.influence = 0.0
+	_bike_clear = b
+	global_position = b.mount_position()
+	_visual.rotation = Vector3(0, b.rotation.y + PI, 0)
+	b.throw_rider()
+	bike = null
+	_bike_walk = false
+	_pivot.rotation.y = angles.x
+	_spring.rotation.x = clampf(angles.y, deg_to_rad(-70), deg_to_rad(40))
+	_cam.make_current()
+	_anim.speed_scale = 1.0
+	_anim.play("idle", 0.1)
+	_restore_on_foot()
+
+
+## True once you're on the saddle and riding.
+func is_riding() -> bool:
+	return bike != null and bike.riding
