@@ -53,6 +53,7 @@ class Gait:
     turn: float = 0.0         # pelvis turned toward the travel direction (rad, + left)
     stance_w: float = 0.10    # half the gap between the feet (m)
     direction: float = 0.0    # travel direction, rad from forward, + to the left
+    swing: str = ""           # name of a measured joint-angle set (SWING_REF) the swinging leg follows
 
     @property
     def period(self) -> float:
@@ -121,6 +122,8 @@ def foot(g: Gait, ph: float):
     a1b = stance(g, eps, along)
     sw = 1.0 - g.duty
     t = (ph - g.duty) / sw
+    if g.swing:
+        return _swing_measured(g, ph, t, a0, a1)
     out = []
     for i in range(3):
         v0 = (a0[i] - a0b[i]) / eps * sw
@@ -143,6 +146,72 @@ def foot(g: Gait, ph: float):
     out[2] = _hermite(a0[2], a1[2], 0.0, 0.0, _ease(t * 1.15))
     # never let the heel or the toe dip through the street mid-swing
     out[1] = max(out[1], clearance(out[2]) + 0.012 * math.sin(math.pi * t))
+    return tuple(out)
+
+
+# Measured sagittal joint angles (deg) over one stride, from heel strike,
+# after published gait-lab averages (Winter; Novacheck's running review):
+# (cycle fraction, hip flexion +, knee flexion +, ankle dorsiflexion +).
+# Only the swing (from toe-off) is used; the stance stays foot-locked.
+SWING_REF = {
+    # brisk walk, toe-off at 60%
+    "walk": (0.60, [(0.00, 30, 4, 0), (0.15, 22, 18, -4), (0.40, 0, 6, 8), (0.50, -10, 8, 10),
+                    (0.60, -6, 36, -16), (0.70, 14, 60, -8), (0.80, 28, 48, 0), (0.90, 32, 20, 2),
+                    (1.00, 30, 4, 0)]),
+    # easy jog, toe-off at 36%
+    "jog": (0.36, [(0.00, 32, 18, 4), (0.12, 22, 38, 16), (0.36, -8, 20, -18), (0.48, 12, 62, -10),
+                   (0.62, 30, 88, -2), (0.76, 40, 64, 2), (0.88, 37, 34, 6), (1.00, 32, 18, 4)]),
+    # sprint, toe-off at 22%
+    "run": (0.22, [(0.00, 40, 24, 2), (0.10, 28, 40, 12), (0.22, -12, 20, -22), (0.34, 8, 70, -14),
+                   (0.48, 35, 115, -4), (0.62, 58, 100, 2), (0.78, 58, 50, 6), (0.90, 48, 28, 4),
+                   (1.00, 40, 24, 2)]),
+}
+THIGH = 0.41
+SHIN = 0.40
+
+
+def _catmull(keys, x, col):
+    """Smooth periodic interpolation of column col of a key table at x (0..1)."""
+    n = len(keys) - 1                     # last key repeats the first
+    x %= 1.0
+    i = 0
+    while i < n - 1 and keys[i + 1][0] <= x:
+        i += 1
+    x0, x1 = keys[i][0], keys[i + 1][0]
+    u = (x - x0) / (x1 - x0)
+    p0 = keys[(i - 1) % n][col]
+    p1, p2 = keys[i][col], keys[i + 1][col]
+    p3 = keys[(i + 2) % n][col] if i + 2 <= n else keys[1][col]
+    return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u
+                  + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u)
+
+
+def _fk(g, x):
+    """Ankle (along, below hip) and foot pitch from the measured angles at cycle fraction x."""
+    keys = SWING_REF[g.swing][1]
+    hip = math.radians(_catmull(keys, x, 1))
+    knee = math.radians(_catmull(keys, x, 2))
+    ank = math.radians(_catmull(keys, x, 3))
+    shank = hip - knee                    # shin angle from vertical, ankle forward +
+    along = THIGH * math.sin(hip) + SHIN * math.sin(shank)
+    down = THIGH * math.cos(hip) + SHIN * math.cos(shank)
+    return along, down, ank + shank
+
+
+def _swing_measured(g, ph, t, a0, a1):
+    """Swinging foot driven by measured hip and knee angles, so the knee
+    folds and the shin swings through the way a real leg does. The small
+    gaps to the foot-locked stance at lift-off and contact are faded in."""
+    to = SWING_REF[g.swing][0]
+    def at(tt):
+        x = to + (1.0 - to) * tt
+        along, down, pitch = _fk(g, x)
+        hip_u = 0.90 + hips(g, (g.duty + (1 - g.duty) * tt) * 2 * math.pi)["loc"][1]
+        return along, hip_u - down, pitch
+    s0, s1, cur = at(0.0), at(1.0), at(t)
+    w = _ease(t)
+    out = [cur[i] + (a0[i] - s0[i]) * (1 - w) + (a1[i] - s1[i]) * w for i in range(3)]
+    out[1] = max(out[1], clearance(out[2]) + 0.01 * math.sin(math.pi * t))
     return tuple(out)
 
 
@@ -233,18 +302,18 @@ def hips(g: Gait, p: float, abs_phase=False):
 
 # ---------------------------------------------------------------- the clips
 # Walk speed is set in scripts/player.gd (WALK_SPEED) and must match.
-WALK = Gait(speed=1.9, cadence=124, duty=0.58, heel_strike=0.26, toe_off=-0.95,
-            heel_roll=0.09, ball_roll=0.22, hip_h=0.075, bob=0.04,
+WALK = Gait(speed=1.9, cadence=128, duty=0.60, heel_strike=0.30, toe_off=-0.70,
+            heel_roll=0.10, ball_roll=0.20, hip_h=0.035, bob=0.035, swing="walk",
             sway=0.022, yaw=0.08, tilt=0.04, lean=0.03, lift=0.05, lift_at=0.30)
 RUN = Gait(speed=6.5, cadence=178, duty=0.22, heel_strike=0.10, toe_off=-1.00,
            heel_roll=0.04, ball_roll=0.12, hip_h=0.045, bob=0.06, run=True,
            sway=0.008, yaw=0.10, tilt=0.03, lean=0.14, lift=0.08, lift_at=0.55,
-           kick=0.48)
+           swing="run")
 # Default pace: an easy city jog (scripts/player.gd JOG_SPEED).
-JOG = Gait(speed=3.6, cadence=164, duty=0.36, heel_strike=0.18, toe_off=-0.95,
-           heel_roll=0.06, ball_roll=0.14, hip_h=0.07, bob=0.05, run=True,
+JOG = Gait(speed=3.6, cadence=166, duty=0.36, heel_strike=0.16, toe_off=-0.75,
+           heel_roll=0.06, ball_roll=0.14, hip_h=0.06, bob=0.05, run=True,
            sway=0.012, yaw=0.09, tilt=0.03, lean=0.07, lift=0.08, lift_at=0.45,
-           kick=0.22)
+           swing="jog")
 CROUCH = Gait(speed=1.5, cadence=108, duty=0.62, heel_strike=0.12, toe_off=-0.60,
               heel_roll=0.08, ball_roll=0.18, hip_h=0.17, bob=0.018,
               sway=0.03, yaw=0.06, tilt=0.03, lean=0.0, lift=0.07, lift_at=0.35,
