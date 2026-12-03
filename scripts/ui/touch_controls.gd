@@ -229,7 +229,7 @@ func _press(id: String, down: bool) -> void:
 		"interact", "back", "exit":
 			_tap(KEY_E, down)
 		"eat":
-			_tap(KEY_F, down)
+			player.touch_fire(down)
 		"drop":
 			_tap(KEY_G, down)
 		"menu1":
@@ -239,7 +239,7 @@ func _press(id: String, down: bool) -> void:
 		"pause":
 			_tap(KEY_ESCAPE, down)
 		"map":
-			_tap(KEY_M, down)
+			_tap(KEY_TAB, down)
 
 
 func _set_crouch(on: bool) -> void:
