@@ -114,9 +114,10 @@ def paint_harbor():
     dy = y0 + h - 8 - dh
     for y in range(dh):
         for x in range(dw):
-            c = shade((96, 108, 100), 0.9 + 0.2 * (y % 3 == 0) + (rnd.random() - 0.5) * 0.05)
+            # oxide-red steel door, like the old port's sheds
+            c = shade((150, 54, 42), 0.9 + 0.15 * (y % 3 == 0) + (rnd.random() - 0.5) * 0.05)
             if y % 3 == 2:
-                c = (60, 66, 62)
+                c = (98, 36, 30)
             if rnd.random() < 0.04 + 0.2 * (y / dh) ** 3:
                 c = mix(c, (120, 70, 40), 0.6)      # rust low down
             cv.put(dx + x, dy + y, c)
@@ -148,9 +149,9 @@ def paint_harbor():
                     c = (58, 62, 58)
             else:
                 plank = x // 4
-                c = shade((84, 62, 44), 0.85 + 0.1 * (plank % 3) + (rnd.random() - 0.5) * 0.06)
+                c = shade((146, 52, 40), 0.85 + 0.1 * (plank % 3) + (rnd.random() - 0.5) * 0.06)
                 if x == aw // 2 or x % 4 == 3:
-                    c = (44, 32, 24)
+                    c = (92, 34, 28)
                 if abs(y - int(r) - 30) < 2 and (x < 6 or x > aw - 7):
                     c = (40, 40, 40)    # strap hinges
             cv.put(ax + x, ay + y, c)
