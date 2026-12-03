@@ -99,6 +99,7 @@ func _on_hit(killed: bool, headshot: bool) -> void:
 
 func _on_damaged(amount: float, from_pos: Vector3, kind: String) -> void:
 	_hurt = clampf(_hurt + amount / 25.0, 0.0, 1.0)
+	_hp_latched = true          # any hit shows health until it's back to full
 	if kind == "chill":
 		_chill = 1.0
 	_arrows.append({"pos": from_pos, "t": 1.2})
@@ -285,7 +286,8 @@ func _draw_enemy_bars() -> void:
 
 # --- health & hunger: only when low ---------------------------------------------
 ## Bottom left, stacked: a tiny glyph and a short thin line. Hidden until
-## it drops to LOW_AT, then shown until it's back to full; the line still spans the full range, so what's left
+## it drops to LOW_AT (health: or you get hit), then shown until it's back
+## to full; the line still spans the full range, so what's left
 ## reads as "almost empty". Both pulse gently.
 func _draw_health(size: Vector2) -> void:
 	if _health_a <= 0.0:
@@ -416,6 +418,8 @@ func _draw_life(size: Vector2) -> void:
 		var w := PixelFont.width(line) + 10
 		_px(Rect2(cx - w / 2.0, size.y - 21, w, 11), COL_PANEL)
 		PixelFont.draw_centered(self, line, cx, size.y - 18, COL_FOOD)
+	elif player.interact_target is WeaponPickup:
+		_draw_gun_card(size, player.interact_target, player.interact_text)
 	elif player.interact_text != "":
 		var w := PixelFont.width(player.interact_text) + 10
 		_px(Rect2(cx - w / 2.0, size.y - 21, w, 11), COL_PANEL)
@@ -430,6 +434,26 @@ func _draw_life(size: Vector2) -> void:
 		_px(Rect2(cx - w / 2.0, size.y - 46, w, 11), Color(0, 0, 0, 0.5 * c.a))
 		PixelFont.draw(self, _sub_speaker + ":", Vector2(cx - w / 2.0 + 5, size.y - 43), Color(COL_WARN, c.a))
 		PixelFont.draw(self, _sub_text, Vector2(cx - w / 2.0 + 5 + PixelFont.width(_sub_speaker + ": "), size.y - 43), c)
+
+
+## Gun on the ground: a small card with its icon and name, and the action
+## underneath (E TAKE / E SWAP / E TAKE AMMO; no key on touch screens).
+func _draw_gun_card(size: Vector2, pickup: WeaponPickup, prompt: String) -> void:
+	var name: String = pickup.gun_name()
+	var action := "TAKE AMMO" if prompt.contains("AMMO") else ("SWAP" if prompt.contains("SWAP") else "TAKE")
+	if not TouchControls.active:
+		action = "E  " + action
+	var icon := GunIcons.size_of(pickup.gun_id)
+	var text_w := maxf(PixelFont.width(name, 2), PixelFont.width(action))
+	var w := 6.0 + icon.x + 7.0 + text_w + 7.0
+	var h := 24.0
+	var pos := Vector2(roundf(size.x / 2.0 - w / 2.0), size.y - 8.0 - h)
+	_px(Rect2(pos, Vector2(w, h)), Color(0.05, 0.05, 0.06, 0.7))
+	_px(Rect2(pos, Vector2(1, h)), COL_WARN)                   # thin accent edge
+	GunIcons.draw(self, pickup.gun_id, pos + Vector2(6.0 + icon.x, roundf(h / 2.0 + icon.y / 2.0)), COL_TEXT)
+	var tx := pos.x + 6.0 + icon.x + 7.0
+	PixelFont.draw(self, name, Vector2(tx, pos.y + 4), COL_TEXT, 2)
+	PixelFont.draw(self, action, Vector2(tx, pos.y + 16), COL_DIM)
 
 
 ## A shop or job board: one line per entry, greyed out when you can't take it.
