@@ -39,6 +39,7 @@ NPCS = {
             ("strap",        (0.20, 0.30, 0.42)),   # blue nylon strap
             ("lip",          (0.62, 0.45, 0.38)),
             ("button",       (0.20, 0.18, 0.14)),
+            ("lining",       (0.20, 0.24, 0.20)),   # dark green coat lining
         ],
         "patterns": {"coat": "oilskin", "coat_light": "oilskin", "coat_dark": "oilskin",
                      "patch": "cloth", "hair": "strands", "hat": "canvas", "hat_dark": "canvas",
@@ -115,6 +116,8 @@ NPCS = {
             ("strap",        (0.12, 0.12, 0.12)),
             ("lip",          (0.42, 0.26, 0.22)),
             ("chain",        (0.78, 0.68, 0.36)),   # thin fake-gold chain
+            ("jersey_dark",  (0.40, 0.07, 0.08)),   # inside of the jersey
+            ("shorts_dark",  (0.07, 0.07, 0.08)),
         ],
         "patterns": {"jersey": "mesh", "jersey_light": "mesh", "jersey_trim": "cloth",
                      "shorts": "nylon", "shorts_trim": "cloth", "bag": "vinyl",

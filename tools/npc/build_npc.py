@@ -68,9 +68,19 @@ def side_x(z):
     return _ring_at(z)[0]
 
 
-def torso(prof, sides=10, top_cap=None, bottom_cap=None):
+def hem_rings(t, hw, hd, cy, thick, up_t):
+    """Two rings that turn an open edge into cloth with thickness: an inner
+    ring up inside the garment (the lining) and one at the edge (the lip).
+    Put them before the edge ring of a loft that runs away from the edge;
+    the winding then makes the lip face down and the lining face inward."""
+    return [(t + up_t, hw - thick, hd - thick, 0, cy), (t, hw - thick, hd - thick, 0, cy)]
+
+
+def torso(prof, sides=10, top_cap=None, bottom_cap=None, hem=None, hem_thick=0.012, hem_up=0.10):
     """Hips / spine / chest lofts from one profile that must contain z = 1.0
-    and z = 1.2 (the bone seams), blended across the seams."""
+    and z = 1.2 (the bone seams), blended across the seams. hem=<swatch>
+    leaves the bottom open with a turned hem and a lining of that swatch, so
+    a jacket or jersey hangs over what's under it like real cloth."""
     PROFILE[:] = prof
     zs = [p[0] for p in prof]
     i1, i2 = zs.index(1.0), zs.index(1.2)
@@ -82,33 +92,72 @@ def torso(prof, sides=10, top_cap=None, bottom_cap=None):
         if len(part) < 2:
             continue
         rings = [((p[0] - z0) / (z1 - z0), p[1], p[2], 0, p[3]) for p in part]
+        bands = [p[4] for p in part[:-1]]
         caps = {}
-        if bone == "hips" and bottom_cap:
+        if bone == "hips" and hem:
+            p = part[0]
+            rings = hem_rings(0.0, p[1], p[2], p[3], hem_thick, hem_up / (z1 - z0)) + rings
+            bands = [hem, hem] + bands
+            rw = {i + 2: v for i, v in rw.items()}
+        elif bone == "hips" and bottom_cap:
             caps["cap0"] = bottom_cap
         if bone == "chest" and top_cap:
             caps["cap1"] = top_cap
-        loft(bone, (0, 0, z0), (0, 0, z1), rings, sides=sides, bands=[p[4] for p in part[:-1]],
-             ring_weights=rw, **caps)
+        loft(bone, (0, 0, z0), (0, 0, z1), rings, sides=sides, bands=bands, ring_weights=rw, **caps)
 
 
-def skirt(rings, bands, sides=10, cap0=None, follow=0.6):
+def skirt(rings, bands, sides=12, cap0=None, follow=0.6, lining=None, thick=0.012, up=0.14, step=0.06):
     """A coat skirt or dress hanging from the hips: rings (z, hw, hd, cy) from
-    the hem up. The sides of the lower rings follow the thighs so a stride
-    doesn't push the legs through the cloth."""
-    z0, z1 = rings[0][0], rings[-1][0]
-    n = len(rings)
+    the hem up, bands one swatch per interval.
+
+    Every vertex is weighted smoothly between the hips and both thighs: the
+    lower it hangs the more it follows the legs, and a vertex on the left
+    follows the left thigh more (the centre front/back half and half). So the
+    cloth stretches between the legs in a stride instead of tearing, and the
+    rings are subdivided so the bend is gradual.
+    lining=<swatch> leaves the hem open, turned under, with a darker lining
+    inside, so it reads as a separate layer of cloth over the legs."""
+    # subdivide so no interval is taller than `step`
+    fine, fband = [], []
+    for (a, b), sw in zip(zip(rings, rings[1:]), bands):
+        n = max(1, math.ceil((b[0] - a[0]) / step))
+        for i in range(n):
+            t = i / n
+            fine.append(tuple(a[k] + (b[k] - a[k]) * t for k in range(4)))
+            fband.append(sw)
+    fine.append(rings[-1])
+    z0, z1 = fine[0][0], fine[-1][0]
+    hip_z = 0.92
+
+    full = [((z - z0) / (z1 - z0), hw, hd, 0, cy) for z, hw, hd, cy in fine]
+    if lining:
+        # the lining follows the taper of the cloth above the hem, so its top
+        # edge never pokes out through a narrowing coat
+        zt = min(z1, z0 + up)
+        a = max(i for i, r in enumerate(fine) if r[0] <= zt)
+        b = min(a + 1, len(fine) - 1)
+        t = 0.0 if a == b else (zt - fine[a][0]) / (fine[b][0] - fine[a][0])
+        top = [fine[a][k] + (fine[b][k] - fine[a][k]) * t for k in range(4)]
+        full = [((zt - z0) / (z1 - z0), top[1] - thick, top[2] - thick, 0, top[3]),
+                (0.0, fine[0][1] - thick, fine[0][2] - thick, 0, fine[0][3])] + full
+        fband = [lining, lining] + fband
+    zs = [z0 + r[0] * (z1 - z0) for r in full]
 
     def w(phi, ri):
-        s = math.sin(phi)
-        k = follow * (1 - ri / max(1, n - 2)) if ri < n - 1 else 0.0
-        if k <= 0.05:
+        z = zs[ri]
+        # ramps up from the hip joint and fully follows from mid-thigh down
+        k = follow * min(1.0, max(0.0, (hip_z - z) / (hip_z - max(z0, 0.74))))
+        if k <= 0.02:
             return None
-        if abs(s) < 0.35:      # centre front/back: halfway between the legs
-            return {"hips": 1 - k, "thigh.L": k / 2, "thigh.R": k / 2}
-        th = "thigh.L" if s > 0 else "thigh.R"
-        return {"hips": 1 - k, th: k}
-    loft("hips", (0, 0, z0), (0, 0, z1), [((z - z0) / (z1 - z0), hw, hd, 0, cy) for z, hw, hd, cy in rings],
-         sides=sides, bands=bands, wfun=w, cap0=cap0)
+        # each side of the cloth follows its own leg; the vertices nearest the
+        # centre line still lean clearly to their side, so the forward knee
+        # pushes its half of the skirt ahead instead of poking through it
+        s = math.sin(phi)
+        wl = 0.5 + 0.5 * math.copysign(min(1.0, abs(s) * 3.2), s)
+        return {"hips": 1 - k, "thigh.L": k * wl, "thigh.R": k * (1 - wl)}
+    # half-step phase: no vertex sits exactly on the front/back centre line
+    loft("hips", (0, 0, z0), (0, 0, z1), full, sides=sides, bands=fband, wfun=w,
+         cap0=None if lining else cap0, phase=math.pi / sides)
 
 
 def plate(bone, pts, widths, swatch, thick=0.005, side=Vector((1, 0, 0)), normal=Vector((0, -1, 0))):
@@ -186,17 +235,27 @@ def hand(side, sw="skin", k=1.0, wrist_sw=None):
          [(0, 0.015 * k, 0.015 * k), (1, 0.011 * k, 0.011 * k)], sides=4, bands=[sw], cap1="skin_shadow")
 
 
-def arm(side, upper, fore, r=1.0, rf=None, plug=None, cap0=None, cuff=None, hand_k=1.0, hand_sw="skin"):
+def arm(side, upper, fore, r=1.0, rf=None, plug=None, cap0=None, cuff=None, hand_k=1.0, hand_sw="skin",
+        short=None, lining=None):
     """upper: 5 swatches shoulder->elbow. fore: 3 swatches elbow->wrist
     (the last one is the cuff band). rf scales the forearm (bare arms are
     thinner than sleeves)."""
     rf = rf or r
     sh, el = BONE_POS[f"upper_arm.{side}"]
     _, wr = BONE_POS[f"forearm.{side}"]
-    loft(f"upper_arm.{side}", sh, el, [
+    rings = [
         (0.0, 0.072 * r, 0.076 * r), (0.12, 0.084 * r, 0.086 * r), (0.30, 0.080 * r, 0.082 * r),
         (0.55, 0.078 * r, 0.084 * r, 0, 0.004), (0.85, 0.068 * r, 0.070 * r), (1.0, 0.066 * r, 0.068 * r),
-    ], sides=8, bands=upper, cap0=cap0 or upper[0])
+    ]
+    bands = list(upper)
+    if short:
+        # short sleeve: open, turned-in edge at `short`, the bare arm inside
+        rings = [rg for rg in rings if rg[0] < short] + [(short, 0.080 * r, 0.084 * r)]
+        bands = bands[:len(rings) - 1]
+        ri = 0.080 * r - 0.012
+        rings += [(short, ri, ri), (short - 0.2, ri, ri)]
+        bands += [bands[-1], lining or bands[-1]]
+    loft(f"upper_arm.{side}", sh, el, rings, sides=8, bands=bands, cap0=cap0 or upper[0])
     cu = cuff if cuff is not None else 0.064 * rf
     loft(f"forearm.{side}", el + (el - wr) * 0.06, wr, [
         (0.0, 0.068 * rf, 0.070 * rf), (0.25, 0.073 * rf, 0.076 * rf, 0, -0.004), (0.80, 0.058 * rf, 0.060 * rf),
@@ -210,8 +269,9 @@ def arm(side, upper, fore, r=1.0, rf=None, plug=None, cap0=None, cuff=None, hand
     hand(side, hand_sw, hand_k)
 
 
-def leg(side, thigh, shin, rt=1.0, rs=None, knee=None, hem=None, ring_hem=None):
-    """thigh: 4 swatches hip->knee; shin: 5 swatches knee->ankle (last = hem)."""
+def leg(side, thigh, shin, rt=1.0, rs=None, knee=None, hem=None, ring_hem=None, lining=None):
+    """thigh: 4 swatches hip->knee; shin: 5 swatches knee->ankle (last = hem).
+    lining=<swatch>: the trouser hem is open and turned in (shoe inside)."""
     rs = rs or rt
     hp, kn = BONE_POS[f"thigh.{side}"]
     _, an = BONE_POS[f"shin.{side}"]
@@ -220,11 +280,19 @@ def leg(side, thigh, shin, rt=1.0, rs=None, knee=None, hem=None, ring_hem=None):
         (0.8, 0.094 * rt, 0.094 * rt), (1.0, 0.088 * rt, 0.090 * rt, 0, 0.006),
     ], sides=8, bands=thigh)
     hr = ring_hem or (0.086 * rs, 0.088 * rs)
-    loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [
+    rings = [
         (0.0, 0.088 * rs, 0.092 * rs, 0, 0.008), (0.08, 0.090 * rs, 0.094 * rs, 0, 0.011),
         (0.30, 0.086 * rs, 0.094 * rs, 0, -0.007), (0.60, 0.080 * rs, 0.082 * rs),
         (0.93, hr[0], hr[1]), (1.0, hr[0] * 1.03, hr[1] * 1.03),
-    ], sides=8, bands=shin, cap1=hem or shin[-1])
+    ]
+    bands = list(shin)
+    if lining:
+        # continue past the edge: lip turning in, then lining back up inside
+        th = 0.010
+        rings += [(1.0, hr[0] * 1.03 - th, hr[1] * 1.03 - th), (0.80, hr[0] * 1.03 - th, hr[1] * 1.03 - th)]
+        bands += [shin[-1], lining]
+    loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), rings,
+         sides=8, bands=bands, cap1=None if lining else (hem or shin[-1]))
     k = knee or shin[0]
     loft(f"shin.{side}", kn + Vector((0, 0, 0.06)), kn + Vector((0, 0, -0.05)), [
         (0.0, 0.070 * rs, 0.070 * rs), (0.45, 0.090 * rs, 0.094 * rs, 0, 0.004), (1.0, 0.084 * rs, 0.088 * rs),
@@ -326,28 +394,30 @@ def build_tanaka():
         (1.38, 0.228, 0.134, 0.006, "coat"), (1.43, 0.205, 0.116, 0.010, "coat_light"),
         (1.46, 0.140, 0.100, 0.012, "coat_light"), (1.48, 0.090, 0.080, 0.012, "coat_light"),
     ], top_cap="coat_light")
-    skirt([(0.52, 0.232, 0.170, -0.004), (0.70, 0.222, 0.158, -0.004), (0.86, 0.200, 0.142, -0.004)],
-          ["coat_dark", "coat"], cap0=None)
+    skirt([(0.52, 0.240, 0.182, -0.004), (0.70, 0.226, 0.164, -0.004), (0.86, 0.206, 0.148, -0.004),
+           (0.97, 0.186, 0.138, -0.004)],
+          ["coat", "coat", "coat"], follow=0.95, lining="lining")
     loft("chest", (0, 0.010, 1.43), (0, 0.010, 1.52), [
         (0.0, 0.098, 0.092), (0.65, 0.096, 0.092), (1.0, 0.104, 0.098), (1.0, 0.070, 0.066),
     ], sides=8, bands=["coat_dark", "coat_dark", "shirt"])
     # front placket and dark toggle buttons
     plate("chest", [(0, front_y(z) - 0.004, z) for z in (1.43, 1.30, 1.20)], [0.026] * 3, "coat_dark")
     plate("spine", [(0, front_y(z) - 0.004, z) for z in (1.2, 1.0)], [0.026] * 2, "coat_dark")
-    plate("hips", [(0, -0.172, z) for z in (1.0, 0.86, 0.70, 0.53)], [0.026] * 4, "coat_dark")
+    plate("hips", [(0, -0.142, 1.0), (0, -0.155, 0.86), (0, -0.167, 0.70), (0, -0.189, 0.525)], [0.026] * 4,
+          "coat_dark")
     buttons([1.38, 1.26, 1.12, 0.98], sw="button")
     # flap pockets on the hips
     for s in (L, R):
-        box("hips", (0.13 * s, -0.172, 0.88), (0.13 * s, -0.170, 0.84),
-            [(0, 0.050, 0.008), (1, 0.050, 0.008)], ["coat_dark"], "coat_dark", "coat_dark")
+        box("hips", (0.105 * s, -0.152, 0.86), (0.105 * s, -0.156, 0.82),
+            [(0, 0.042, 0.007), (1, 0.042, 0.007)], ["coat_dark"], "coat_dark", "coat_dark")
     for side in ("L", "R"):
         arm(side, ["coat", "coat", "coat", "coat", "patch"], ["patch", "coat", "coat_dark"],
             r=0.94, plug="patch", hand_k=0.95)
         # trousers into tall rubber boots
-        leg(side, ["trousers"] * 4, ["boot", "boot", "boot", "boot", "boot"], rt=0.9, rs=0.98,
+        leg(side, ["trousers"] * 4, ["boot", "boot", "boot", "boot", "boot"], rt=0.84, rs=0.98,
             ring_hem=(0.070, 0.090))
         shoe(side, "boot", "boot", k=1.0)
-        hp, kn = BONE_POS[f"shin.{side}"]
+        kn, _ = BONE_POS[f"shin.{side}"]
         # boot top cuff, a bit wider, below the knee
         loft(f"shin.{side}", kn + Vector((0, 0, -0.10)), kn + Vector((0, 0, -0.06)),
              [(0, 0.095, 0.098), (1, 0.095, 0.098)], sides=8, bands=["boot"], cap1="boot")
@@ -376,18 +446,24 @@ def build_celeste():
         (1.2, 0.228, 0.168, -0.020, "cardigan"), (1.29, 0.240, 0.174, -0.032, "cardigan"),
         (1.36, 0.238, 0.150, -0.018, "cardigan"), (1.42, 0.212, 0.120, 0.000, "cardigan"),
         (1.46, 0.140, 0.096, 0.006, "cardigan"), (1.48, 0.090, 0.080, 0.008, "cardigan"),
-    ], top_cap="cardigan")
+    ], top_cap="cardigan", hem="cardigan_dark")
     # dress skirt from under the cardigan to just below the knee
-    skirt([(0.42, 0.230, 0.180, 0.000), (0.62, 0.236, 0.178, 0.000), (0.86, 0.230, 0.162, 0.000)],
-          ["dress_dark", "dress"], cap0="dress_dark", follow=0.7)
+    skirt([(0.42, 0.262, 0.206, 0.000), (0.62, 0.250, 0.190, 0.000), (0.86, 0.232, 0.166, 0.000)],
+          ["dress", "dress"], follow=0.95, lining="dress_dark")
     # the dress shows down the open front of the cardigan
     zs = [1.44, 1.40, 1.34, 1.28, 1.20]
     plate("chest", [(0, front_y(z) - 0.004, z) for z in zs], [0.060, 0.074, 0.084, 0.084, 0.080], "dress")
     zs2 = [1.20, 1.10, 1.0]
     plate("spine", [(0, front_y(z) - 0.004, z) for z in zs2], [0.080, 0.084, 0.090], "dress")
     plate("hips", [(0, front_y(z) - 0.004, z) for z in (1.0, 0.92, 0.86)], [0.090, 0.096, 0.100], "dress")
+    # the cardigan's open front edges: thick knit bands lying over the dress
+    for s_ in (L, R):
+        for bone, zs_ in (("chest", (1.44, 1.38, 1.30, 1.20)), ("spine", (1.2, 1.1, 1.0)),
+                          ("hips", (1.0, 0.92, 0.845))):
+            plate(bone, [(s_ * 0.066, front_y(z) - 0.008, z) for z in zs_], [0.016] * len(zs_), "cardigan",
+                  thick=0.010, side=None)
     # cardigan buttons along its right front edge
-    buttons([1.30, 1.18, 1.06, 0.94], x=0.062, sw="button")
+    buttons([1.30, 1.18, 1.06, 0.94], x=0.074, sw="button")
     for side in ("L", "R"):
         arm(side, ["cardigan", "cardigan", "cardigan", "cardigan", "cardigan"],
             ["cardigan", "cardigan", "cardigan_dark"], r=1.04, hand_k=0.90)
@@ -413,11 +489,11 @@ def build_biel():
          sides=8, bands=["chain"])
     # baggy jersey: hangs straight off narrow shoulders, past the waistband
     torso([
-        (0.76, 0.188, 0.138, 0.000, "jersey"), (1.0, 0.186, 0.136, 0.000, "jersey"),
+        (0.76, 0.210, 0.150, 0.000, "jersey"), (1.0, 0.192, 0.140, 0.000, "jersey"),
         (1.2, 0.188, 0.134, 0.000, "jersey"), (1.32, 0.200, 0.128, 0.000, "jersey_light"),
         (1.40, 0.216, 0.118, 0.006, "jersey_light"), (1.445, 0.180, 0.104, 0.008, "jersey_light"),
         (1.47, 0.090, 0.074, 0.008, "jersey_trim"),
-    ], bottom_cap="shorts", top_cap="jersey_trim")
+    ], hem="jersey_dark", top_cap="jersey_trim")
     # v-neck collar
     plate("chest", [(0, front_y(z) - 0.003, z) for z in (1.465, 1.44, 1.41)], [0.050, 0.030, 0.006],
           "jersey_trim")
@@ -425,19 +501,20 @@ def build_biel():
           thick=0.006)
     # wide short sleeves, then bare skinny arms
     for side in ("L", "R"):
-        arm(side, ["jersey_light", "jersey", "jersey", "jersey_trim", "skin"], ["skin", "skin", "skin"],
-            r=1.0, rf=0.78, cuff=0.044, plug="skin", hand_k=0.92)
+        arm(side, ["jersey_light", "jersey", "jersey", "jersey_trim"], ["skin", "skin", "skin"],
+            r=1.02, rf=0.78, cuff=0.044, plug="skin", hand_k=0.92, short=0.62, lining="jersey_dark")
         sh, el = BONE_POS[f"upper_arm.{side}"]
         # bare upper arm under the loose sleeve
-        loft(f"upper_arm.{side}", sh + (el - sh) * 0.5, el, [(0, 0.052, 0.054), (1, 0.050, 0.052)],
+        loft(f"upper_arm.{side}", sh + (el - sh) * 0.3, el, [(0, 0.054, 0.056), (1, 0.050, 0.052)],
              sides=8, bands=["skin"])
         # shorts to below the knee, skinny shins
-        leg(side, ["shorts", "shorts", "shorts", "shorts"], ["shorts", "shorts_trim", "skin", "skin", "skin"],
-            rt=1.08, rs=0.74, knee="shorts", ring_hem=(0.050, 0.052))
-        hp, kn = BONE_POS[f"shin.{side}"]
+        leg(side, ["shorts", "shorts", "shorts", "shorts"], ["skin", "skin", "skin", "skin", "skin"],
+            rt=0.90, rs=0.74, knee="shorts", ring_hem=(0.050, 0.052))
+        kn, _ = BONE_POS[f"shin.{side}"]
+        # shorts leg: open, wide hem over the bare shin (lining turned in)
         loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), kn + Vector((0, 0, -0.09)),
-             [(0, 0.100, 0.104), (0.8, 0.098, 0.102), (0.8, 0.098, 0.102), (1, 0.098, 0.102)],
-             sides=8, bands=["shorts", "shorts_trim", "shorts_trim"], cap1="shorts_trim")
+             [(0, 0.100, 0.104), (0.75, 0.100, 0.104), (1, 0.100, 0.104), (1, 0.088, 0.092),
+              (0.6, 0.088, 0.092)], sides=8, bands=["shorts", "shorts_trim", "shorts_trim", "shorts_dark"])
         flipflop(side, "flipflop", "sole")
     # delivery bag strap: left shoulder to right hip, the bag on his right hip
     sash(0.15, 1.45, -0.16, 1.00, 0.022, "strap")
@@ -467,6 +544,10 @@ def build_rita():
         (1.34, 0.206, 0.140, -0.016, "tank"), (1.39, 0.214, 0.122, 0.000, "skin"),
         (1.44, 0.190, 0.106, 0.004, "skin"), (1.47, 0.100, 0.080, 0.006, "skin"),
     ], bottom_cap="denim_dark", top_cap="skin")
+    # the tank top's hem sits over the jeans' waistband as its own layer
+    loft("hips", (0, 0, 0.955), (0, 0, 1.0), [(0.0, 0.190, 0.132), (0.0, 0.200, 0.142), (1.0, 0.196, 0.138)],
+         sides=10,
+         bands=["tank_dark", "tank"], ring_weights={2: WAIST})
     # tank straps over the shoulders
     for s in (L, R):
         plate("chest", [(s * 0.105, front_y(z) - 0.002, z) for z in (1.39, 1.43, 1.46)], [0.022] * 3, "tank",
@@ -480,15 +561,22 @@ def build_rita():
           thick=0.006)
     plate("spine", [(0, front_y(z) - 0.006, z) for z in (1.2, 1.1, 1.0)], [0.104, 0.098, 0.110], "apron",
           thick=0.006)
-    plate("hips", [(0, -0.142, 1.0), (0, -0.150, 0.88), (0, -0.160, 0.74), (0, -0.166, 0.62)],
-          [0.120, 0.150, 0.160, 0.160], "apron", thick=0.006)
-    plate("hips", [(0, -0.162, 0.78), (0, -0.164, 0.70)], [0.130, 0.130], "apron_dark", thick=0.008)  # pocket
+    plate("hips", [(0, -0.142, 1.0), (0, -0.150, 0.90)], [0.120, 0.150], "apron", thick=0.006)
+    # below the hips the apron is cut into two panels (a split bar apron),
+    # each riding on its own thigh, so a stride swings them instead of the
+    # knee pushing through the cloth
+    for s_, th in ((L, "thigh.L"), (R, "thigh.R")):
+        x = 0.076 * s_
+        plate(th, [(x, -0.150, 0.905), (x, -0.160, 0.76), (x, -0.166, 0.62)], [0.074, 0.078, 0.078], "apron",
+              thick=0.006)
+        plate(th, [(x, -0.166, 0.79), (x, -0.169, 0.71)], [0.062, 0.062], "apron_dark", thick=0.008)
     loft("spine", (0, 0, 1.02), (0, 0, 1.04), [(0, 0.178, 0.130), (1, 0.178, 0.130)], sides=10,
          bands=["strap"])                                                       # waist tie
     for side in ("L", "R"):
         arm(side, ["skin", "skin", "skin", "skin", "skin"], ["tattoo", "tattoo", "skin"], r=0.84, rf=0.82,
             cuff=0.040, plug="skin", hand_k=0.88)
-        leg(side, ["denim"] * 4, ["denim", "denim", "denim", "denim", "denim_dark"], rt=0.98, rs=0.90)
+        leg(side, ["denim"] * 4, ["denim", "denim", "denim", "denim", "denim_dark"], rt=0.98, rs=0.90,
+            lining="denim_dark")
         shoe(side, "shoe", "sole", k=0.88, h=0.9)
     # bar towel over the left shoulder, hanging down front and back
     for y0, y1 in ((-0.070, -0.118), (0.070, 0.112)):
@@ -513,8 +601,8 @@ def build_valdir():
         (1.42, 0.240, 0.128, 0.000, "coat_light"), (1.455, 0.170, 0.106, 0.004, "coat_light"),
         (1.48, 0.100, 0.086, 0.006, "coat_light"),
     ], top_cap="coat_light")
-    skirt([(0.44, 0.232, 0.186, -0.006), (0.66, 0.222, 0.176, -0.006), (0.86, 0.214, 0.164, -0.006)],
-          ["coat_dark", "coat"], follow=0.4)
+    skirt([(0.44, 0.262, 0.210, -0.006), (0.66, 0.240, 0.190, -0.006), (0.86, 0.216, 0.166, -0.006)],
+          ["coat", "coat"], follow=0.95, lining="coat_dark")
     # shirt V, loosened tie, wide lapels
     vz = [1.47, 1.42, 1.36, 1.30]
     plate("chest", [(0, front_y(z) - 0.003, z) for z in vz], [0.060, 0.050, 0.030, 0.006], "shirt")
@@ -540,7 +628,8 @@ def build_valdir():
           [0.020, 0.020], "belt")                                               # loose belt end
     for side in ("L", "R"):
         arm(side, ["coat_light", "coat", "coat", "coat", "coat"], ["coat", "coat", "coat_dark"], r=1.0)
-        leg(side, ["suit"] * 4, ["suit", "suit", "suit", "suit", "suit_dark"], rt=0.98, rs=1.0)
+        leg(side, ["suit"] * 4, ["suit", "suit", "suit", "suit", "suit_dark"], rt=0.98, rs=1.0,
+            lining="suit_dark")
         shoe(side, "shoe", "shoe", k=0.96, h=0.85)
     # the cane, held in the right hand, its tip on the ground by the foot
     _, hn = BONE_POS["hand.R"]
@@ -603,6 +692,20 @@ def render(rig, out_dir, scale):
         cam.location = target + offset
         cam.rotation_euler = (-offset).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(out_dir, f"{name}.png")
+        bpy.ops.render.render(write_still=True)
+    # a strip through the walk cycle, to check the clothes in motion
+    act = bpy.data.actions["walk"]
+    rig.animation_data.action = act
+    f0, f1 = (int(v) for v in act.frame_range)
+    cam.data.ortho_scale = 2.0
+    sc.render.resolution_x, sc.render.resolution_y = 300, 560
+    for i in range(6):
+        sc.frame_set(f0 + (f1 - f0) * i // 6)
+        a = math.radians(-60 if i % 2 == 0 else -120)
+        offset = Vector((-math.sin(a) * 6, -math.cos(a) * 6, 0.25))
+        cam.location = Vector((0, 0, 0.92)) + offset
+        cam.rotation_euler = (-offset).to_track_quat("-Z", "Y").to_euler()
+        sc.render.filepath = os.path.join(out_dir, f"walk_{i}.png")
         bpy.ops.render.render(write_still=True)
     rig.animation_data.action = None
     rig.scale = (1, 1, 1)

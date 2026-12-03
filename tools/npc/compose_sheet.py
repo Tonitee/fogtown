@@ -26,10 +26,11 @@ def make(rdir, name, out):
     face_w = 560
     W = 20 + vw * 5 + 20 + face_w + 20
     notes = spec.get("notes", [])
-    H = 70 + vh + 20 + 34 * len(notes) + 30
+    wh = 620                                # walk-cycle strip
+    H = 70 + vh + 20 + wh + 20 + 34 * len(notes) + 30
     img = Image.new("RGB", (W, H), BG)
     dr = ImageDraw.Draw(img)
-    dr.text((20, 16), f"{spec['title']}   v1  (for approval)", font=font(30, True), fill=INK)
+    dr.text((20, 16), f"{spec['title']}   v2  (for approval)", font=font(30, True), fill=INK)
     x, y = 20, 64
     for label, f in views:
         im = Image.open(os.path.join(d, f"{f}.png")).resize((600, 1120), Image.NEAREST)
@@ -46,7 +47,13 @@ def make(rdir, name, out):
     atlas = Image.open(ap).resize((400, 400), Image.NEAREST)
     img.paste(atlas, (x, y + face_w + 20))
     dr.text((x + 410, y + face_w + 20), "texture\natlas\n256 px", font=font(18), fill=DIM)
-    ty = y + vh + 20
+    wy = y + vh + 20
+    for i in range(6):
+        im = Image.open(os.path.join(d, f"walk_{i}.png")).resize((375, 700), Image.NEAREST)
+        im = im.crop((40, 40, 335, 40 + wh))
+        img.paste(im, (20 + i * 300, wy))
+    dr.text((30, wy + 8), "WALK CYCLE (clothes in motion)", font=font(20), fill=INK)
+    ty = wy + wh + 20
     for line in notes:
         dr.text((20, ty), line, font=font(22), fill=INK if not line.startswith("guess") else DIM)
         ty += 34
