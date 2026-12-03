@@ -17,7 +17,7 @@ const TOUCH_CONTROLS := [
 	["FIRE", "SHOOT (SLIDE TO AIM)"], ["AIM", "AIM (HOLD OR TAP)"], ["RELOAD", "RELOAD"], ["GUN", "WEAPON WHEEL (SLIDE OR TAP)"],
 	["JUMP", "JUMP"], ["CROUCH", "CROUCH ON / OFF"], ["E", "TALK / ORDER / CAR"],
 	["EAT / DROP", "WHEN HOLDING FOOD"], ["1 2 BACK", "SHOP AND JOB MENUS"], ["BRAKE", "HANDBRAKE IN A CAR"],
-	["II", "PAUSE"],
+	["II / MINIMAP", "PAUSE / CITY MAP"],
 ]
 
 var player: Node3D
@@ -236,7 +236,7 @@ func _draw() -> void:
 				["RIGHT MOUSE", "AIM (HOLD OR TAP)"], ["LEFT MOUSE", "SHOOT"], ["R", "RELOAD"],
 				["TAB / Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
 				["E", "TALK / ORDER / PICK UP / CAR"], ["F / G", "EAT / DROP FOOD OR GUN"],
-				["ESC", "PAUSE"], ["F3", "INPUT DEBUG"],
+				["ESC / M", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"],
 			]
 			var ly := panel.position.y + 36
 			for l in lines:

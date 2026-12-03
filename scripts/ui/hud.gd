@@ -146,6 +146,7 @@ func _draw() -> void:
 		_draw_ammo(size)
 	_draw_feed(size)
 	_draw_jobs(size)
+	_draw_marker(size)
 	_draw_life(size)
 	if show_debug:
 		_px(Rect2(0, 0, size.x, 9), Color(0, 0, 0, 0.6))
@@ -446,19 +447,28 @@ func _draw_jobs(size: Vector2) -> void:
 		return
 	var active := jobs.active_jobs()
 	var y := 8.0
+	var x := 80.0     # right of the minimap
 	for j in active:
 		var line := jobs.tracker_line(j)
-		_px(Rect2(6, y - 2, PixelFont.width(line) + 14, 9), COL_PANEL)
-		_px(Rect2(8, y, 3, 5), COL_CASH)
-		PixelFont.draw(self, line, Vector2(14, y), COL_TEXT)
+		_px(Rect2(x - 2, y - 2, PixelFont.width(line) + 14, 9), COL_PANEL)
+		_px(Rect2(x, y, 3, 5), COL_CASH)
+		PixelFont.draw(self, line, Vector2(x + 6, y), COL_TEXT)
 		y += 10.0
 	var cam: Camera3D = player.camera()
 	for wp in jobs.waypoints():
 		_draw_waypoint(size, cam, wp.pos, wp.label)
 
 
+## Your own map marker (set on the city map), drawn like a job target.
+func _draw_marker(size: Vector2) -> void:
+	if player.dead or not CityMap.has_waypoint() or player.scoped():
+		return
+	var w: Vector2 = CityMap.waypoint
+	_draw_waypoint(size, player.camera(), Vector3(w.x, player.global_position.y + 1.2, w.y), "MARKER", CityMap.COL_MARK)
+
+
 ## A diamond over the target, clamped to the screen edge when it's off-screen.
-func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String) -> void:
+func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String, tint := COL_CASH) -> void:
 	var behind := cam.is_position_behind(pos)
 	var p := cam.unproject_position(pos) * size / get_viewport().get_visible_rect().size
 	var margin := 14.0
@@ -474,7 +484,7 @@ func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String) -
 		p = c + d * s
 	p = p.round()
 	var dist := roundi(player.global_position.distance_to(pos))
-	var col := COL_CASH
+	var col := tint
 	col.a = 0.75 + 0.25 * sin(_t * 4.0)
 	for i in 4:   # stepped diamond
 		_px(Rect2(p.x - i, p.y - 3 + i, 1 + i * 2, 1), col)
@@ -543,7 +553,7 @@ func _draw_start(size: Vector2) -> void:
 		"AIM  HOLD OR TAP    FIRE  SLIDE TO AIM",
 		"E TALK AND CARS   EAT AND DROP WHEN HOLDING FOOD",
 		"THE CONTRACTOR ON THE CORNER HAS JOBS",
-		"II PAUSE AND SETTINGS",
+		"TAP THE MINIMAP FOR THE CITY MAP   II PAUSE",
 	] if touch else [
 		"WASD MOVE   SHIFT RUN   SPACE JUMP",
 		"CTRL OR C CROUCH",
@@ -552,7 +562,7 @@ func _draw_start(size: Vector2) -> void:
 		"R RELOAD   1 2 OR WHEEL SWITCH GUN",
 		"E TALK   F EAT   G DROP",
 		"THE CONTRACTOR ON THE CORNER HAS JOBS",
-		"ESC PAUSE AND SETTINGS",
+		"M CITY MAP   ESC PAUSE AND SETTINGS",
 	]
 	for i in lines.size():
 		PixelFont.draw_centered(self, lines[i], cx, y + 56 + i * 9, COL_TEXT)

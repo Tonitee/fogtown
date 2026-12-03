@@ -238,6 +238,8 @@ func _press(id: String, down: bool) -> void:
 			_tap(KEY_2, down)
 		"pause":
 			_tap(KEY_ESCAPE, down)
+		"map":
+			_tap(KEY_M, down)
 
 
 func _set_crouch(on: bool) -> void:
@@ -276,6 +278,9 @@ func _layout(size: Vector2) -> Array:
 	out.append(_btn("pause", Vector2(w - 16, 30), 9, "", 1, COL_DIM))
 	if player.dead or pause_menu == null or not pause_menu.is_started:
 		return out
+	# a tap on the minimap opens the city map (the minimap draws itself)
+	if not player.scoped():
+		out.append(_btn("map", Minimap.CENTER, Minimap.RADIUS, "", 1, COL_DIM))
 	var fire := Vector2(w - 34, h - 60)
 	var aim := Vector2(w - 80, h - 46)
 	var jump := Vector2(w - 74, h - 92)
@@ -348,6 +353,8 @@ func _draw() -> void:
 
 
 func _draw_button(b: Dictionary) -> void:
+	if b.id == "map":
+		return
 	var down := _is_down(b.id)
 	var c: Vector2 = b.pos
 	var r: float = b.r
