@@ -35,6 +35,7 @@ func _ready() -> void:
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
 	_add_street_life()
 	_add_cover()
+	add_child(Traffic.new())          # a few cars driving round the streets
 	_add_player()
 	_add_shops()
 	_add_enemies()

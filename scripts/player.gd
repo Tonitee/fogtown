@@ -1383,7 +1383,7 @@ func _climb_in() -> void:
 	tw.tween_callback(func(): car.swing_door(false, p))
 	tw.tween_interval(Car.DOOR_TIME * 0.8)
 	tw.tween_callback(func():
-		_visual.visible = false          # the glass is painted on, nobody can see in
+		_visual.visible = car.open_top   # saloon glass is painted on, nobody can see in
 		_transition = false
 		car.start_driving(self, _cam.global_transform, Vector2(_pivot.rotation.y, _spring.rotation.x)))
 
