@@ -1157,7 +1157,7 @@ func _move_responsive(flat: Vector3, dir: Vector3, speed: float, running: bool, 
 	return Vector3(-sin(heading), 0, -cos(heading)) * spd
 
 
-## Style B: weight on the feet. Standing still, a push more than ~45 deg off
+## Style B: weight on the feet. Standing still, a push more than ~70 deg off
 ## where he faces turns him on the spot in real steps (turn_l90 / turn_l180
 ## clips) before he sets off. Moving, the body turns at a rate that drops with
 ## speed and the velocity follows the body. A reversal at pace brakes first,
@@ -1169,7 +1169,8 @@ func _move_planted(flat: Vector3, dir: Vector3, speed: float, running: bool, del
 		_turn_t += delta
 		var u := minf(_turn_t / _turn_len, 1.0)
 		_visual.rotation.y = _turn_from + _turn_by * _turn_progress(u)
-		if u >= 1.0:
+		# still pushing: step out of the turn early and let the walk finish it
+		if u >= 1.0 or (u >= 0.7 and dir != Vector3.ZERO):
 			_turn_t = -1.0
 		return flat.move_toward(Vector3.ZERO, DECEL * delta)
 	if dir == Vector3.ZERO:
@@ -1180,7 +1181,7 @@ func _move_planted(flat: Vector3, dir: Vector3, speed: float, running: bool, del
 	var diff := angle_difference(facing, want)
 	if absf(diff) > PIVOT_ANGLE and spd > 1.5:
 		_pivoting = true
-	if spd < 0.6 and (absf(diff) > 0.8 or _pivoting):
+	if spd < 0.6 and (absf(diff) > 1.2 or _pivoting):
 		_pivoting = false
 		_start_turn(diff, running or speed > WALK_SPEED)
 		return flat.move_toward(Vector3.ZERO, DECEL * delta)
@@ -1194,7 +1195,7 @@ func _move_planted(flat: Vector3, dir: Vector3, speed: float, running: bool, del
 		var target_spd := speed * (1.0 - 0.4 * cut)
 		var accel := 10.0
 		if target_spd > spd:
-			accel = 5.0 if running and spd > JOG_SPEED * 0.9 else (7.0 if speed > WALK_SPEED else 5.0)
+			accel = 6.0 if running and spd > JOG_SPEED * 0.9 else (11.0 if speed > WALK_SPEED else 8.0)
 		spd = move_toward(spd, target_spd, accel * delta)
 	_visual.rotation.y = facing
 	var out := Vector3(-sin(facing), 0, -cos(facing)) * spd
@@ -1209,7 +1210,7 @@ func _start_turn(diff: float, brisk: bool) -> void:
 	# a smaller turn takes a little less time; setting off at a jog is brisker
 	var nominal: float = TURN_CLIPS[180 if big else 90]
 	var amount := absf(diff) / (PI if big else PI / 2.0)
-	_turn_len = nominal * lerpf(0.8, 1.0, clampf(amount, 0.0, 1.0)) / (1.3 if brisk else 1.0)
+	_turn_len = nominal * lerpf(0.8, 1.0, clampf(amount, 0.0, 1.0)) / (1.6 if brisk else 1.25)
 	_turn_t = 0.0
 
 
