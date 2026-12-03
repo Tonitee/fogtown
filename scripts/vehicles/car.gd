@@ -59,9 +59,12 @@ const TOW_TIME := 15.0           # ...for this long and it's towed home
 
 # --- layout, in car space (front = +Z, driver's side = +X, US style) ---------
 const SIZE := Vector3(1.76, 1.36, 4.4)
-const SEAT := Vector3(0.38, 0.35, -0.1)
-const DOOR := Vector3(1.35, 0.0, -0.1)
-const PASSENGER_DOOR := Vector3(-1.35, 0.0, -0.1)
+const SEAT := Vector3(0.38, 0.0, -0.06)           # driver's hips over the cushion (feet level)
+const PASSENGER_SEAT := Vector3(-0.38, 0.0, -0.06)
+## Where you stand to open a front door: just behind its swing, so it clears you.
+const DOOR := Vector3(1.25, 0.0, -0.55)
+const PASSENGER_DOOR := Vector3(-1.25, 0.0, -0.55)
+const AROUND := Vector2(1.45, 2.75)               # corners walked round to reach a door
 const DOOR_OPEN := 1.15                  # rad (about 65 degrees)
 const DOOR_TIME := 0.3
 const LAMPS := [Vector3(0.58, 0.68, 2.25), Vector3(-0.58, 0.68, 2.25)]
@@ -230,22 +233,47 @@ func door_position(passenger := false) -> Vector3:
 	return to_global(PASSENGER_DOOR if passenger else DOOR)
 
 
+func seat_position(passenger := false) -> Vector3:
+	return to_global(PASSENGER_SEAT if passenger else SEAT)
+
+
+## True when there's room to stand at that door (nothing parked or built there).
+func door_clear(passenger := false) -> bool:
+	var probe := CapsuleShape3D.new()
+	probe.radius = 0.38
+	probe.height = 1.7
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = probe
+	q.transform = Transform3D(Basis(), door_position(passenger) + Vector3(0, 0.95, 0))
+	q.collision_mask = Layers.WORLD | Layers.ENEMY
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
 ## Where the player can step out: driver's door, else the passenger side.
 ## Returns null when both are blocked.
 func exit_position() -> Variant:
 	for side in [false, true]:
-		var spot := door_position(side)
-		var probe := CapsuleShape3D.new()
-		probe.radius = 0.38
-		probe.height = 1.7
-		var q := PhysicsShapeQueryParameters3D.new()
-		q.shape = probe
-		q.transform = Transform3D(Basis(), spot + Vector3(0, 0.95, 0))
-		q.collision_mask = Layers.WORLD | Layers.ENEMY
-		q.exclude = [get_rid()]
-		if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-			return spot
+		if door_clear(side):
+			return door_position(side)
 	return null
+
+
+## Waypoints (car space) that walk someone at `from` (world) round the car to
+## a door without cutting through it: along their own side, round the nearer
+## end, and up to the door. The last point is the door itself.
+func path_to_door(from: Vector3, passenger := false) -> Array[Vector3]:
+	var l := to_local(from)
+	var s := -1.0 if passenger else 1.0
+	var door: Vector3 = PASSENGER_DOOR if passenger else DOOR
+	var out: Array[Vector3] = []
+	if l.x * s < SIZE.x * 0.5 + 0.1:                 # not on the door's side yet
+		var end := 1.0 if l.z > door.z else -1.0
+		if l.x * s < -(SIZE.x * 0.5 + 0.1):          # on the far side: round both corners
+			out.append(Vector3(-s * AROUND.x, 0, end * AROUND.y))
+		out.append(Vector3(s * AROUND.x, 0, end * AROUND.y))
+	out.append(door)
+	return out
 
 
 func drive_prompt() -> String:

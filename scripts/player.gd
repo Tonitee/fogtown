@@ -98,6 +98,14 @@ var menu: Node
 var vehicle: Car
 var _transition := false         # walking to / from the car door
 var _car_tween: Tween
+var _boarding: Car                # walking round to this car's door (vehicle is still null)
+var _board_passenger := false
+var _board_path: Array[Vector3] = []   # car-space waypoints, the door last
+var _board_stuck := 0.0
+var _board_released := false     # move keys let go since E (so pressing them again cancels)
+const CAR_DOOR_ANIM := 0.7       # length of "car_door" (tools/hero/build_hero.py)
+const CAR_DOOR_GRAB := 0.3       # into it, the hand is on the handle and the door swings
+const CAR_IN_TIME := 1.4         # length of "car_in"
 
 var _pivot: Node3D
 var _spring: SpringArm3D
@@ -1121,11 +1129,21 @@ func _can_stand() -> bool:
 
 
 # --- cars ---------------------------------------------------------------------------
-## Walk to the driver's door, climb in, hand the view to the car's chase camera.
+## E at a car: run round to the driver's door (the passenger's if something
+## blocks it), open it, climb in and sit, pull it shut, then hand the view to
+## the car's chase camera. Moving off on the way to the door calls it off.
 func enter_vehicle(car: Car) -> void:
 	if vehicle or _transition or dead or hands.holding():
 		return
-	vehicle = car
+	var passenger := not car.door_clear(false)
+	if passenger and not car.door_clear(true):
+		_hud_message("DOOR BLOCKED")
+		return
+	_boarding = car
+	_board_passenger = passenger
+	_board_path = car.path_to_door(global_position, passenger)
+	_board_stuck = 0.0
+	_board_released = Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() < 0.2
 	_transition = true
 	_cancel_reload()
 	_aim_toggled = false
@@ -1133,33 +1151,110 @@ func enter_vehicle(car: Car) -> void:
 	_fire_queued = 0.0
 	_fire_held = false
 	velocity = Vector3.ZERO
+	add_collision_exception_with(car)    # the path hugs the car; don't snag on it
+	_anim.play("run", 0.15)
+
+
+## One tick of the walk to the door (run from _vehicle_tick).
+func _walk_to_door(delta: float) -> void:
+	var car := _boarding
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if input.length() < 0.2:
+		_board_released = true
+	if car.driver != null or car.wrecked or (_board_released and input.length() > 0.5):
+		_cancel_boarding()
+		return
+	var target := car.to_global(_board_path[0])
+	var to := target - global_position
+	to.y = 0.0
+	if to.length() < 0.15:
+		_board_path.remove_at(0)
+		if _board_path.is_empty():
+			_climb_in()
+			return
+		target = car.to_global(_board_path[0])
+		to = target - global_position
+		to.y = 0.0
+	var dir := to.normalized()
+	var before := global_position
+	# run round to the door, easing to a walk for the last step
+	var speed := WALK_SPEED if _board_path.size() == 1 and to.length() < 0.9 else RUN_SPEED
+	velocity.x = dir.x * speed
+	velocity.z = dir.z * speed
+	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
+	move_and_slide()
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
+	var gait := "run" if speed > WALK_SPEED else "walk"
+	if _anim.current_animation != gait:
+		_anim.play(gait, 0.15)
+	_anim.speed_scale = speed / (RUN_ANIM_SPEED if gait == "run" else WALK_ANIM_SPEED)
+	# walking into something that isn't the car: give up rather than push forever
+	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
+	_board_stuck = _board_stuck + delta if moved < speed * delta * 0.3 else 0.0
+	if _board_stuck > 0.5:
+		_cancel_boarding()
+		_hud_message("CAN'T REACH THE DOOR")
+
+
+func _cancel_boarding() -> void:
+	if _boarding and is_instance_valid(_boarding):
+		remove_collision_exception_with(_boarding)
+	_boarding = null
+	_board_path.clear()
+	_transition = false
+	_anim.speed_scale = 1.0
+
+
+## At the door: open it, climb in, sit, pull it shut.
+func _climb_in() -> void:
+	var car := _boarding
+	var p := _board_passenger
+	remove_collision_exception_with(car)
+	_boarding = null
+	vehicle = car
+	velocity = Vector3.ZERO
 	collision_layer = 0
 	collision_mask = 0
-	var door := car.door_position()
-	door.y = global_position.y
-	var to_door := door - global_position
-	if to_door.length() > 0.05:
-		_visual.rotation.y = atan2(-to_door.x, -to_door.z)
-	_anim.play("walk", 0.1)
 	_anim.speed_scale = 1.0
-	var seat := car.seat_transform().origin
-	var inside := door.lerp(Vector3(seat.x, door.y, seat.z), 0.55)
-	var face_in := car.rotation.y + PI / 2          # facing the car's side
+	var side := -1.0 if p else 1.0
+	var face_in := _near_angle(car.rotation.y + PI / 2 * side)   # facing the car's side
+	var face_front := face_in + PI / 2 * side                     # facing where the car points
+	var door_l: Vector3 = Car.PASSENGER_DOOR if p else Car.DOOR
+	var seat_l: Vector3 = Car.PASSENGER_SEAT if p else Car.SEAT
 	var tw := create_tween()
 	_car_tween = tw
-	tw.tween_property(self, "global_position", door, clampf(to_door.length() / 3.0, 0.1, 0.45))
-	tw.tween_property(_visual, "rotation:y", face_in, 0.12)
-	tw.tween_callback(func(): car.swing_door(true))
+	tw.tween_property(_visual, "rotation:y", face_in, 0.15)
+	tw.tween_callback(func(): _anim.play("car_door", 0.1))
+	tw.tween_interval(CAR_DOOR_GRAB)
+	tw.tween_callback(func(): car.swing_door(true, p))
+	tw.tween_interval(CAR_DOOR_ANIM - CAR_DOOR_GRAB)
+	# step in: turn to face the front, then slide over the sill onto the seat
+	# while the animation ducks under the roof and sits down
+	tw.tween_callback(func(): _anim.play("car_in_p" if p else "car_in", 0.1))
+	tw.tween_property(_visual, "rotation:y", face_front, CAR_IN_TIME * 0.22).set_trans(Tween.TRANS_SINE)
+	tw.tween_method(func(t: float): global_position = car.to_global(door_l.lerp(seat_l, t)),
+			0.0, 1.0, CAR_IN_TIME * 0.44).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(CAR_IN_TIME * 0.34)
+	tw.tween_callback(func(): _anim.play("car_sit", 0.1))
+	if p:   # shuffle across to the driver's seat
+		tw.tween_method(func(t: float): global_position = car.to_global(Car.PASSENGER_SEAT.lerp(Car.SEAT, t)),
+				0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): car.swing_door(false, p))
 	tw.tween_interval(Car.DOOR_TIME * 0.8)
-	tw.tween_callback(func(): _anim.play("crouch_idle", 0.15))
-	tw.tween_property(self, "global_position", inside, 0.25).set_trans(Tween.TRANS_QUAD)
 	tw.tween_callback(func():
-		_visual.visible = false
+		_visual.visible = false          # the glass is painted on, nobody can see in
 		_transition = false
 		car.start_driving(self, _cam.global_transform, Vector2(_pivot.rotation.y, _spring.rotation.x)))
 
 
-## Step out at the driver's door (or the passenger side if that's blocked).
+## The angle equal to `a` (mod 2 pi) that is nearest the body's current yaw,
+## so tweens turn the short way round.
+func _near_angle(a: float) -> float:
+	return _visual.rotation.y + angle_difference(_visual.rotation.y, a)
+
+
+## Out at the driver's door (or the passenger side if that's blocked): open
+## it, swing the legs out and stand up, then push it shut.
 func exit_vehicle() -> void:
 	if vehicle == null or _transition or absf(vehicle.speed) > Car.EXIT_SPEED:
 		return
@@ -1169,28 +1264,45 @@ func exit_vehicle() -> void:
 		return
 	var car := vehicle
 	var angles := car.view_angles()
-	var seat := car.seat_transform().origin
 	car.stop_driving()
 	vehicle = null
 	_transition = true
 	_pivot.rotation.y = angles.x
 	_spring.rotation.x = clampf(angles.y, deg_to_rad(-70), deg_to_rad(40))
 	_cam.make_current()
-	var door: Vector3 = spot
-	var passenger := car.to_local(door).x < 0.0
-	global_position = door.lerp(Vector3(seat.x, door.y, seat.z), 0.55)
-	var out: Vector3 = spot - global_position
-	_visual.rotation.y = atan2(-out.x, -out.z)
-	_anim.play("crouch_idle", 0.0)
+	var p := car.to_local(spot).x < 0.0
+	var side := -1.0 if p else 1.0
+	var door_l: Vector3 = Car.PASSENGER_DOOR if p else Car.DOOR
+	var seat_l: Vector3 = Car.PASSENGER_SEAT if p else Car.SEAT
+	global_position = car.to_global(Car.SEAT)
+	_visual.rotation.y = car.rotation.y + PI                # facing the front
+	_visual.visible = true
+	_anim.play("car_sit", 0.0)
 	var tw := create_tween()
 	_car_tween = tw
-	tw.tween_interval(car.swing_door(true, passenger) * 0.7)
-	tw.tween_callback(func(): _visual.visible = true)
-	tw.tween_property(self, "global_position", spot, 0.35).set_trans(Tween.TRANS_QUAD)
-	tw.tween_callback(func(): _anim.play("idle", 0.2))
-	tw.tween_callback(_restore_on_foot)
-	tw.tween_interval(0.25)
-	tw.tween_callback(func(): car.swing_door(false, passenger))
+	if p:   # shuffle across to the passenger seat first
+		tw.tween_method(func(t: float): global_position = car.to_global(Car.SEAT.lerp(Car.PASSENGER_SEAT, t)),
+				0.0, 1.0, 0.45).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): car.swing_door(true, p))
+	tw.tween_interval(Car.DOOR_TIME * 0.7)
+	# car_in backwards: left leg out, stand up, duck out from under the roof
+	tw.tween_callback(func(): _anim.play_backwards("car_in_p" if p else "car_in", 0.1))
+	tw.tween_interval(CAR_IN_TIME * 0.34)
+	tw.tween_method(func(t: float): global_position = car.to_global(seat_l.lerp(door_l, t)),
+			0.0, 1.0, CAR_IN_TIME * 0.44).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(CAR_IN_TIME * 0.22)
+	# turn to the door and push it shut
+	tw.tween_property(_visual, "rotation:y", car.rotation.y + PI - PI / 2 * side, 0.15)
+	tw.tween_callback(func():
+		_anim.play_backwards("car_door", 0.1)
+		_anim.speed_scale = 1.6)
+	tw.tween_interval((CAR_DOOR_ANIM - CAR_DOOR_GRAB) / 1.6)
+	tw.tween_callback(func(): car.swing_door(false, p))
+	tw.tween_interval(CAR_DOOR_GRAB / 1.6)
+	tw.tween_callback(func():
+		_anim.speed_scale = 1.0
+		_anim.play("idle", 0.2)
+		_restore_on_foot())
 
 
 func _restore_on_foot() -> void:
@@ -1206,6 +1318,9 @@ func _restore_on_foot() -> void:
 func _leave_vehicle_now() -> void:
 	if _car_tween:
 		_car_tween.kill()
+	if _boarding:
+		_cancel_boarding()
+	_anim.speed_scale = 1.0
 	var car := vehicle
 	if car:
 		var spot: Variant = car.exit_position()
@@ -1232,7 +1347,9 @@ func _vehicle_input(event: InputEvent) -> void:
 func _vehicle_tick(delta: float) -> void:
 	interact_target = null
 	interact_text = ""
-	if vehicle and not _transition:
+	if _boarding:
+		_walk_to_door(delta)
+	elif vehicle and not _transition:
 		global_position = vehicle.seat_transform().origin
 		_visual.rotation.y = vehicle.rotation.y + PI
 		interact_text = vehicle.drive_prompt()

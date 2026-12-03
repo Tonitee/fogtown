@@ -54,7 +54,7 @@ shaders/psx_textured.gdshader  Same look with a nearest-filtered texture (charac
 shaders/ghost.gdshader         Dithered see-through glow for paranormal enemies
 shaders/psx_env.gdshader       City props: atlas with cut-out holes or a per-instance paint colour
 shaders/sky.gdshader           Overcast sky that melts into the fog, with a hazy sun glow
-models/hero/         Protagonist: hero.glb (rig + idle/walk/run/jump), its atlas, and gangster_atlas.png
+models/hero/         Protagonist: hero.glb (rig + idle/walk/run/jump/car in, out and sit), its atlas, and gangster_atlas.png
 tools/hero/          Python scripts that generate the protagonist (see below)
 models/env/          City props: plants.glb, car.glb, building.glb and their texture atlases
 models/spirits/      Spirit enemies: yurei.glb (no skeleton, parts animated in code) and its atlas

@@ -596,10 +596,156 @@ def pose_land(p):
     return out
 
 
+# ---------------------------------------------------------------- cars
+# Getting in and out of the car (scripts/player.gd drives these). The game
+# moves and turns the whole body; these only pose it, so every key below is in
+# the hero's own frame. car_in starts standing at the driver's door facing the
+# front of the car (the car is on his right), steps the right leg in, ducks
+# under the roof, sits, then swings the left leg in. car_out is car_in played
+# backwards. car_in_p is the mirror, for climbing in through the passenger door.
+SIT_HIPS = (0, -0.42, 0)   # hips sink into the cushion so his head clears the low roof
+SIT_RECLINE = -0.30
+
+
+def pose_car_sit(p):
+    s = math.sin(p)
+    out = {
+        "hips": {"loc": SIT_HIPS, "rot": (SIT_RECLINE, 0, 0)},
+        "spine": {"rot": (0.02, 0, 0)},
+        "chest": {"rot": (0.06 + 0.01 * s, 0, 0)},
+        "neck": {"rot": (0.10, 0, 0)},
+        "head": {"rot": (0.14, 0.05 * math.sin(p * 0.5), 0)},
+    }
+    for side, k in (("L", 1), ("R", -1)):
+        out[f"thigh.{side}"] = {"rot": (1.62 - SIT_RECLINE, 0, 0.06 * k)}
+        out[f"shin.{side}"] = {"rot": (-1.05, 0, 0)}
+        out[f"foot.{side}"] = {"rot": (-0.35, 0, 0)}
+        # hands on the wheel, at ten to two
+        out[f"upper_arm.{side}"] = {"rot": (1.30, 0, -0.10 * k)}
+        out[f"forearm.{side}"] = {"rot": (0.45, 0, 0)}
+        out[f"hand.{side}"] = {"rot": (0.0, 0, 0.15 * k)}
+    return out
+
+
+def _stand():
+    return {
+        "upper_arm.L": {"rot": (0, 0, 0.07)}, "upper_arm.R": {"rot": (0, 0, -0.07)},
+        "forearm.L": {"rot": (0.16, 0, 0)}, "forearm.R": {"rot": (0.16, 0, 0)},
+        "thigh.L": {"rot": (0, 0, 0.03)}, "thigh.R": {"rot": (0, 0, -0.03)},
+    }
+
+
+CAR_IN_KEYS = [
+    (0.0, _stand()),
+    # weight onto the left foot, right knee comes up, head starts to duck
+    (0.22, {
+        "hips": {"loc": (0.04, -0.03, 0), "rot": (0.05, 0, 0.04)},
+        "spine": {"rot": (0.15, 0, -0.05)}, "chest": {"rot": (0.10, 0, -0.08)},
+        "neck": {"rot": (0.15, 0, 0)}, "head": {"rot": (0.05, 0, 0)},
+        "thigh.L": {"rot": (0.08, 0, 0.04)}, "shin.L": {"rot": (-0.20, 0, 0)}, "foot.L": {"rot": (0.10, 0, 0)},
+        "thigh.R": {"rot": (1.10, 0, -0.45)}, "shin.R": {"rot": (-1.45, 0, 0)}, "foot.R": {"rot": (0.25, 0, 0)},
+        "upper_arm.L": {"rot": (0.30, 0, 0.25)}, "forearm.L": {"rot": (0.40, 0, 0)},
+        "upper_arm.R": {"rot": (0.55, 0, -0.20)}, "forearm.R": {"rot": (0.50, 0, 0)},
+    }),
+    # right foot in the footwell, ducking under the roof, left hand on the door frame
+    (0.45, {
+        "hips": {"loc": (0.02, -0.32, -0.04), "rot": (0.15, 0, 0.06)},
+        "spine": {"rot": (0.38, 0, -0.10)}, "chest": {"rot": (0.28, 0, -0.12)},
+        "neck": {"rot": (0.25, 0, 0)}, "head": {"rot": (-0.10, 0, 0)},
+        "thigh.L": {"rot": (0.85, 0, 0.35)}, "shin.L": {"rot": (-1.30, 0, 0)}, "foot.L": {"rot": (0.45, 0, 0)},
+        "thigh.R": {"rot": (1.45, 0, -0.10)}, "shin.R": {"rot": (-1.30, 0, 0)}, "foot.R": {"rot": (0.0, 0, 0)},
+        "upper_arm.L": {"rot": (1.10, 0, 0.60)}, "forearm.L": {"rot": (0.60, 0, 0)},
+        "upper_arm.R": {"rot": (0.90, 0, -0.10)}, "forearm.R": {"rot": (0.50, 0, 0)},
+    }),
+    # sat down, left foot still out on the road
+    (0.66, {
+        "hips": {"loc": SIT_HIPS, "rot": (SIT_RECLINE + 0.10, 0, 0.03)},
+        "spine": {"rot": (0.15, 0, -0.04)}, "chest": {"rot": (0.10, 0, -0.04)},
+        "neck": {"rot": (0.12, 0, 0)}, "head": {"rot": (0.05, 0, 0)},
+        "thigh.L": {"rot": (0.55 - SIT_RECLINE, 0, 0.85)}, "shin.L": {"rot": (-0.75, 0, 0)}, "foot.L": {"rot": (0.25, 0, 0)},
+        "thigh.R": {"rot": (1.62 - SIT_RECLINE, 0, -0.06)}, "shin.R": {"rot": (-1.05, 0, 0)}, "foot.R": {"rot": (-0.35, 0, 0)},
+        "upper_arm.L": {"rot": (0.60, 0, 0.40)}, "forearm.L": {"rot": (0.50, 0, 0)},
+        "upper_arm.R": {"rot": (1.20, 0, 0.0)}, "forearm.R": {"rot": (0.45, 0, 0)},
+    }),
+    # left knee pulled up and swung in over the sill
+    (0.84, {
+        "hips": {"loc": SIT_HIPS, "rot": (SIT_RECLINE, 0, 0)},
+        "spine": {"rot": (0.06, 0, 0)}, "chest": {"rot": (0.06, 0, 0)},
+        "neck": {"rot": (0.10, 0, 0)}, "head": {"rot": (0.10, 0, 0)},
+        "thigh.L": {"rot": (2.05 - SIT_RECLINE, 0, 0.30)}, "shin.L": {"rot": (-1.75, 0, 0)}, "foot.L": {"rot": (-0.10, 0, 0)},
+        "thigh.R": {"rot": (1.62 - SIT_RECLINE, 0, -0.06)}, "shin.R": {"rot": (-1.05, 0, 0)}, "foot.R": {"rot": (-0.35, 0, 0)},
+        "upper_arm.L": {"rot": (1.00, 0, 0.10)}, "forearm.L": {"rot": (0.50, 0, 0)},
+        "upper_arm.R": {"rot": (1.30, 0, 0.10)}, "forearm.R": {"rot": (0.45, 0, 0)},
+    }),
+    (1.0, pose_car_sit(0.0)),
+]
+
+
+def _blend_keys(keys, t):
+    """Smoothstep between key poses; bones missing from a key are at rest."""
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if t <= t1:
+            break
+    u = min(1.0, max(0.0, (t - t0) / (t1 - t0)))
+    u = u * u * (3 - 2 * u)
+    out = {}
+    for bone in set(a) | set(b):
+        out[bone] = {}
+        for ch in ("rot", "loc"):
+            va = a.get(bone, {}).get(ch, (0, 0, 0))
+            vb = b.get(bone, {}).get(ch, (0, 0, 0))
+            out[bone][ch] = tuple(x + (y - x) * u for x, y in zip(va, vb))
+    return out
+
+
+def mirror_pose(pose):
+    """Left <-> right: swap sides, flip the side-to-side axes."""
+    out = {}
+    for bone, spec in pose.items():
+        name = bone.replace(".L", ".tmp").replace(".R", ".L").replace(".tmp", ".R")
+        m = {}
+        if "rot" in spec:
+            x, y, z = spec["rot"]
+            m["rot"] = (x, -y, -z)
+        if "loc" in spec:
+            x, y, z = spec["loc"]
+            m["loc"] = (-x, y, z)
+        out[name] = m
+    return out
+
+
+def pose_car_in(p):
+    return _blend_keys(CAR_IN_KEYS, p / (2 * math.pi))
+
+
+def pose_car_in_p(p):
+    return mirror_pose(pose_car_in(p))
+
+
+def pose_car_door(p):
+    """Standing side-on at the door: right hand reaches for the handle and
+    pulls the door open (the game swings the door from about halfway)."""
+    t = p / (2 * math.pi)
+    reach = math.sin(min(1.0, t / 0.45) * math.pi / 2) ** 2
+    pull = 0.0 if t < 0.45 else math.sin(min(1.0, (t - 0.45) / 0.35) * math.pi / 2) ** 2
+    back = 0.0 if t < 0.8 else (t - 0.8) / 0.2
+    out = _stand()
+    a = reach * (1 - back)
+    out["spine"] = {"rot": (0.12 * a, 0, 0)}
+    out["chest"] = {"rot": (0.06 * a, -0.25 * pull * (1 - back), 0)}
+    out["upper_arm.R"] = {"rot": (0.85 * a - 0.35 * pull * (1 - back), 0, -0.07 + 0.30 * a)}
+    out["forearm.R"] = {"rot": (0.16 + 0.30 * a + 0.4 * pull * (1 - back), 0, 0)}
+    out["hand.R"] = {"rot": (0, 0, 0.3 * a)}
+    out["thigh.R"] = {"rot": (0.10 * a, 0, -0.03)}
+    return out
+
+
 ANIMS = [
     ("idle", pose_idle, 2.4), ("walk", pose_walk, 0.8), ("run", pose_run, 0.62),
     ("crouch_idle", pose_crouch_idle, 2.4), ("crouch_walk", pose_crouch_walk, 1.1),
     ("jump", pose_jump, 0.5), ("fall", pose_fall, 0.8), ("land", pose_land, 0.4),
+    ("car_door", pose_car_door, 0.7), ("car_in", pose_car_in, 1.4), ("car_in_p", pose_car_in_p, 1.4),
+    ("car_sit", pose_car_sit, 2.4),
 ]
 
 
