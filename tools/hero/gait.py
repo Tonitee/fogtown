@@ -240,6 +240,11 @@ RUN = Gait(speed=6.5, cadence=178, duty=0.22, heel_strike=0.10, toe_off=-1.00,
            heel_roll=0.04, ball_roll=0.12, hip_h=0.045, bob=0.06, run=True,
            sway=0.008, yaw=0.10, tilt=0.03, lean=0.14, lift=0.08, lift_at=0.55,
            kick=0.48)
+# Default pace: an easy city jog (scripts/player.gd JOG_SPEED).
+JOG = Gait(speed=3.6, cadence=164, duty=0.36, heel_strike=0.18, toe_off=-0.95,
+           heel_roll=0.06, ball_roll=0.14, hip_h=0.07, bob=0.05, run=True,
+           sway=0.012, yaw=0.09, tilt=0.03, lean=0.07, lift=0.08, lift_at=0.45,
+           kick=0.22)
 CROUCH = Gait(speed=1.5, cadence=108, duty=0.62, heel_strike=0.12, toe_off=-0.60,
               heel_roll=0.08, ball_roll=0.18, hip_h=0.17, bob=0.018,
               sway=0.03, yaw=0.06, tilt=0.03, lean=0.0, lift=0.07, lift_at=0.35,

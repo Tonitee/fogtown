@@ -527,11 +527,24 @@ def pose_walk_armed(p):
     return _armed(pose_walk(p), twist_keep=0.3, arm_keep=0.7)
 
 
+def pose_jog_armed(p):
+    return _armed(pose_jog(p), twist_keep=0.3, arm_keep=0.75)
+
+
 def pose_run_armed(p):
     out = _armed(pose_run(p), twist_keep=0.3, arm_keep=0.8)
     # a slightly lower, more forward combat jog
     out["spine"]["rot"] = (0.10, 0, 0)
     out["head"]["rot"] = (-0.16, 0, 0)
+    return out
+
+
+def pose_jog(p):
+    """Easy jog: short flight phase, relaxed arms bent about 75 deg swinging
+    from the shoulder, trunk a touch forward."""
+    out = _trunk({}, gait.JOG, p, chest_yaw=1.4)
+    _arm_swing(out, p / (2 * math.pi), amp=0.45, elbow=1.10, pump=0.22, out_z=0.14,
+               lag=0.03, across=0.10)
     return out
 
 
@@ -964,7 +977,9 @@ ANIMS = [
     ("idle", pose_idle, 2.4),
     ("walk", pose_walk, round(gait.WALK.period, 3)),
     ("run", pose_run, round(gait.RUN.period, 3)),
+    ("jog", pose_jog, round(gait.JOG.period, 3)),
     ("walk_armed", pose_walk_armed, round(gait.WALK.period, 3)),
+    ("jog_armed", pose_jog_armed, round(gait.JOG.period, 3)),
     ("run_armed", pose_run_armed, round(gait.RUN.period, 3)),
     ("crouch_idle", pose_crouch_idle, 2.4),
     ("crouch_walk", pose_crouch_walk, round(gait.CROUCH.period, 3)),
