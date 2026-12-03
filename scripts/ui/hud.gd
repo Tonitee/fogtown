@@ -416,6 +416,8 @@ func _draw_life(size: Vector2) -> void:
 		var w := PixelFont.width(line) + 10
 		_px(Rect2(cx - w / 2.0, size.y - 21, w, 11), COL_PANEL)
 		PixelFont.draw_centered(self, line, cx, size.y - 18, COL_FOOD)
+	elif player.interact_target is WeaponPickup:
+		_draw_gun_card(size, player.interact_target, player.interact_text)
 	elif player.interact_text != "":
 		var w := PixelFont.width(player.interact_text) + 10
 		_px(Rect2(cx - w / 2.0, size.y - 21, w, 11), COL_PANEL)
@@ -430,6 +432,26 @@ func _draw_life(size: Vector2) -> void:
 		_px(Rect2(cx - w / 2.0, size.y - 46, w, 11), Color(0, 0, 0, 0.5 * c.a))
 		PixelFont.draw(self, _sub_speaker + ":", Vector2(cx - w / 2.0 + 5, size.y - 43), Color(COL_WARN, c.a))
 		PixelFont.draw(self, _sub_text, Vector2(cx - w / 2.0 + 5 + PixelFont.width(_sub_speaker + ": "), size.y - 43), c)
+
+
+## Gun on the ground: a small card with its icon and name, and the action
+## underneath (E TAKE / E SWAP / E TAKE AMMO; no key on touch screens).
+func _draw_gun_card(size: Vector2, pickup: WeaponPickup, prompt: String) -> void:
+	var name: String = pickup.gun_name()
+	var action := "TAKE AMMO" if prompt.contains("AMMO") else ("SWAP" if prompt.contains("SWAP") else "TAKE")
+	if not TouchControls.active:
+		action = "E  " + action
+	var icon := GunIcons.size_of(pickup.gun_id)
+	var text_w := maxf(PixelFont.width(name, 2), PixelFont.width(action))
+	var w := 6.0 + icon.x + 7.0 + text_w + 7.0
+	var h := 24.0
+	var pos := Vector2(roundf(size.x / 2.0 - w / 2.0), size.y - 8.0 - h)
+	_px(Rect2(pos, Vector2(w, h)), Color(0.05, 0.05, 0.06, 0.7))
+	_px(Rect2(pos, Vector2(1, h)), COL_WARN)                   # thin accent edge
+	GunIcons.draw(self, pickup.gun_id, pos + Vector2(6.0 + icon.x, roundf(h / 2.0 + icon.y / 2.0)), COL_TEXT)
+	var tx := pos.x + 6.0 + icon.x + 7.0
+	PixelFont.draw(self, name, Vector2(tx, pos.y + 4), COL_TEXT, 2)
+	PixelFont.draw(self, action, Vector2(tx, pos.y + 16), COL_DIM)
 
 
 ## A shop or job board: one line per entry, greyed out when you can't take it.
