@@ -25,7 +25,7 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 		(mesh as MeshInstance3D).material_override = mat
 
 	var anim: AnimationPlayer = hero.find_child("AnimationPlayer", true, false)
-	for anim_name in ["idle", "walk", "run", "walk_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit"] + STRAFE_CLIPS:
+	for anim_name in ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit"] + STRAFE_CLIPS:
 		if anim.has_animation(anim_name):
 			anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	anim.play("idle")
@@ -66,7 +66,7 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 ## straight ahead (tools/hero/build_hero.py). Every locomotion clip lands the
 ## left foot at time 0, so switching keeps the stride phase.
 const STRAFE_CLIPS := ["strafe_f", "strafe_fl", "strafe_l", "strafe_bl", "strafe_b", "strafe_br", "strafe_r", "strafe_fr"]
-const LOCO_CLIPS := ["walk", "run", "walk_armed", "run_armed", "crouch_walk", "strafe_f", "strafe_fl", "strafe_l", "strafe_bl", "strafe_b", "strafe_br", "strafe_r", "strafe_fr"]
+const LOCO_CLIPS := ["walk", "jog", "run", "walk_armed", "jog_armed", "run_armed", "crouch_walk", "strafe_f", "strafe_fl", "strafe_l", "strafe_bl", "strafe_b", "strafe_br", "strafe_r", "strafe_fr"]
 
 
 ## Direction of travel relative to where the body faces (radians, + = left).

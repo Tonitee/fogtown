@@ -20,8 +20,9 @@ signal picked_up(kind: String)
 signal cash_changed(amount: int)
 signal ate(id: String)
 
-const WALK_SPEED := 1.9          # brisk city walk (a real walk tops out near 2 m/s)
-const RUN_SPEED := 6.5
+const WALK_SPEED := 1.9          # brisk city walk (Z toggles it, or a light push on the stick)
+const JOG_SPEED := 3.6           # default pace: an easy city jog
+const RUN_SPEED := 6.5           # sprint (hold Shift)
 const AIM_SPEED := 1.5           # careful steps with the gun up
 const JUMP_VELOCITY := 5.0
 const MOUSE_SENSITIVITY := 0.003
@@ -29,6 +30,7 @@ const AIM_SENSITIVITY := 0.0018
 # Ground speed (m/s) each clip is built for (tools/hero/gait.py). Playing a
 # clip at ground_speed / this keeps the planted foot locked to the street.
 const WALK_ANIM_SPEED := 1.9
+const JOG_ANIM_SPEED := 3.6
 const RUN_ANIM_SPEED := 6.5
 const CROUCH_ANIM_SPEED := 1.5
 const STRAFE_ANIM_SPEED := 1.5
@@ -36,9 +38,15 @@ const STRAFE_ANIM_SPEED := 1.5
 # Movement feel. Speeds ramp up and down instead of snapping, so running has
 # momentum and you keep it through a jump.
 const CROUCH_SPEED := 1.5
-const ACCEL_WALK := 22.0        # m/s^2 speeding up at walk pace
-const ACCEL_RUN := 12.0         # sprint takes ~0.5 s to reach full speed
-const DECEL := 26.0             # stopping on the ground
+# On foot the body leads: speed builds and fades over a few steps, the
+# heading swings round at a rate that drops as you go faster, and a sharp
+# reversal at pace brakes first, then plants and pivots.
+const ACCEL_WALK := 7.0         # 0 -> walk in ~0.3 s
+const ACCEL_JOG := 10.0         # 0 -> jog in ~0.35 s
+const ACCEL_RUN := 6.5          # jog -> sprint in ~0.45 s
+const DECEL := 12.0             # jog stops in ~0.3 s, a sprint in ~0.55 s
+const TURN_RATE := Vector2(10.0, 4.5)   # rad/s at a standstill / at full sprint
+const PIVOT_ANGLE := 2.3        # turns sharper than this at pace brake and pivot
 const AIR_ACCEL := 5.0          # small steering in the air
 const GRAVITY_UP := 14.0        # rising; jump peaks at about 0.9 m
 const GRAVITY_DOWN := 25.0      # falling is faster than rising, less floaty
@@ -150,6 +158,8 @@ var _land_hard := false          # big drop: slows you down for a moment
 var _cam_h := 1.55
 var _lean := Vector2.ZERO        # (pitch, roll) of the body from speed and turns
 var _prev_heading := 0.0
+var _walk_mode := false          # Z: walk instead of jog
+var _pivoting := false
 var _hit_dir := Vector3.FORWARD    # which way the last hit travelled (picks the death fall)
 var _prev_speed := 0.0
 
@@ -352,7 +362,14 @@ func _physics_process(delta: float) -> void:
 	dir.y = 0
 	dir = dir.normalized()
 	var running := Input.is_action_pressed("run") and not aiming and not crouching
-	var speed := AIM_SPEED if aiming else (RUN_SPEED if running else WALK_SPEED)
+	if Input.is_action_just_pressed("walk_toggle"):
+		_walk_mode = not _walk_mode
+	# pace: Shift sprints; otherwise jog, or walk when toggled or when the
+	# stick is only pushed part way
+	var pace := JOG_SPEED
+	if _walk_mode or (input.length() > 0.0 and input.length() < 0.6):
+		pace = WALK_SPEED
+	var speed := AIM_SPEED if aiming else (RUN_SPEED if running else pace)
 	if crouching:
 		speed = minf(speed, CROUCH_SPEED)
 	if _land_hard and _land_t > 0.2:
@@ -360,20 +377,23 @@ func _physics_process(delta: float) -> void:
 
 	var combat_facing := aim_t > 0.05 or _arms_up > 0.0
 	var flat := Vector3(velocity.x, 0, velocity.z)
-	var target := dir * speed
-	var accel := DECEL
-	if not is_on_floor():
-		accel = AIR_ACCEL
-	elif dir != Vector3.ZERO:
-		accel = ACCEL_RUN if running and flat.length() > WALK_SPEED * 0.9 else ACCEL_WALK
-		if flat.dot(target) < 0.0:
-			accel = DECEL            # reversing: brake first
-	flat = flat.move_toward(target, accel * delta)
+	if is_on_floor() and not combat_facing and not dead:
+		flat = _body_led_move(flat, dir, speed, running, delta)
+	else:
+		# airborne, or aiming: move straight toward the input (strafing footwork)
+		var target := dir * speed
+		var accel := DECEL
+		if not is_on_floor():
+			accel = AIR_ACCEL
+		elif dir != Vector3.ZERO:
+			accel = ACCEL_JOG
+			if flat.dot(target) < 0.0:
+				accel = DECEL * 1.5
+		flat = flat.move_toward(target, accel * delta)
+		if dir != Vector3.ZERO and not combat_facing:
+			_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), 6.0 * delta)
 	velocity.x = flat.x
 	velocity.z = flat.z
-	if dir != Vector3.ZERO and not combat_facing:
-		var turn := 7.0 if running else 10.0
-		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), turn * delta)
 	if combat_facing and not dead:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, _pivot.rotation.y, 18.0 * delta)
 
@@ -478,7 +498,7 @@ func _update_arms(delta: float) -> void:
 
 ## Animations the gun carry pose sits on top of (not the car ones, where
 ## the hands are on the door or the wheel).
-const CARRY_ANIMS := ["idle", "walk", "run", "walk_armed", "run_armed", "crouch_idle", "crouch_walk", "jump", "fall", "land"]
+const CARRY_ANIMS := ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "run_armed", "crouch_idle", "crouch_walk", "jump", "fall", "land"]
 
 
 ## True while a gun is out in the hand (it is carried, not swung).
@@ -497,7 +517,7 @@ func _update_carry(delta: float) -> void:
 	carry.kind = weapon().data.get("id", "")
 	var alen := _anim.current_animation_length
 	carry.phase = TAU * _anim.current_animation_position / alen if alen > 0.0 else 0.0
-	var gait := _anim.current_animation.begins_with("run") or _anim.current_animation.begins_with("walk")
+	var gait := _anim.current_animation.begins_with("run") or _anim.current_animation.begins_with("walk") or _anim.current_animation.begins_with("jog")
 	var ground := Vector2(velocity.x, velocity.z).length()
 	carry.stride = clampf(ground / RUN_SPEED, 0.0, 1.0) if gait else 0.0
 
@@ -1060,17 +1080,20 @@ func _update_animation() -> void:
 		anim = "crouch_walk" if ground_speed > 0.3 else "crouch_idle"
 		anim_speed = ground_speed / CROUCH_ANIM_SPEED if anim == "crouch_walk" else 1.0
 		blend = 0.2
-	elif ground_speed > 0.3 and _combat_facing() and ground_speed < (WALK_SPEED + RUN_SPEED) * 0.5:
+	elif ground_speed > 0.3 and _combat_facing() and ground_speed < (JOG_SPEED + RUN_SPEED) * 0.5:
 		# aiming: footwork in the direction of travel while facing the target
 		var step := Humanoid.strafe_clip(_visual.global_basis, velocity)
 		anim = step.anim
 		legs_yaw = step.residual
 		anim_speed = ground_speed / STRAFE_ANIM_SPEED
-	elif ground_speed > (WALK_SPEED + RUN_SPEED) * 0.5:
+	elif ground_speed > (JOG_SPEED + RUN_SPEED) * 0.5:
 		anim = _gait_anim("run")
 		anim_speed = ground_speed / RUN_ANIM_SPEED
 		if _combat_facing():
 			legs_yaw = clampf(Humanoid.travel_angle(_visual.global_basis, velocity), -1.2, 1.2)
+	elif ground_speed > (WALK_SPEED + JOG_SPEED) * 0.5:
+		anim = _gait_anim("jog")
+		anim_speed = ground_speed / JOG_ANIM_SPEED
 	elif ground_speed > 0.3:
 		anim = _gait_anim("walk")
 		anim_speed = ground_speed / WALK_ANIM_SPEED
@@ -1079,6 +1102,44 @@ func _update_animation() -> void:
 	# Turn the legs onto the line of travel (the aim IK keeps the gun on target).
 	var r: Node3D = _body.root
 	r.rotation.y = lerp_angle(r.rotation.y, legs_yaw, minf(1.0, get_physics_process_delta_time() * 10.0))
+
+
+## On-foot movement with weight: the body turns toward the stick at a rate
+## that falls with speed and the velocity follows where the body faces, so
+## direction changes become arcs; speed ramps up and down. A near-reversal at
+## pace brakes to a near stop first, then the body pivots on the spot.
+func _body_led_move(flat: Vector3, dir: Vector3, speed: float, running: bool, delta: float) -> Vector3:
+	var spd := flat.length()
+	var facing := _visual.rotation.y
+	if dir == Vector3.ZERO:
+		spd = move_toward(spd, 0.0, DECEL * delta)
+		_pivoting = false
+	else:
+		var want := atan2(-dir.x, -dir.z)
+		var diff := angle_difference(facing, want)
+		if absf(diff) > PIVOT_ANGLE and spd > 2.0:
+			_pivoting = true
+		if _pivoting:
+			# plant and brake, then swing round once slow enough
+			spd = move_toward(spd, 0.0, DECEL * 1.4 * delta)
+			if spd < 1.0:
+				facing = want
+				_pivoting = false
+		else:
+			var rate := lerpf(TURN_RATE.x, TURN_RATE.y, clampf(spd / RUN_SPEED, 0.0, 1.0))
+			facing += clampf(diff, -rate * delta, rate * delta)
+			# slow a little while turning hard, like planting the outside foot
+			var cut := clampf(absf(diff) / PI, 0.0, 1.0)
+			var target_spd := speed * (1.0 - 0.35 * cut)
+			var accel := DECEL
+			if target_spd > spd:
+				accel = ACCEL_RUN if running and spd > JOG_SPEED * 0.9 else (ACCEL_JOG if speed > WALK_SPEED else ACCEL_WALK)
+			spd = move_toward(spd, target_spd, accel * delta)
+	_visual.rotation.y = facing
+	var fwd := Vector3(-sin(facing), 0, -cos(facing))
+	# keep a little of the old drift so a turn reads as an arc, not a rail
+	var out := fwd * spd
+	return flat.lerp(out, minf(1.0, delta * 14.0)) if spd > 0.1 else out
 
 
 func _combat_facing() -> bool:
@@ -1162,7 +1223,7 @@ func _setup_crouch() -> void:
 		if c is CollisionShape3D:
 			_shape = c
 	# Ctrl, plus C as a spare: browsers keep some Ctrl shortcuts (Ctrl+W closes the tab).
-	for extra in [["interact", KEY_E], ["eat", KEY_F], ["drop_item", KEY_G]]:
+	for extra in [["interact", KEY_E], ["eat", KEY_F], ["drop_item", KEY_G], ["walk_toggle", KEY_Z]]:
 		if not InputMap.has_action(extra[0]):
 			InputMap.add_action(extra[0])
 			var k := InputEventKey.new()
@@ -1220,7 +1281,7 @@ func enter_vehicle(car: Car) -> void:
 	_fire_held = false
 	velocity = Vector3.ZERO
 	add_collision_exception_with(car)    # the path hugs the car; don't snag on it
-	_anim.play(_gait_anim("run"), 0.15)
+	_anim.play(_gait_anim("jog"), 0.15)
 
 
 ## One tick of the walk to the door (run from _vehicle_tick).
@@ -1246,17 +1307,17 @@ func _walk_to_door(delta: float) -> void:
 	var dir := to.normalized()
 	var before := global_position
 	# run round to the door, easing to a walk for the last step
-	var speed := WALK_SPEED if _board_path.size() == 1 and to.length() < 0.9 else RUN_SPEED
+	var speed := WALK_SPEED if _board_path.size() == 1 and to.length() < 0.9 else JOG_SPEED
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
 	move_and_slide()
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
-	var gait := "run" if speed > WALK_SPEED else "walk"
+	var gait := "jog" if speed > WALK_SPEED else "walk"
 	var anim := _gait_anim(gait)
 	if _anim.current_animation != anim:
 		_anim.play(anim, 0.15)
-	_anim.speed_scale = speed / (RUN_ANIM_SPEED if gait == "run" else WALK_ANIM_SPEED)
+	_anim.speed_scale = speed / (JOG_ANIM_SPEED if gait == "jog" else WALK_ANIM_SPEED)
 	# walking into something that isn't the car: give up rather than push forever
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
 	_board_stuck = _board_stuck + delta if moved < speed * delta * 0.3 else 0.0
