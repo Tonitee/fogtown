@@ -38,15 +38,22 @@ const STRAFE_ANIM_SPEED := 1.5
 # Movement feel. Speeds ramp up and down instead of snapping, so running has
 # momentum and you keep it through a jump.
 const CROUCH_SPEED := 1.5
-# On foot the body leads: speed builds and fades over a few steps, the
-# heading swings round at a rate that drops as you go faster, and a sharp
-# reversal at pace brakes first, then plants and pivots.
-const ACCEL_WALK := 7.0         # 0 -> walk in ~0.3 s
+# Speed ramps while aiming (strafing footwork); the on-foot styles below
+# have their own numbers.
 const ACCEL_JOG := 10.0         # 0 -> jog in ~0.35 s
-const ACCEL_RUN := 6.5          # jog -> sprint in ~0.45 s
 const DECEL := 12.0             # jog stops in ~0.3 s, a sprint in ~0.55 s
-const TURN_RATE := Vector2(10.0, 4.5)   # rad/s at a standstill / at full sprint
-const PIVOT_ANGLE := 2.3        # turns sharper than this at pace brake and pivot
+const PIVOT_ANGLE := 2.3        # planted style: turns sharper than this at pace brake and pivot
+# Three on-foot movement styles to compare (pause menu > settings, or F7):
+#  A responsive: the move goes where the stick points almost at once and the
+#    body swings round quickly to follow (closest to classic open-world feel).
+#  B planted: from a stand he turns on the spot in real steps before setting
+#    off (turn_* clips), turns in arcs while moving, and a reversal at pace
+#    brakes, plants and steps round.
+#  C fluid: velocity is steered with a grip limit, so turns become curves that
+#    widen with speed, the body follows the curve and leans into it.
+enum Style { RESPONSIVE, PLANTED, FLUID }
+const LEAN_MAX := [0.05, 0.10, 0.14]    # most bank into a turn (rad) per style
+const TURN_CLIPS := {90: 0.65, 180: 0.9}  # turn_l90 / turn_l180 lengths (tools/hero/build_hero.py)
 const AIR_ACCEL := 5.0          # small steering in the air
 const GRAVITY_UP := 14.0        # rising; jump peaks at about 0.9 m
 const GRAVITY_DOWN := 25.0      # falling is faster than rising, less floaty
@@ -160,6 +167,11 @@ var _lean := Vector2.ZERO        # (pitch, roll) of the body from speed and turn
 var _prev_heading := 0.0
 var _walk_mode := false          # Z: walk instead of jog
 var _pivoting := false
+var _turn_t := -1.0              # >= 0 while turning on the spot (planted style)
+var _turn_from := 0.0
+var _turn_by := 0.0
+var _turn_len := 0.65
+var _turn_clip := ""
 var _hit_dir := Vector3.FORWARD    # which way the last hit travelled (picks the death fall)
 var _prev_speed := 0.0
 
@@ -306,6 +318,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if dead:
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
+		GameSettings.movement = posmod(GameSettings.movement + 1, 3)
+		GameSettings.save()
+		_turn_t = -1.0
+		_hud_message("MOVEMENT: " + GameSettings.MOVE_STYLES[GameSettings.movement])
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var sens := lerpf(MOUSE_SENSITIVITY, AIM_SENSITIVITY, aim_t) * GameSettings.mouse_sensitivity * _zoom_sens()
 		var dy: float = -event.relative.y if GameSettings.invert_y else event.relative.y
@@ -377,8 +395,16 @@ func _physics_process(delta: float) -> void:
 
 	var combat_facing := aim_t > 0.05 or _arms_up > 0.0
 	var flat := Vector3(velocity.x, 0, velocity.z)
+	if not is_on_floor() or combat_facing or dead:
+		_turn_t = -1.0
 	if is_on_floor() and not combat_facing and not dead:
-		flat = _body_led_move(flat, dir, speed, running, delta)
+		match GameSettings.movement:
+			Style.RESPONSIVE:
+				flat = _move_responsive(flat, dir, speed, running, delta)
+			Style.PLANTED:
+				flat = _move_planted(flat, dir, speed, running, delta)
+			_:
+				flat = _move_fluid(flat, dir, speed, running, delta)
 	else:
 		# airborne, or aiming: move straight toward the input (strafing footwork)
 		var target := dir * speed
@@ -1076,6 +1102,10 @@ func _update_animation() -> void:
 	elif _land_t > 0.0:
 		anim = "land"
 		blend = 0.05
+	elif _turn_t >= 0.0:
+		anim = _turn_clip
+		anim_speed = TURN_CLIPS[90 if _turn_clip.ends_with("90") else 180] / _turn_len
+		blend = 0.12
 	elif crouching:
 		anim = "crouch_walk" if ground_speed > 0.3 else "crouch_idle"
 		anim_speed = ground_speed / CROUCH_ANIM_SPEED if anim == "crouch_walk" else 1.0
@@ -1104,42 +1134,114 @@ func _update_animation() -> void:
 	r.rotation.y = lerp_angle(r.rotation.y, legs_yaw, minf(1.0, get_physics_process_delta_time() * 10.0))
 
 
-## On-foot movement with weight: the body turns toward the stick at a rate
-## that falls with speed and the velocity follows where the body faces, so
-## direction changes become arcs; speed ramps up and down. A near-reversal at
-## pace brakes to a near stop first, then the body pivots on the spot.
-func _body_led_move(flat: Vector3, dir: Vector3, speed: float, running: bool, delta: float) -> Vector3:
+## Style A: where you push is where you go. The velocity swings round to the
+## stick within a couple of frames (keeping its speed), a reversal at pace
+## scrubs off half the speed as he skids round, and the body follows the
+## velocity on a quick spring.
+func _move_responsive(flat: Vector3, dir: Vector3, speed: float, running: bool, delta: float) -> Vector3:
 	var spd := flat.length()
 	var facing := _visual.rotation.y
 	if dir == Vector3.ZERO:
-		spd = move_toward(spd, 0.0, DECEL * delta)
-		_pivoting = false
-	else:
-		var want := atan2(-dir.x, -dir.z)
-		var diff := angle_difference(facing, want)
-		if absf(diff) > PIVOT_ANGLE and spd > 2.0:
-			_pivoting = true
-		if _pivoting:
-			# plant and brake, then swing round once slow enough
-			spd = move_toward(spd, 0.0, DECEL * 1.4 * delta)
-			if spd < 1.0:
-				facing = want
-				_pivoting = false
-		else:
-			var rate := lerpf(TURN_RATE.x, TURN_RATE.y, clampf(spd / RUN_SPEED, 0.0, 1.0))
-			facing += clampf(diff, -rate * delta, rate * delta)
-			# slow a little while turning hard, like planting the outside foot
-			var cut := clampf(absf(diff) / PI, 0.0, 1.0)
-			var target_spd := speed * (1.0 - 0.35 * cut)
-			var accel := DECEL
-			if target_spd > spd:
-				accel = ACCEL_RUN if running and spd > JOG_SPEED * 0.9 else (ACCEL_JOG if speed > WALK_SPEED else ACCEL_WALK)
-			spd = move_toward(spd, target_spd, accel * delta)
+		spd = move_toward(spd, 0.0, 16.0 * delta)
+		var keep := flat.normalized() if flat.length() > 0.01 else Vector3.ZERO
+		return keep * spd
+	var heading := atan2(-flat.x, -flat.z) if spd > 0.3 else atan2(-dir.x, -dir.z)
+	var want := atan2(-dir.x, -dir.z)
+	var diff := angle_difference(heading, want)
+	heading += clampf(diff, -16.0 * delta, 16.0 * delta)
+	var target_spd := speed * (1.0 - 0.5 * clampf((absf(diff) - 1.6) / 1.5, 0.0, 1.0))
+	var accel := 16.0 if target_spd < spd else (9.0 if running and spd > JOG_SPEED * 0.9 else 14.0)
+	spd = move_toward(spd, target_spd, accel * delta)
+	facing = lerp_angle(facing, heading, 1.0 - exp(-14.0 * delta))
 	_visual.rotation.y = facing
-	var fwd := Vector3(-sin(facing), 0, -cos(facing))
-	# keep a little of the old drift so a turn reads as an arc, not a rail
-	var out := fwd * spd
-	return flat.lerp(out, minf(1.0, delta * 14.0)) if spd > 0.1 else out
+	return Vector3(-sin(heading), 0, -cos(heading)) * spd
+
+
+## Style B: weight on the feet. Standing still, a push more than ~45 deg off
+## where he faces turns him on the spot in real steps (turn_l90 / turn_l180
+## clips) before he sets off. Moving, the body turns at a rate that drops with
+## speed and the velocity follows the body. A reversal at pace brakes first,
+## then plants and steps round.
+func _move_planted(flat: Vector3, dir: Vector3, speed: float, running: bool, delta: float) -> Vector3:
+	var spd := flat.length()
+	var facing := _visual.rotation.y
+	if _turn_t >= 0.0:
+		_turn_t += delta
+		var u := minf(_turn_t / _turn_len, 1.0)
+		_visual.rotation.y = _turn_from + _turn_by * _turn_progress(u)
+		if u >= 1.0:
+			_turn_t = -1.0
+		return flat.move_toward(Vector3.ZERO, DECEL * delta)
+	if dir == Vector3.ZERO:
+		_pivoting = false
+		spd = move_toward(spd, 0.0, 10.0 * delta)
+		return Vector3(-sin(facing), 0, -cos(facing)) * spd
+	var want := atan2(-dir.x, -dir.z)
+	var diff := angle_difference(facing, want)
+	if absf(diff) > PIVOT_ANGLE and spd > 1.5:
+		_pivoting = true
+	if spd < 0.6 and (absf(diff) > 0.8 or _pivoting):
+		_pivoting = false
+		_start_turn(diff, running or speed > WALK_SPEED)
+		return flat.move_toward(Vector3.ZERO, DECEL * delta)
+	if _pivoting:
+		# plant and brake hard, still facing the old way
+		spd = move_toward(spd, 0.0, 15.0 * delta)
+	else:
+		var rate := lerpf(7.0, 3.2, clampf(spd / RUN_SPEED, 0.0, 1.0))
+		facing += clampf(diff, -rate * delta, rate * delta)
+		var cut := clampf(absf(diff) / PI, 0.0, 1.0)
+		var target_spd := speed * (1.0 - 0.4 * cut)
+		var accel := 10.0
+		if target_spd > spd:
+			accel = 5.0 if running and spd > JOG_SPEED * 0.9 else (7.0 if speed > WALK_SPEED else 5.0)
+		spd = move_toward(spd, target_spd, accel * delta)
+	_visual.rotation.y = facing
+	var out := Vector3(-sin(facing), 0, -cos(facing)) * spd
+	return flat.lerp(out, minf(1.0, delta * 10.0)) if spd > 0.1 else out
+
+
+func _start_turn(diff: float, brisk: bool) -> void:
+	var big := absf(diff) > 2.2
+	_turn_clip = ("turn_%s180" if big else "turn_%s90") % ("l" if diff > 0.0 else "r")
+	_turn_from = _visual.rotation.y
+	_turn_by = diff
+	# a smaller turn takes a little less time; setting off at a jog is brisker
+	var nominal: float = TURN_CLIPS[180 if big else 90]
+	var amount := absf(diff) / (PI if big else PI / 2.0)
+	_turn_len = nominal * lerpf(0.8, 1.0, clampf(amount, 0.0, 1.0)) / (1.3 if brisk else 1.0)
+	_turn_t = 0.0
+
+
+## Matches build_hero.turn_progress: how far round the body is at clip time u.
+static func _turn_progress(u: float) -> float:
+	var t := clampf((u - 0.08) / 0.80, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+## Style C: the velocity is steered toward where you push with a limited grip
+## (about 1.3 g), so a turn is a curve that widens with speed and a reversal
+## brakes through a near stop. The body faces along the curve and leans in.
+func _move_fluid(flat: Vector3, dir: Vector3, speed: float, running: bool, delta: float) -> Vector3:
+	var target := dir * speed
+	var grip := 12.0
+	if dir == Vector3.ZERO:
+		grip = 11.0
+	elif running and flat.length() > JOG_SPEED * 0.9:
+		grip = 9.0
+	elif speed <= WALK_SPEED:
+		grip = 9.0
+	flat = flat.move_toward(target, grip * delta)
+	var spd := flat.length()
+	if spd > 0.4 or dir != Vector3.ZERO:
+		var heading := atan2(-flat.x, -flat.z) if spd > 0.4 else atan2(-dir.x, -dir.z)
+		# while braking through a reversal keep facing the old way until slow
+		if dir != Vector3.ZERO and spd > 0.4 and flat.dot(dir) < -0.3 * spd:
+			heading = _visual.rotation.y
+		var d := angle_difference(_visual.rotation.y, heading)
+		var step := d * (1.0 - exp(-12.0 * delta))
+		_visual.rotation.y += clampf(step, -9.0 * delta, 9.0 * delta)
+	return flat
 
 
 func _combat_facing() -> bool:
@@ -1209,7 +1311,8 @@ func _post_move(delta: float) -> void:
 		var turn_rate := angle_difference(_prev_heading, head) / delta if spd > 1.0 and _prev_speed > 1.0 else 0.0
 		var accel := (spd - _prev_speed) / delta
 		if aim_t < 0.05:
-			roll = clampf(atan(spd * turn_rate / 9.8), -0.25, 0.25)
+			var lean_max: float = LEAN_MAX[GameSettings.movement]
+			roll = clampf(atan(spd * turn_rate / 9.8), -lean_max, lean_max)
 		pitch = clampf(atan(accel / 9.8) * 0.5, -0.08, 0.10)
 		_prev_heading = head
 		_prev_speed = spd
@@ -1464,6 +1567,12 @@ func _leave_vehicle_now() -> void:
 
 func _vehicle_input(event: InputEvent) -> void:
 	if dead:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F7:
+		GameSettings.movement = posmod(GameSettings.movement + 1, 3)
+		GameSettings.save()
+		_turn_t = -1.0
+		_hud_message("MOVEMENT: " + GameSettings.MOVE_STYLES[GameSettings.movement])
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and vehicle:
 		var rel: Vector2 = event.relative

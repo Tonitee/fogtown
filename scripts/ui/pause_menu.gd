@@ -179,6 +179,8 @@ func _change(id: String, dir: int) -> void:
 			GameSettings.volume = clampf(snappedf(GameSettings.volume + dir * 0.1, 0.1), 0.0, 1.0)
 			GameSettings.apply()
 			Sfx.play(self, "click")
+		"movement":
+			GameSettings.movement = posmod(GameSettings.movement + dir, 3)
 	GameSettings.save()
 	queue_redraw()
 
@@ -227,6 +229,8 @@ func _draw() -> void:
 			_value("invert", "INVERT Y", "ON" if GameSettings.invert_y else "OFF", panel, y)
 			y += ROW_H
 			_value("volume", "VOLUME", "%d%%" % roundi(GameSettings.volume * 100), panel, y)
+			y += ROW_H
+			_value("movement", "MOVEMENT", GameSettings.MOVE_STYLES[GameSettings.movement], panel, y)
 			y += ROW_H + 8
 			_button("back", "BACK", cx, y)
 			PixelFont.draw_centered(self, "TAP < OR > TO CHANGE" if TouchControls.active else "CLICK OR LEFT/RIGHT TO CHANGE", cx, panel.end.y - 12, COL_DIM)
@@ -236,7 +240,7 @@ func _draw() -> void:
 				["RIGHT MOUSE", "AIM (HOLD OR TAP)"], ["LEFT MOUSE", "SHOOT"], ["R", "RELOAD"],
 				["TAB / Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
 				["E", "TALK / ORDER / PICK UP / CAR"], ["F / G", "EAT / DROP FOOD OR GUN"],
-				["ESC / M", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"],
+				["ESC / M", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"], ["F7", "MOVEMENT STYLE"],
 			]
 			var ly := panel.position.y + 36
 			for l in lines:

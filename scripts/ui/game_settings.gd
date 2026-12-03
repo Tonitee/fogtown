@@ -7,6 +7,10 @@ const PATH := "user://settings.cfg"
 static var mouse_sensitivity := 1.0   # multiplier, 0.25 to 2.5
 static var invert_y := false
 static var volume := 0.8              # 0 to 1, master bus
+## On-foot movement style being compared (scripts/player.gd):
+## 0 responsive, 1 planted, 2 fluid. F7 cycles it in game.
+const MOVE_STYLES := ["A RESPONSIVE", "B PLANTED", "C FLUID"]
+static var movement := 0
 
 static var _loaded := false
 
@@ -20,6 +24,7 @@ static func load_settings() -> void:
 		mouse_sensitivity = clampf(cfg.get_value("input", "mouse_sensitivity", 1.0), 0.25, 2.5)
 		invert_y = cfg.get_value("input", "invert_y", false)
 		volume = clampf(cfg.get_value("audio", "volume", 0.8), 0.0, 1.0)
+		movement = clampi(cfg.get_value("input", "movement", 0), 0, 2)
 	apply()
 
 
@@ -28,6 +33,7 @@ static func save() -> void:
 	cfg.set_value("input", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("input", "invert_y", invert_y)
 	cfg.set_value("audio", "volume", volume)
+	cfg.set_value("input", "movement", movement)
 	cfg.save(PATH)
 
 
