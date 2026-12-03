@@ -468,6 +468,38 @@ func _update_arms(delta: float) -> void:
 	arms.influence = move_toward(arms.influence, target, delta * 8.0)
 	var chest := global_position + Vector3(0, 1.35, 0)
 	arms.aim_dir = (_aim_point - chest).normalized()
+	_update_carry(delta)
+
+
+## Animations the gun carry pose sits on top of (not the car ones, where
+## the hands are on the door or the wheel).
+const CARRY_ANIMS := ["idle", "walk", "run", "walk_armed", "run_armed", "crouch_idle", "crouch_walk", "jump", "fall", "land"]
+
+
+## True while a gun is out in the hand (it is carried, not swung).
+func _carrying() -> bool:
+	return not dead and vehicle == null and slot_is_gun(current) and not hands.holding() \
+		and CarryArms.carries(weapon().data.get("id", ""))
+
+
+## Holds the gun in a carry pose over the walk / run / idle animations.
+func _update_carry(delta: float) -> void:
+	var carry: CarryArms = _body.carry
+	var on := _carrying() and _anim.current_animation in CARRY_ANIMS
+	carry.influence = move_toward(carry.influence, 1.0 if on else 0.0, delta * 6.0)
+	if not on and carry.influence <= 0.0:
+		return
+	carry.kind = weapon().data.get("id", "")
+	var alen := _anim.current_animation_length
+	carry.phase = TAU * _anim.current_animation_position / alen if alen > 0.0 else 0.0
+	var gait := _anim.current_animation.begins_with("run") or _anim.current_animation.begins_with("walk")
+	var ground := Vector2(velocity.x, velocity.z).length()
+	carry.stride = clampf(ground / RUN_SPEED, 0.0, 1.0) if gait else 0.0
+
+
+## Walk / run with the gun-carry variant while a gun is out.
+func _gait_anim(gait: String) -> String:
+	return gait + "_armed" if _carrying() else gait
 
 
 func _select(index: int, instant := false) -> void:
@@ -883,6 +915,7 @@ func _die() -> void:
 	if menu:
 		menu.close_menu()
 	_body.arms.influence = 0.0
+	_body.carry.influence = 0.0
 	_anim.play("idle", 0.1)
 	_anim.speed_scale = 0.0
 	var tw := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -1017,10 +1050,10 @@ func _update_animation() -> void:
 		anim_speed = ground_speed / CROUCH_ANIM_SPEED if anim == "crouch_walk" else 1.0
 		blend = 0.2
 	elif ground_speed > (WALK_SPEED + RUN_SPEED) * 0.5:
-		anim = "run"
+		anim = _gait_anim("run")
 		anim_speed = ground_speed / RUN_ANIM_SPEED
 	elif ground_speed > 0.3:
-		anim = "walk"
+		anim = _gait_anim("walk")
 		anim_speed = ground_speed / WALK_ANIM_SPEED
 	if _anim.current_animation != anim:
 		_anim.play(anim, blend)
@@ -1152,7 +1185,7 @@ func enter_vehicle(car: Car) -> void:
 	_fire_held = false
 	velocity = Vector3.ZERO
 	add_collision_exception_with(car)    # the path hugs the car; don't snag on it
-	_anim.play("run", 0.15)
+	_anim.play(_gait_anim("run"), 0.15)
 
 
 ## One tick of the walk to the door (run from _vehicle_tick).
@@ -1185,8 +1218,9 @@ func _walk_to_door(delta: float) -> void:
 	move_and_slide()
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), minf(1.0, delta * 12.0))
 	var gait := "run" if speed > WALK_SPEED else "walk"
-	if _anim.current_animation != gait:
-		_anim.play(gait, 0.15)
+	var anim := _gait_anim(gait)
+	if _anim.current_animation != anim:
+		_anim.play(anim, 0.15)
 	_anim.speed_scale = speed / (RUN_ANIM_SPEED if gait == "run" else WALK_ANIM_SPEED)
 	# walking into something that isn't the car: give up rather than push forever
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
@@ -1355,6 +1389,7 @@ func _vehicle_tick(delta: float) -> void:
 		interact_text = vehicle.drive_prompt()
 	if _transition:
 		_update_camera(delta)            # walking to / from the door
+	_update_carry(delta)
 
 
 ## True once you're sat in the car (not while climbing in or out).
