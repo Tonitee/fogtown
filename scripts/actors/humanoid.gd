@@ -8,7 +8,7 @@ const PSX_TEXTURED := preload("res://shaders/psx_textured.gdshader")
 const PSX := preload("res://shaders/psx.gdshader")
 
 
-## Returns {root, anim, skeleton, arms, reload_arms, material, hand_r, hand_l, head}.
+## Returns {root, anim, skeleton, carry, arms, reload_arms, material, hand_r, hand_l, head}.
 ## `scene` swaps in another body built on the same skeleton and animations
 ## (e.g. models/gangster/gangster.glb from tools/hero/build_gangster.py).
 static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SCENE) -> Dictionary:
@@ -25,12 +25,16 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 		(mesh as MeshInstance3D).material_override = mat
 
 	var anim: AnimationPlayer = hero.find_child("AnimationPlayer", true, false)
-	for anim_name in ["idle", "walk", "run", "crouch_idle", "crouch_walk", "fall", "car_sit"]:
+	for anim_name in ["idle", "walk", "run", "walk_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit"]:
 		if anim.has_animation(anim_name):
 			anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	anim.play("idle")
 
 	var sk: Skeleton3D = hero.find_children("*", "Skeleton3D", true, false)[0]
+	# Modifiers run in child order: carry the gun, then aim over it, then reload.
+	var carry := CarryArms.new()
+	carry.influence = 0.0
+	sk.add_child(carry)
 	var arms := AimArms.new()
 	arms.influence = 0.0
 	sk.add_child(arms)
@@ -49,7 +53,7 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	head.bone_name = "head"
 	sk.add_child(head)
 
-	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "reload_arms": reload_arms, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
+	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "reload_arms": reload_arms, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
 
 
 static func psx_mat(color: Color) -> ShaderMaterial:
