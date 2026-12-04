@@ -8,6 +8,9 @@ extends Control
 ## Marker: click (or tap) a spot to drop your marker there; a dotted route
 ## along the streets leads to it, here and on the minimap. Click the marker
 ## again (or right click) to take it away. It goes when you get there.
+## Navbar along the top: MAP and CHARACTER tabs (click or tap them, or 1 / 2).
+## The character page shows the detective turning slowly, the six stats
+## (scripts/life/stats.gd) and a record of what you've done.
 
 const MAP_SHADER := preload("res://shaders/psx_map.gdshader")
 const ZOOMS := [1.0, 2.0, 3.0]
@@ -37,6 +40,9 @@ var _cursor := Vector2.ZERO       # desktop pointer on the map, HUD pixels
 var _drag_moved := 0.0
 var _buttons: Array = []           # [{id, rect, label}]
 var _t := 0.0
+var tab := 0                       # 0 = map, 1 = character
+var _tabs: Array = []              # [{id, rect, label}] in the navbar
+var _char: CharacterView
 
 
 func _ready() -> void:
@@ -58,6 +64,10 @@ func _ready() -> void:
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
+	_char = CharacterView.new()
+	_char.visible = false
+	add_child(_char)
+	Stats.load_stats()
 
 
 func can_open() -> bool:
@@ -80,6 +90,7 @@ func show_map() -> void:
 	_clamp_center()
 	_drag_finger = -1
 	get_tree().paused = true
+	_set_tab(tab)
 	_refresh()
 	_cursor = _to_screen(_player_map()).clamp(Vector2(8, 20), get_viewport_rect().size - Vector2(8, 16))
 
@@ -89,6 +100,7 @@ func hide_map() -> void:
 		return
 	open = false
 	visible = false
+	_char.visible = false
 	# If the pause menu took over (Esc in a browser frees the mouse), it keeps
 	# the game paused; otherwise carry on.
 	if not (pause_menu and pause_menu.is_open):
@@ -118,10 +130,21 @@ func _process(delta: float) -> void:
 		if _cursor.x >= view.x - 5: pan.x += 1
 		if _cursor.y <= 4: pan.y -= 1
 		if _cursor.y >= view.y - 5: pan.y += 1
+	if tab == 1:
+		_char.turn = pan.x
+		pan = Vector2.ZERO
 	if pan != Vector2.ZERO:
 		_pan(pan.normalized() * PAN_SPEED * delta)
 	CityMap.update_route(Vector2(player.global_position.x, player.global_position.z))
 	_refresh()
+
+
+func _set_tab(i: int) -> void:
+	tab = i
+	_char.visible = open and tab == 1
+	_char.player = player
+	_map.visible = tab == 0
+	_overlay.queue_redraw()
 
 
 func _zoom() -> float:
@@ -172,6 +195,8 @@ func _refresh() -> void:
 	_mat.set_shader_parameter("center", _center)
 	_mat.set_shader_parameter("px_per_m", _zoom())
 	_buttons = _layout(get_viewport_rect().size)
+	_tabs = _tab_layout()
+	_char.layout(get_viewport_rect().size)
 	_overlay.queue_redraw()
 
 
@@ -188,12 +213,17 @@ func _input(event: InputEvent) -> void:
 		match k:
 			KEY_TAB, KEY_ESCAPE:
 				hide_map()
+			KEY_1:
+				_set_tab(0)
+			KEY_2:
+				_set_tab(1)
 			KEY_E, KEY_EQUAL, KEY_KP_ADD, KEY_PAGEUP:
 				_set_zoom(_zoom_i + 1)
 			KEY_Q, KEY_MINUS, KEY_KP_SUBTRACT, KEY_PAGEDOWN:
 				_set_zoom(_zoom_i - 1)
 			KEY_ENTER, KEY_KP_ENTER, KEY_F:
-				_mark_at(_cursor)
+				if tab == 0:
+					_mark_at(_cursor)
 			KEY_BACKSPACE, KEY_DELETE, KEY_X:
 				CityMap.clear_waypoint()
 			KEY_SPACE, KEY_HOME:
@@ -201,6 +231,14 @@ func _input(event: InputEvent) -> void:
 				_center = _player_map()
 				_clamp_center()
 	elif event is InputEventScreenTouch:
+		var tb := _tab_at(event.position)
+		if event.pressed and not tb.is_empty():
+			_set_tab(tb.tab)
+			return
+		if tab == 1:
+			if event.pressed and not _button_at(event.position).is_empty():
+				_press(_button_at(event.position).id)
+			return
 		if event.pressed:
 			var b := _button_at(event.position)
 			if not b.is_empty():
@@ -214,7 +252,9 @@ func _input(event: InputEvent) -> void:
 			if _drag_moved < 6.0:          # a tap, not a drag: marker
 				_mark_at(event.position)
 	elif event is InputEventScreenDrag:
-		if event.index == _drag_finger:
+		if tab == 1:
+			_char.drag(event.relative.x)
+		elif event.index == _drag_finger:
 			_drag_moved += (event.position - _drag_last).length()
 			_pan(_drag_last - event.position)
 			_drag_last = event.position
@@ -230,10 +270,17 @@ func _input(event: InputEvent) -> void:
 				if not b.is_empty():
 					_press(b.id)
 					return
-			_mark_at(_cursor)
-		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed:
+			var tb := _tab_at(_cursor)
+			if not tb.is_empty():
+				_set_tab(tb.tab)
+				return
+			if tab == 0:
+				_mark_at(_cursor)
+		elif event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and tab == 0:
 			CityMap.clear_waypoint()
 	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		if tab == 1 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_char.drag(event.relative.x)
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			_cursor += event.relative * 0.5
 		else:
@@ -271,6 +318,24 @@ func _press(id: String) -> void:
 			_clamp_center()
 
 
+func _tab_at(pos: Vector2) -> Dictionary:
+	for t in _tabs:
+		if (t.rect as Rect2).grow(2).has_point(pos):
+			return t
+	return {}
+
+
+## The navbar tabs, right after the FOGTOWN title.
+func _tab_layout() -> Array:
+	var out := []
+	var x := 66.0
+	for t in [[0, "MAP"], [1, "CHARACTER"]]:
+		var w := PixelFont.width(t[1]) + 12.0
+		out.append({"tab": t[0], "rect": Rect2(x, 1, w, 13), "label": t[1], "key": str(t[0] + 1)})
+		x += w + 2.0
+	return out
+
+
 func _button_at(pos: Vector2) -> Dictionary:
 	for b in _buttons:
 		if (b.rect as Rect2).grow(4).has_point(pos):
@@ -284,10 +349,12 @@ func _layout(size: Vector2) -> Array:
 		return []
 	var out := []
 	var x := size.x - 30
-	out.append({"id": "close", "rect": Rect2(x, 8, 22, 18), "label": "X"})
-	out.append({"id": "in", "rect": Rect2(x, 40, 22, 18), "label": "+"})
-	out.append({"id": "out", "rect": Rect2(x, 62, 22, 18), "label": "-"})
-	out.append({"id": "me", "rect": Rect2(x, 84, 22, 18), "label": "ME"})
+	out.append({"id": "close", "rect": Rect2(x, 18, 22, 18), "label": "X"})
+	if tab == 1:
+		return out
+	out.append({"id": "in", "rect": Rect2(x, 44, 22, 18), "label": "+"})
+	out.append({"id": "out", "rect": Rect2(x, 66, 22, 18), "label": "-"})
+	out.append({"id": "me", "rect": Rect2(x, 88, 22, 18), "label": "ME"})
 	return out
 
 
@@ -307,6 +374,13 @@ func _draw_overlay() -> void:
 	var o := _overlay
 	var size := get_viewport_rect().size
 	var z := _zoom()
+	if tab == 1:
+		_char.draw_page(o, size)
+		_draw_frame(size)
+		_draw_buttons()
+		if not TouchControls.active:
+			_draw_cursor(_cursor.round())
+		return
 	# a faint 50 m grid
 	var grid := Color(0, 0, 0, 0.18)
 	var step := 50.0
@@ -360,6 +434,11 @@ func _draw_overlay() -> void:
 	_draw_legend(size)
 	if not TouchControls.active:
 		_draw_cursor(_cursor.round())
+	_draw_buttons()
+
+
+func _draw_buttons() -> void:
+	var o := _overlay
 	for b in _buttons:
 		var r: Rect2 = b.rect
 		o.draw_rect(r, COL_PANEL)
@@ -372,15 +451,35 @@ func _draw_frame(size: Vector2) -> void:
 	var o := _overlay
 	# title bar and the key help along the bottom
 	o.draw_rect(Rect2(0, 0, size.x, 14), COL_PANEL)
-	o.draw_rect(Rect2(0, 14, size.x, 1), Color(COL_WARN, 0.6))
 	PixelFont.draw(o, "FOGTOWN", Vector2(6, 3), COL_WARN, 2)
-	PixelFont.draw(o, "CITY MAP", Vector2(66, 6), COL_DIM)
-	PixelFont.draw(o, "DAY %d  %s" % [WorldClock.day, WorldClock.text()], Vector2(116, 6), COL_TEXT)
-	var zoom_text := "ZOOM %dX" % int(_zoom())
-	PixelFont.draw(o, zoom_text, Vector2(size.x - 8 - PixelFont.width(zoom_text) - (34 if TouchControls.active else 0), 6), COL_DIM)
+	for t in _tabs:
+		var r: Rect2 = t.rect
+		var on: bool = t.tab == tab
+		var hover: bool = not TouchControls.active and r.has_point(_cursor)
+		if on:
+			o.draw_rect(r, Color(COL_WARN, 0.16))
+			o.draw_rect(Rect2(r.position.x, 13, r.size.x, 2), COL_WARN)
+		elif hover:
+			o.draw_rect(r, Color(COL_TEXT, 0.08))
+		var label: String = t.label if TouchControls.active else "%s %s" % [t.key, t.label]
+		var lx := r.position.x + (r.size.x - PixelFont.width(label)) / 2.0
+		if not TouchControls.active:
+			PixelFont.draw(o, t.key, Vector2(lx, 5), Color(COL_DIM, 0.8))
+			PixelFont.draw(o, t.label, Vector2(lx + 8, 5), COL_TEXT if on else COL_DIM)
+		else:
+			PixelFont.draw(o, label, Vector2(lx, 5), COL_TEXT if on else COL_DIM)
+	var clock := "DAY %d  %s" % [WorldClock.day, WorldClock.text()]
+	var right := size.x - 8
+	if tab == 0:
+		var zoom_text := "ZOOM %dX" % int(_zoom())
+		PixelFont.draw(o, zoom_text, Vector2(right - PixelFont.width(zoom_text), 5), COL_DIM)
+		right -= PixelFont.width(zoom_text) + 12
+	PixelFont.draw(o, clock, Vector2(right - PixelFont.width(clock), 5), COL_TEXT)
 	o.draw_rect(Rect2(0, size.y - 11, size.x, 11), COL_PANEL)
 	var help := "DRAG MOVE   TAP SET MARKER (TAP IT TO CLEAR)   + - ZOOM   X CLOSE" if TouchControls.active \
 			else "WASD MOVE   WHEEL ZOOM   CLICK SET MARKER   RIGHT CLICK CLEAR   SPACE YOU   TAB CLOSE"
+	if tab == 1:
+		help = "DRAG TO TURN HIM   X CLOSE" if TouchControls.active else "1 MAP   2 CHARACTER   A D OR DRAG TO TURN HIM   TAB CLOSE"
 	PixelFont.draw_centered(o, help, size.x / 2.0, size.y - 8, COL_DIM)
 
 
@@ -397,7 +496,6 @@ func _draw_legend(size: Vector2) -> void:
 	var w := LEGEND_W - 6.0
 	var pos := Vector2(6, size.y - 15 - h)
 	o.draw_rect(Rect2(pos, Vector2(w, h)), COL_PANEL)
-	o.draw_rect(Rect2(pos, Vector2(w, 1)), Color(COL_WARN, 0.6))
 	PixelFont.draw(o, "LEGEND", pos + Vector2(5, 4), COL_WARN)
 	var y := pos.y + 15
 	for k in rows:
