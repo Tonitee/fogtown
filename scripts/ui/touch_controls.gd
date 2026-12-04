@@ -93,6 +93,8 @@ func _input(event: InputEvent) -> void:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		if event is InputEventScreenTouch and event.pressed:
 			touched = true
+		elif event is InputEventScreenTouch:
+			GameSettings.start_fullscreen()   # phones allow fullscreen when a finger lifts
 		if get_tree().paused:
 			return                      # the pause menu reads the taps as clicks
 		if pause_menu and not pause_menu.is_started:

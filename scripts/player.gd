@@ -306,6 +306,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# The first click only grabs the mouse, so it never fires a shot.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		GameSettings.start_fullscreen()   # saved fullscreen choice: needs this click in a browser
 		get_viewport().set_input_as_handled()
 		return
 	if menu and menu.menu_input(event):
