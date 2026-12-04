@@ -15,3 +15,5 @@ __pycache__/
 
 # Local screenshot/capture scripts (not part of the game)
 tools/capture/
+tools/audio/.cache/
+__pycache__/
