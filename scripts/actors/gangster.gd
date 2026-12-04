@@ -201,7 +201,7 @@ func _fire() -> void:
 				Fx.impact(self, hit.position, hit.normal, "dust")
 	(_body.arms as AimArms).kick += 0.9 if _w.pellets > 1 else 0.6
 	Fx.muzzle_flash(self, from, (target - from).normalized(), _w.pellets > 1 or weapon_id == "sniper")
-	Sfx.play(self, _w.sound, from, -1.0)
+	Sfx.gun(self, _w.sound, from, -1.0)
 
 
 func _animate(speed: float) -> void:

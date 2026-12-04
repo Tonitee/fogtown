@@ -14,7 +14,9 @@ so repeated sounds never come out identical. A take is one of:
                                              most `len` seconds long
 
 Optional settings for a take go in a dict as its first item:
-    {"gain": dB (0 or less, after peak normalising), "keep_tail": True}
+    {"gain": dB (0 or less, after peak normalising), "keep_tail": True,
+     "skip": seconds cut off the start (echo tails without the shot),
+     "loop": crossfade seconds (a seamless ambience bed)}
 """
 
 SOUNDS = {
@@ -175,6 +177,37 @@ SOUNDS = {
     ],
     "metal_hit": [
         ("onsets", 534161, 0.0, 1.34, 3, 0.35),
+    ],
+    # --- gunfire at a distance (Sfx.gun) --------------------------------------
+    "gun_tail": [                      # the street's echo, without the shot
+        ({"skip": 0.09}, 815476, 0.0, 1.55),
+        ({"skip": 0.12}, 855608, 0.0, 1.44),
+        ({"skip": 0.1}, 723532, 0.3, 1.7),
+        ({"skip": 0.1}, 723532, 3.1, 4.5),
+        ({"skip": 0.1}, 876006, 0.0, 2.6),
+    ],
+    "gun_far": [                       # a shot a few streets away
+        (541164, 0.0, 3.2),
+        (876006, 0.0, 3.0),
+        ("onsets", 723532, 0.0, 12.0, 3, 1.2),
+    ],
+    # --- the city around you (scripts/audio/ambience.gd) ---------------------
+    "amb_city_day": [({"loop": 2.0}, 212146, 1.0, 24.0)],
+    "amb_city_night": [({"loop": 2.0}, 413949, 30.0, 70.0)],
+    "amb_harbor_day": [({"loop": 2.0}, 457613, 20.0, 80.0)],
+    "amb_harbor_night": [({"loop": 2.0}, 501340, 60.0, 120.0)],
+    "amb_water": [({"loop": 2.0}, 438839, 40.0, 90.0)],
+    "amb_room": [({"loop": 2.0}, 565536, 4.0, 28.0)],
+    "foghorn": [
+        (507471, 1.0, 8.2),
+        (541608, 0.0, 6.5),
+    ],
+    "dog_far": [
+        (705299, 11.0, 17.0),
+        (705299, 19.0, 25.0),
+        (705299, 51.0, 58.0),
+        (705299, 112.0, 119.0),
+        (705299, 123.0, 130.0),
     ],
     # --- footsteps (scripts/audio/footsteps.gd picks the surface) -----------
     "step_concrete": [

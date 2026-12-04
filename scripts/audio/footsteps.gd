@@ -36,6 +36,19 @@ static func add_zone(node: Node3D, center: Vector3, size: Vector3, surface: Stri
 	_zones.append({"node": node, "xf": Transform3D(Basis(Vector3.UP, yaw), center), "half": size * 0.5, "surface": surface})
 
 
+## Inside a registered room (flat, deli), at any height up to the ceiling.
+static func indoors(pos: Vector3) -> bool:
+	for z in _zones:
+		var node: Node3D = z.node
+		if not is_instance_valid(node) or not node.is_inside_tree():
+			continue
+		var local: Vector3 = (node.global_transform * (z.xf as Transform3D)).affine_inverse() * pos
+		var h: Vector3 = z.half
+		if absf(local.x) <= h.x and local.y >= -h.y and local.y <= h.y + 2.4 and absf(local.z) <= h.z:
+			return true
+	return false
+
+
 static func surface_at(tree: SceneTree, pos: Vector3) -> String:
 	for z in _zones:
 		var node: Node3D = z.node
