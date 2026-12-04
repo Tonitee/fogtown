@@ -132,14 +132,14 @@ def loop(x: np.ndarray, xfade: float) -> np.ndarray:
     return body
 
 
-def write(x: np.ndarray, path: str, gain_db: float, rms_db=None) -> None:
+def write(x: np.ndarray, path: str, gain_db: float, rms_db=None, lowpass=10000) -> None:
     if rms_db is not None:   # beds are matched by loudness, not by peak
         x = x / (np.sqrt((x ** 2).mean()) + 1e-9) * 10 ** ((rms_db + gain_db) / 20.0)
         x = np.clip(x, -0.98, 0.98)
     else:
         x = x / (np.abs(x).max() + 1e-9) * 10 ** ((-1.0 + min(0.0, gain_db)) / 20.0)
     subprocess.run(["ffmpeg", "-v", "quiet", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
-                    "-af", "highpass=f=35,lowpass=f=10000", "-ar", str(OUT_RATE),
+                    "-af", "highpass=f=35,lowpass=f=%d" % lowpass, "-ar", str(OUT_RATE),
                     "-c:a", "libvorbis", "-q:a", "4", path],
                    input=x.astype(np.float32).tobytes(), check=True)
     # Vorbis can overshoot a little after filtering; fine at -1 dBFS.
@@ -189,7 +189,7 @@ def main() -> None:
             for _, x, opts in takes_for(spec):
                 path = os.path.join(OUT, "%s_%d.ogg" % (name, n))
                 if "loop" in opts:
-                    write(loop(x, opts["loop"]), path, opts.get("gain", 0.0), rms_db=-22.0)
+                    write(loop(x, opts["loop"]), path, opts.get("gain", 0.0), rms_db=-22.0, lowpass=opts.get("lowpass", 10000))
                 else:
                     x = trim(x, opts.get("keep_tail", False))
                     x = x[int(opts.get("skip", 0.0) * RATE):]

@@ -233,6 +233,7 @@ func _ready() -> void:
 	_pivot.add_child(_spring)
 
 	_cam = Camera3D.new()
+	_cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_cam.fov = CAM_FOV.x
 	_cam.far = 120
 	_spring.add_child(_cam)
