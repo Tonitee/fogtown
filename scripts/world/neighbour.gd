@@ -607,16 +607,21 @@ func _next_line(key: String) -> String:
 
 func _lore() -> void:
 	_say(_next_line("lore"))
+	Stats.talked(id)
+	Stats.gain("wits", Stats.GAIN.lore)
 	close_menu()
 
 
 func _small_talk() -> void:
 	_say(_next_line("talk"))
+	Stats.talked(id)
 	close_menu()
 
 
 func _cold_case() -> void:
 	_say(_next_line("cases"))
+	Stats.talked(id)
+	Stats.gain("wits", Stats.GAIN.lore)
 	close_menu()
 
 
@@ -626,6 +631,7 @@ func _gossip() -> void:
 	_talk_i += 1
 	var r: Array = rumours[_talk_i % rumours.size()]
 	_say(r[0])
+	Stats.talked(id)
 	var where := _rumour_spot(r[1])
 	if where != Vector3.INF:
 		CityMap.set_waypoint(Vector2(where.x, where.z))
@@ -661,6 +667,8 @@ func _buy_tip() -> void:
 		return
 	player.add_cash(-10)
 	Sfx.play(self, "register", null, -8.0)
+	Stats.gain("charm", Stats.GAIN.buy)
+	Stats.gain("wits", Stats.GAIN.lore)
 	_say("GUY WITH A PIECE, HANGING ROUND THERE. YOU DIDN'T HEAR IT FROM ME.")
 	CityMap.set_waypoint(Vector2(best.global_position.x, best.global_position.z))
 	if _hud and _hud.has_method("message"):
@@ -678,6 +686,7 @@ func _sell(food: String) -> void:
 		return
 	player.add_cash(-info.price)
 	Sfx.play(self, "register", null, -8.0)
+	Stats.gain("charm", Stats.GAIN.buy)
 	_say((spec.sold as Dictionary).get(food, "THERE YOU GO. $%d." % info.price))
 	close_menu()
 	_serving = food
@@ -727,6 +736,8 @@ func _start_errand() -> void:
 
 func _errand_done() -> void:
 	_errand_done_day = WorldClock.day
+	Stats.gain("strength", Stats.GAIN.carry)
+	Stats.gain("charm", Stats.GAIN.job)
 	_errand = null
 	player.add_cash(6)
 	Sfx.play(player, "cash")

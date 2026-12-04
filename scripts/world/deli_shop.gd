@@ -175,6 +175,7 @@ func _order(id: String) -> void:
 		return
 	player.add_cash(-info.price)
 	Sfx.play(self, "register", null, -6.0)
+	Stats.gain("charm", Stats.GAIN.buy)
 	_say("ONE %s. $%d." % [info.name, info.price] if id == "toast" else "ONE COFFEE, BLACK. $%d." % info.price)
 	close_menu()
 	_serving = id

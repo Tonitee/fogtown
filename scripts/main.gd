@@ -504,3 +504,6 @@ func _add_map_spots() -> void:
 
 func _on_enemy_killed(enemy: Node) -> void:
 	_hud.enemy_killed(enemy)
+	Stats.count("kills")
+	if enemy is Yurei:
+		Stats.gain("wits", Stats.GAIN.spirit)

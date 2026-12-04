@@ -406,7 +406,8 @@ func _physics_process(delta: float) -> void:
 	var pace := JOG_SPEED
 	if _walk_mode or (input.length() > 0.0 and input.length() < 0.6):
 		pace = WALK_SPEED
-	var speed := AIM_SPEED if aiming else (RUN_SPEED if running else pace)
+	# Agility makes the sprint a little quicker (up to +8%).
+	var speed := AIM_SPEED if aiming else (RUN_SPEED * Stats.mult("agility", 0.08) if running else pace)
 	if crouching:
 		speed = minf(speed, CROUCH_SPEED)
 	if _land_hard and _land_t > 0.2:
@@ -442,8 +443,10 @@ func _physics_process(delta: float) -> void:
 	if combat_facing and not dead:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, _pivot.rotation.y, 18.0 * delta)
 
+	var was_at := global_position
 	move_and_slide()
 	_post_move(delta)
+	_track_moves(global_position - was_at, running)
 	_update_camera(delta)
 	_update_aim_point()
 	_update_arms(delta)
@@ -480,6 +483,8 @@ func _tick_timers(delta: float) -> void:
 	var move_pen := clampf(Vector2(velocity.x, velocity.z).length() / RUN_SPEED, 0.0, 1.0) * 2.0 * (1.0 - aim_t * 0.7)
 	var air_pen := 0.0 if is_on_floor() else 3.0
 	spread_deg = lerpf(w.spread_hip, w.spread_aim, aim_t) + _bloom + move_pen + air_pen + aim_shake
+	spread_deg *= 1.0 - 0.25 * Stats.frac("shooting")     # a trained hand is steadier
+	Stats.tick(delta)
 
 	reload_left = _reload_anim.time_left if _reload_anim.active else 0.0
 
@@ -825,13 +830,19 @@ func _try_fire() -> bool:
 	_drop_casing(w.id)
 	if w.id == "sniper" and slot.mag > 0:
 		get_tree().create_timer(0.45, false).timeout.connect(func(): Sfx.play(self, "bolt", null, -4.0))
-	_spring.rotation.x = minf(_spring.rotation.x + w.recoil, deg_to_rad(40))
+	var kick: float = w.recoil * (1.0 - 0.25 * Stats.frac("shooting"))
+	_spring.rotation.x = minf(_spring.rotation.x + kick, deg_to_rad(40))
 	(_body.arms as AimArms).kick += clampf(w.recoil * 18.0, 0.4, 1.6)   # shoulders soak up the shot
 	_recoil += w.recoil * 0.7
 	_shake = maxf(_shake, 0.5 if w.id == "shotgun" or w.id == "sniper" else (0.12 if w.automatic else 0.25))
 	_bloom += w.bloom
 	weapon_fired.emit()
+	Stats.count("shots")
 	if any_hit:
+		Stats.count("hits")
+		Stats.gain("shooting", Stats.GAIN.hit + (Stats.GAIN.headshot if headshot else 0.0) + (Stats.GAIN.kill if killed else 0.0))
+		if headshot:
+			Stats.count("headshots")
 		hit_confirmed.emit(killed, headshot)
 		Sfx.play(self, "kill" if killed else ("headshot" if headshot else "hit"), null, -4.0, 0.0)
 	if slot.mag == 0:
@@ -876,12 +887,14 @@ func _on_punch_lands() -> void:
 	if best == null:
 		return
 	var chest := best.global_position + Vector3(0, 1.3, 0)
-	var result: Dictionary = best.apply_damage(w.damage, {
+	var result: Dictionary = best.apply_damage(w.damage * Stats.mult("strength", 0.5), {
 		"position": chest, "normal": -fwd, "direction": fwd, "source": self,
 	})
 	if result.get("hit", false):
 		_shake = maxf(_shake, 0.3)
 		Sfx.play(self, "punch", null, -2.0)
+		Stats.count("punches")
+		Stats.gain("strength", Stats.GAIN.punch + (Stats.GAIN.kill if result.get("killed", false) else 0.0))
 		hit_confirmed.emit(result.get("killed", false), false)
 		if result.get("killed", false):
 			Sfx.play(self, "kill", null, -4.0, 0.0)
@@ -1117,6 +1130,7 @@ func _tick_needs(delta: float) -> void:
 
 
 func _on_ate(id: String) -> void:
+	Stats.count("meals")
 	fullness = minf(fullness + Food.MENU[id].fill, MAX_FULLNESS)
 	ate.emit(id)
 
@@ -1342,6 +1356,8 @@ func _pre_move(delta: float) -> void:
 		_coyote = 0.0
 		_jumped = true
 		_land_t = 0.0
+		if Vector2(velocity.x, velocity.z).length() > 2.0:   # jumping on the spot doesn't count
+			Stats.gain("agility", Stats.GAIN.jump)
 
 	# Snappier arc: lighter going up, heavier coming down, and letting go of
 	# Space early cuts the jump short.
@@ -1391,6 +1407,18 @@ func _post_move(delta: float) -> void:
 	_lean = _lean.lerp(Vector2(pitch, roll), minf(1.0, delta * 6.0))
 	_visual.rotation.x = -_lean.x
 	_visual.rotation.z = _lean.y
+
+
+## Metres on foot for the stats: a sprint builds Agility.
+func _track_moves(moved: Vector3, running: bool) -> void:
+	if dead or not is_on_floor():
+		return
+	var m := Vector2(moved.x, moved.z).length()
+	if m <= 0.0 or m > 2.0:          # teleports don't count
+		return
+	Stats.count("run_m", m)
+	if running and m > RUN_SPEED * 0.6 * get_physics_process_delta_time():
+		Stats.gain("agility", Stats.GAIN.sprint_m * m)
 
 
 func _setup_crouch() -> void:
@@ -1665,6 +1693,10 @@ func _vehicle_tick(delta: float) -> void:
 	if _boarding:
 		_walk_to_door(delta)
 	elif vehicle and not _transition:
+		var m := absf(vehicle.speed) * delta
+		Stats.count("drive_m", m)
+		if absf(vehicle.speed) > 3.0 and not vehicle.wrecked:
+			Stats.gain("driving", Stats.GAIN.drive_m * m)
 		global_position = vehicle.seat_transform().origin
 		_visual.rotation.y = vehicle.rotation.y + PI
 		interact_text = vehicle.drive_prompt()
@@ -1727,6 +1759,9 @@ func _bike_tick(delta: float) -> void:
 		_update_camera(delta)
 		return
 	if b.riding:
+		var m := absf(b.speed) * delta
+		Stats.count("bike_m", m)
+		Stats.gain("agility", Stats.GAIN.bike_m * m)
 		global_position = b.global_position
 		_visual.rotation = Vector3(0, b.rotation.y + PI, 0)
 		interact_text = b.ride_prompt()
