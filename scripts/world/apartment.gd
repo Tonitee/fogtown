@@ -36,6 +36,9 @@ func _ready() -> void:
 	EnvProps.add(self, "residential", "residential", Vector3.ZERO, 0.0, EnvProps.material("residential", false, stucco))
 	EnvProps.add(self, "residential", "residential_rails", Vector3.ZERO, 0.0, EnvProps.material("residential", true))
 	var floor_pos := Vector3(0, FLOOR_Y, 0)
+	# floorboards in the main room, tiles in the kitchen and bathroom
+	Footsteps.add_zone(self, Vector3(1.95, FLOOR_Y, 1.35), Vector3(5.9, 1.2, 7.1), "wood")
+	Footsteps.add_zone(self, Vector3(-2.95, FLOOR_Y, 1.35), Vector3(3.9, 1.2, 7.1), "tile")
 	EnvProps.add(self, "apartment", "apartment_interior", floor_pos)
 	for i in BOXES.size():
 		var part := "apartment_box_%d" % (i + 1)

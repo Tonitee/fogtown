@@ -1,7 +1,10 @@
 class_name Sfx
-## Tiny synthesised sound effects, generated once at runtime so the
-## prototype needs no audio files. Low sample rate on purpose (retro crunch).
-## Placeholder sounds: swap for recorded ones later.
+## Sound effects. Most are real recordings (res://audio/sfx, cut from CC0
+## Freesound uploads by tools/audio/build_sounds.py, credits in
+## audio/CREDITS.md), several takes each, one picked at random per play so a
+## repeated sound never comes out identical. The few without recordings yet
+## (spirit wails, the looping engine and tyre squeal, the bike's freewheel
+## tick, menu clicks) are still synthesised here at runtime.
 
 const RATE := 11025
 
@@ -37,7 +40,13 @@ static func play(parent: Node, sound: String, pos: Variant = null, volume_db := 
 const LOOPS := ["engine", "skid"]
 
 
-static func stream(sound: String) -> AudioStreamWAV:
+static func stream(sound: String) -> AudioStream:
+	var takes: int = SoundBank.TAKES.get(sound, 0)
+	if takes > 0:
+		var key := "%s_%d" % [sound, randi() % takes]
+		if not _cache.has(key):
+			_cache[key] = load("res://audio/sfx/%s.ogg" % key)
+		return _cache[key]
 	if not _cache.has(sound):
 		var wav := _make(_samples(sound))
 		if sound in LOOPS:

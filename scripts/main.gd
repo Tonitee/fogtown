@@ -28,6 +28,7 @@ var _respawn_left := 0.0
 
 func _ready() -> void:
 	CityMap.reset()
+	Footsteps.reset()
 	_setup_input()
 	_add_environment()
 	_add_ground()

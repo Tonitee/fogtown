@@ -151,6 +151,7 @@ static func tenement_deli(parent: Node3D, pos: Vector3, yaw: float, brick: Color
 	add(parent, "building", "tenement_escape", pos, yaw, material("building", true))
 	add(parent, "deli", "deli_interior", pos, yaw, material("deli"))
 	var basis := Basis(Vector3.UP, yaw)
+	Footsteps.add_zone(parent, pos + basis * Vector3(-1.7, 0.0, 2.05), Vector3(6.4, 1.4, 5.7), "tile", yaw)  # shop floor
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.82, 0.6)
 	lamp.light_energy = 1.4

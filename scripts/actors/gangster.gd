@@ -93,7 +93,7 @@ func _think(delta: float) -> void:
 	if _sees:
 		if state != State.COMBAT:
 			_react = randf_range(0.5, 0.9)
-			Sfx.play(self, "click", global_position, -6.0)
+			Sfx.play(self, "rack", global_position, -8.0)
 		state = State.COMBAT
 		_last_known = player.global_position
 		_lost_for = 0.0

@@ -206,7 +206,7 @@ func swing_door(open: bool, passenger := false) -> float:
 	var tw := create_tween()
 	_door_tweens[passenger] = tw
 	if open:
-		Sfx.play(self, "door_open", door.global_position, -6.0, 0.05)
+		Sfx.play(self, "car_door_open", door.global_position, -6.0, 0.05)
 		tw.tween_property(door, "rotation:y", target, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		tw.tween_property(door, "rotation:y", target, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
