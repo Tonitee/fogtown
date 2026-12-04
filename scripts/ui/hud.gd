@@ -53,6 +53,9 @@ var _health_a := 0.0
 var _food_a := 0.0
 var _hp_latched := false
 var _food_latched := false
+## Stat-up cards (top right), one at a time: [{stat, from, to, t}].
+const STAT_CARD_TIME := 3.2
+var _stat_cards: Array = []
 
 
 func setup(p: Node3D) -> void:
@@ -86,6 +89,17 @@ func _on_cash(amount: int) -> void:
 	_cash_t = COUNTER_HOLD
 	if amount > 0:
 		message("+$%d" % amount, COL_CASH)
+
+
+## A stat went up a whole point: a small card with its bar filling in.
+func stat_up(stat: String, from: float, to: float) -> void:
+	for c in _stat_cards:
+		if c.stat == stat:            # already queued: just raise its target
+			c.to = to
+			return
+	_stat_cards.append({"stat": stat, "from": from, "to": to, "t": STAT_CARD_TIME})
+	if _stat_cards.size() == 1:
+		Sfx.play(player, "swap", null, -12.0)
 
 
 func message(text: String, color := COL_TEXT) -> void:
@@ -133,6 +147,10 @@ func _process(delta: float) -> void:
 		f.t -= delta
 	_feed = _feed.filter(func(f): return f.t > 0.0)
 	_sub_t = maxf(_sub_t - delta, 0.0)
+	if not _stat_cards.is_empty():
+		_stat_cards[0].t -= delta
+		if _stat_cards[0].t <= 0.0:
+			_stat_cards.pop_front()
 	_cash_flash = maxf(_cash_flash - delta * 1.5, 0.0)
 	_cash_t = maxf(_cash_t - delta, 0.0)
 	_kills_t = maxf(_kills_t - delta, 0.0)
@@ -192,6 +210,7 @@ func _draw() -> void:
 	elif player.bike == null:
 		_draw_ammo(size)
 	_draw_feed(size)
+	_draw_stat_card(size)
 	_draw_jobs(size)
 	_draw_marker(size)
 	_draw_life(size)
@@ -615,6 +634,42 @@ func _draw_feed(size: Vector2) -> void:
 		col.a = clampf(f.t, 0.0, 1.0)
 		PixelFont.draw_centered(self, f.text, size.x / 2.0, y, col)
 		y += 8.0
+
+
+## Top right, under the counters, no panel: the stat's name, its number
+## rolling up to the new value with a "+1", and a thin bar whose tip grows
+## and flares as the point goes in.
+func _draw_stat_card(size: Vector2) -> void:
+	if _stat_cards.is_empty() or player.dead or MapScreen.open:
+		return
+	var c: Dictionary = _stat_cards[0]
+	var age := STAT_CARD_TIME - float(c.t)
+	var a := clampf(age * 4.0, 0.0, 1.0) * clampf(float(c.t) * 2.5, 0.0, 1.0)
+	var w := 92.0
+	var right := size.x - 8
+	var x := right - w + (1.0 - smoothstep(0.0, 0.3, age)) * 10.0     # slides in from the right
+	var y := 30.0
+	var info: Dictionary = Stats.INFO[c.stat]
+	PixelFont.draw(self, info.name, Vector2(x, y), Color(COL_TEXT, a))
+	# the number rolls: the old one slides up and out, the new one up and in
+	var roll := smoothstep(0.55, 0.85, age)
+	var old_n := "%d" % floori(c.from)
+	var new_n := "%d" % floori(c.to)
+	var nx := x + w
+	if roll < 1.0:
+		PixelFont.draw(self, old_n, Vector2(nx - PixelFont.width(old_n), y - roundf(roll * 5.0)), Color(COL_TEXT, a * (1.0 - roll)))
+	if roll > 0.0:
+		var pulse := 1.0 + 0.6 * (1.0 - smoothstep(0.85, 1.4, age))
+		PixelFont.draw(self, new_n, Vector2(nx - PixelFont.width(new_n), y + roundf((1.0 - roll) * 5.0)), Color(COL_WARN.lerp(COL_TEXT, smoothstep(1.2, 2.2, age)) * Color(pulse, pulse, pulse, 1.0), a * roll))
+	# "+1" pops in beside the number and drifts up a little
+	var gained := floori(c.to) - floori(c.from)
+	var plus := "+%d" % gained
+	var pa := smoothstep(0.5, 0.7, age) * (1.0 - smoothstep(2.0, 2.6, age))
+	PixelFont.draw(self, plus, Vector2(nx - PixelFont.width(new_n) - 4 - PixelFont.width(plus), y - roundf(smoothstep(0.5, 2.6, age) * 3.0)), Color(COL_WARN, a * pa))
+	# the bar grows from the old value to the new one; its tip flares
+	var fill := lerpf(c.from, c.to, smoothstep(0.45, 1.0, age)) / Stats.MAX
+	var glow := smoothstep(0.45, 0.6, age) * (1.0 - smoothstep(1.0, 2.0, age))
+	StatBar.draw(self, Rect2(x, y + 8, w, 2), fill, float(c.from) / Stats.MAX, a, glow)
 
 
 # --- full-screen effects ---------------------------------------------------------

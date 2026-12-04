@@ -195,6 +195,10 @@ func deliver(j: Dictionary) -> void:
 func _complete(j: Dictionary) -> void:
 	j.status = Status.DONE
 	player.add_cash(j.reward)
+	Stats.count("jobs")
+	Stats.gain("charm", Stats.GAIN.job)
+	if j.has("drop"):
+		Stats.gain("strength", Stats.GAIN.carry)   # hauled the parcel there
 	Sfx.play(player, "cash")
 	_message("JOB DONE")   # the cash line (+$N) follows from add_cash
 	# The crew's bodies get cleared away after a while.
