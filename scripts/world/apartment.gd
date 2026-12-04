@@ -39,6 +39,7 @@ func _ready() -> void:
 	# floorboards in the main room, tiles in the kitchen and bathroom
 	Footsteps.add_zone(self, Vector3(1.95, FLOOR_Y, 1.35), Vector3(5.9, 1.2, 7.1), "wood")
 	Footsteps.add_zone(self, Vector3(-2.95, FLOOR_Y, 1.35), Vector3(3.9, 1.2, 7.1), "tile")
+	Mixer.add_room(self, Vector3(0, FLOOR_Y + CEIL / 2.0, 1.35), Vector3(9.8, CEIL, 7.1), 0.0, 0.45)
 	EnvProps.add(self, "apartment", "apartment_interior", floor_pos)
 	for i in BOXES.size():
 		var part := "apartment_box_%d" % (i + 1)

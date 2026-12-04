@@ -11,6 +11,9 @@ the takes, cleans them up and writes:
     audio/CREDITS.md               every recording used, its author and link
     scripts/audio/sound_bank.gd    how many takes each sound has
 
+Ambience beds ({"loop": seconds}) are made seamless instead, by fading the
+audio just past their end into their start, and matched by loudness.
+
 Processing per take: cut, trim silence, short fades, a gentle high-pass and a
 low-pass at 10 kHz (a touch of the period's soft top end without sounding
 synthetic), then peak-normalised to -1 dBFS. Needs ffmpeg and numpy.
@@ -120,8 +123,21 @@ def fade(x: np.ndarray) -> np.ndarray:
     return x
 
 
-def write(x: np.ndarray, path: str, gain_db: float) -> None:
-    x = x / (np.abs(x).max() + 1e-9) * 10 ** ((-1.0 + min(0.0, gain_db)) / 20.0)
+def loop(x: np.ndarray, xfade: float) -> np.ndarray:
+    """Makes a seamless loop: the audio just past the end fades into the start."""
+    n = int(xfade * RATE)
+    body, tail = x[:-n].copy(), x[-n:]
+    ramp = np.linspace(0.0, 1.0, n)
+    body[:n] = body[:n] * np.sqrt(ramp) + tail * np.sqrt(1.0 - ramp)
+    return body
+
+
+def write(x: np.ndarray, path: str, gain_db: float, rms_db=None) -> None:
+    if rms_db is not None:   # beds are matched by loudness, not by peak
+        x = x / (np.sqrt((x ** 2).mean()) + 1e-9) * 10 ** ((rms_db + gain_db) / 20.0)
+        x = np.clip(x, -0.98, 0.98)
+    else:
+        x = x / (np.abs(x).max() + 1e-9) * 10 ** ((-1.0 + min(0.0, gain_db)) / 20.0)
     subprocess.run(["ffmpeg", "-v", "quiet", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
                     "-af", "highpass=f=35,lowpass=f=10000", "-ar", str(OUT_RATE),
                     "-c:a", "libvorbis", "-q:a", "4", path],
@@ -151,6 +167,7 @@ def takes_for(spec) -> list:
         step = max(1, len(hits) // count)
         return [(sid, h, opts) for h in hits[::step][:count]]
     sid, t0, t1 = spec
+    t1 += opts.get("loop", 0.0)     # a loop needs its crossfade past the end
     return [(sid, load(sid)[int(t0 * RATE): int(t1 * RATE)], opts)]
 
 
@@ -170,8 +187,13 @@ def main() -> None:
             meta = source(sid)
             used.setdefault(sid, {"meta": meta, "sounds": set()})["sounds"].add(name)
             for _, x, opts in takes_for(spec):
-                x = fade(trim(x, opts.get("keep_tail", False)))
-                write(x, os.path.join(OUT, "%s_%d.ogg" % (name, n)), opts.get("gain", 0.0))
+                path = os.path.join(OUT, "%s_%d.ogg" % (name, n))
+                if "loop" in opts:
+                    write(loop(x, opts["loop"]), path, opts.get("gain", 0.0), rms_db=-22.0)
+                else:
+                    x = trim(x, opts.get("keep_tail", False))
+                    x = x[int(opts.get("skip", 0.0) * RATE):]
+                    write(fade(x), path, opts.get("gain", 0.0))
                 n += 1
         counts[name] = n
         print("%-14s %d takes" % (name, n))

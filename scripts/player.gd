@@ -794,7 +794,7 @@ func _try_fire() -> bool:
 			Fx.impact(self, hit.position, hit.normal, "dust")
 
 	Fx.muzzle_flash(self, muzzle, (_aim_point - muzzle).normalized(), w.id == "shotgun" or w.id == "sniper")
-	Sfx.play(self, w.sound, null, -2.0)
+	Sfx.gun(self, w.sound, global_position + Vector3(0, 1.4, 0), -2.0)
 	_drop_casing(w.id)
 	if w.id == "sniper" and slot.mag > 0:
 		get_tree().create_timer(0.45, false).timeout.connect(func(): Sfx.play(self, "bolt", null, -4.0))
