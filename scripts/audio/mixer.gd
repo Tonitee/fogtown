@@ -1,5 +1,8 @@
 class_name Mixer
-## The game's audio buses, made once at start-up:
+## The game's audio buses. They are declared in res://default_bus_layout.tres
+## so they exist before anything plays: the web build mixes in the browser and
+## never hears buses added at run time, which left the game silent. setup()
+## only fills in what is missing.
 ##
 ##   Master
 ##   ├─ SFX         every sound effect (volume: EFFECTS in the pause menu)
