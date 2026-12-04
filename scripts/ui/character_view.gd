@@ -132,7 +132,6 @@ func draw_page(o: Control, size: Vector2) -> void:
 
 func _panel(o: Control, r: Rect2, title: String) -> void:
 	o.draw_rect(r, COL_PANEL)
-	o.draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), Color(COL_WARN, 0.6))
 	if title != "":
 		PixelFont.draw(o, title, r.position + Vector2(5, 4), COL_WARN)
 

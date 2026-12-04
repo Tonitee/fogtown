@@ -451,7 +451,6 @@ func _draw_frame(size: Vector2) -> void:
 	var o := _overlay
 	# title bar and the key help along the bottom
 	o.draw_rect(Rect2(0, 0, size.x, 14), COL_PANEL)
-	o.draw_rect(Rect2(0, 14, size.x, 1), Color(COL_WARN, 0.6))
 	PixelFont.draw(o, "FOGTOWN", Vector2(6, 3), COL_WARN, 2)
 	for t in _tabs:
 		var r: Rect2 = t.rect
@@ -497,7 +496,6 @@ func _draw_legend(size: Vector2) -> void:
 	var w := LEGEND_W - 6.0
 	var pos := Vector2(6, size.y - 15 - h)
 	o.draw_rect(Rect2(pos, Vector2(w, h)), COL_PANEL)
-	o.draw_rect(Rect2(pos, Vector2(w, 1)), Color(COL_WARN, 0.6))
 	PixelFont.draw(o, "LEGEND", pos + Vector2(5, 4), COL_WARN)
 	var y := pos.y + 15
 	for k in rows:
