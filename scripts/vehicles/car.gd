@@ -24,9 +24,12 @@ signal crashed(impact: float)
 signal broke_down(reason: String)        # "fuel" or "wrecked"
 
 # --- handling (guesses) -------------------------------------------------------
-const MAX_SPEED := 22.0          # m/s (about 49 mph) flat out
+const MAX_SPEED := 100.0 / 3.6   # m/s: a normal car tops out at 100 km/h
+const SPORTS_MAX_SPEED := 130.0 / 3.6  # the sports convertible: 130 km/h
 const MAX_REVERSE := 6.0
 const ENGINE_ACCEL := 9.0        # m/s^2 from standstill, fades toward top speed
+const SPORTS_ACCEL := 10.5       # the convertible pulls a little harder
+const MAX_CORNER_G := 34.0       # m/s^2: caps the lock at high speed so it can't snap round
 const BRAKE_DECEL := 16.0
 const REVERSE_ACCEL := 5.0
 const ROLL_DRAG := 1.2           # m/s^2 coasting
@@ -80,6 +83,9 @@ var paint := Color.WHITE
 ## Which model: "car" (the late-70s saloon) or "sports" (the open-top
 ## convertible, tools/env/build_sports.py). Both share the layout below.
 var kit := "car"
+## Flat-out speed in m/s, set from the kit (100 km/h, or 130 km/h for sports).
+var top_speed := MAX_SPEED
+var _engine_accel := ENGINE_ACCEL
 var open_top := false                    # the driver shows (no roof to hide them)
 var traffic_owned := false               # spawned by Traffic: cleared, never towed
 var autopilot: TrafficDriver             # a traffic driver at the wheel
@@ -135,7 +141,20 @@ func _init(p_paint := Color.WHITE, p_kit := "car") -> void:
 	paint = p_paint
 	kit = p_kit
 	open_top = kit == "sports"
+	top_speed = SPORTS_MAX_SPEED if kit == "sports" else MAX_SPEED
+	_engine_accel = SPORTS_ACCEL if kit == "sports" else ENGINE_ACCEL
 	fuel = randf_range(0.3, 0.85)         # parked cars aren't full
+
+
+## Steering lock at this speed: full lock at walking pace, less as it goes,
+## and never so much that the corner would pull more than MAX_CORNER_G.
+## (Traffic drivers use the same curve to plan their steering.)
+static func steer_lock(v: float) -> float:
+	var lock := lerpf(MAX_STEER, HIGH_SPEED_STEER, clampf(absf(v) / 22.0, 0.0, 1.0))
+	var v2 := v * v
+	if v2 > 1.0:
+		lock = minf(lock, atan(MAX_CORNER_G * WHEELBASE / v2))
+	return lock
 
 
 func _ready() -> void:
@@ -452,13 +471,20 @@ func _physics_process(delta: float) -> void:
 		if v_f < -0.5:
 			accel = BRAKE_DECEL
 		else:
-			accel = ENGINE_ACCEL * power * input.y * clampf(1.0 - v_f / MAX_SPEED, 0.0, 1.0) * (1.0 if v_f > 3.0 else 1.25)
+			# Pull fades toward the top speed; the engine also covers the air
+			# drag (applied below), so it really reaches it and then holds there.
+			var fade := maxf(1.0 - maxf(v_f, 0.0) / top_speed, 0.06)
+			accel = _engine_accel * power * input.y * fade * (1.0 if v_f > 3.0 else 1.25)
+			if v_f > 0.0 and v_f < top_speed:
+				accel += AIR_DRAG * v_f * v_f * power * input.y
 	elif input.y < 0.0:
 		if v_f > 0.5:
 			accel = -BRAKE_DECEL
 		else:
 			accel = -REVERSE_ACCEL * power * clampf(1.0 + v_f / MAX_REVERSE, 0.0, 1.0)
 	v_f += accel * delta
+	if input.y > 0.0 and v_f > top_speed:
+		v_f = maxf(top_speed, v_f - BRAKE_DECEL * 0.25 * delta)   # rev limiter (downhill or hit from behind)
 	var drag := ROLL_DRAG + AIR_DRAG * v_f * v_f
 	if handbrake:
 		drag += HANDBRAKE_DECEL
@@ -466,10 +492,11 @@ func _physics_process(delta: float) -> void:
 		v_f = move_toward(v_f, 0.0, drag * delta)
 	else:
 		v_f -= signf(v_f) * AIR_DRAG * v_f * v_f * delta
+		if v_f > top_speed - 0.3 and power * input.y >= 0.99:
+			v_f = top_speed                        # flat out: holds the top speed
 
 	# Steering: the wheel turns at a fixed rate; less lock at speed.
-	var speed_t := clampf(absf(v_f) / MAX_SPEED, 0.0, 1.0)
-	var lock := lerpf(MAX_STEER, HIGH_SPEED_STEER, speed_t)
+	var lock := steer_lock(v_f)
 	_steer = move_toward(_steer, input.x * lock, STEER_RATE * delta)
 	var yaw_rate := v_f * tan(_steer) / WHEELBASE
 	if absf(v_f) < 1.0 and input.y != 0.0:
@@ -574,9 +601,9 @@ func _update_sound(delta: float, throttle: float, slide: float) -> void:
 	if _engine == null or not engine_on:
 		return
 	var v := absf(speed)
-	var gears: Array[float] = [0.0, 7.0, 14.0, MAX_SPEED + 1.0]
+	var gears: Array[float] = [0.0, 7.0, 14.0, 22.0, top_speed + 1.0]
 	_gear = 0
-	while _gear < 2 and v > gears[_gear + 1]:
+	while _gear < gears.size() - 2 and v > gears[_gear + 1]:
 		_gear += 1
 	var span: float = gears[_gear + 1] - gears[_gear]
 	var target: float = (v - gears[_gear]) / span
@@ -878,7 +905,7 @@ func _update_camera(delta: float) -> void:
 		var travel := atan2(velocity.x, velocity.z)
 		heading = lerp_angle(heading, travel, 0.35)
 	_cam_yaw = lerp_angle(_cam_yaw, heading, minf(1.0, delta * 4.0))
-	var t := clampf(absf(speed) / MAX_SPEED, 0.0, 1.0)
+	var t := clampf(absf(speed) / top_speed, 0.0, 1.0)
 	_pivot.global_position = global_position + Vector3(0, CAM_HEIGHT, 0)
 	# the car faces +Z; the camera rig looks down -Z, so turn it round
 	_pivot.rotation = Vector3(0, _cam_yaw + PI + _look.x, 0)

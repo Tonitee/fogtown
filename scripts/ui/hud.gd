@@ -345,7 +345,7 @@ func _draw_speed(size: Vector2) -> void:
 	PixelFont.draw(self, "MPH", Vector2(right - PixelFont.width("MPH"), y + 6), COL_DIM)
 	PixelFont.draw(self, num, Vector2(right - PixelFont.width("MPH") - PixelFont.width(num, 2) - 3, y + 2), COL_TEXT, 2)
 	# a bar that fills toward top speed
-	var t := clampf(absf(car.speed) / Car.MAX_SPEED, 0.0, 1.0)
+	var t := clampf(absf(car.speed) / car.top_speed, 0.0, 1.0)
 	_px(Rect2(right - 60, y + 14, 60, 2), Color(0.2, 0.2, 0.2, 0.8))
 	_px(Rect2(right - 60, y + 14, 60 * t, 2), COL_WARN.lerp(COL_RED, t * t))
 	_draw_car_gauges(car, right, y - 20)

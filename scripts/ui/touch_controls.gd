@@ -1,9 +1,11 @@
 class_name TouchControls
 extends Control
 ## On-screen controls for phones and tablets, drawn in the HUD's retro style.
-## Left side: a floating move stick (touch anywhere there; push it all the way
-## to run). Right side: swipe to look, plus buttons that change with what you
-## are doing (on foot, holding food, in a shop menu, driving, dead).
+## Left side: a fixed move stick (push it all the way to run). Right side:
+## swipe to look, plus buttons that change with what you are doing (on foot,
+## holding food, in a shop menu, driving, dead).
+## In a car or on a bike the stick turns into two steering arrows, and the
+## fire button becomes the accelerator (GAS / PEDAL) with BRAKE beside it.
 ## Shown only on touch devices: on from the start in mobile browsers, switched
 ## on by the first touch anywhere else, and off again when a keyboard key or
 ## a real mouse click comes in.
@@ -13,9 +15,12 @@ extends Control
 ## Synthetic key events carry this tag so they don't count as a keyboard.
 ## (They keep device 0: actions made in code only match that device.)
 const TAG := &"touch_button"
-const STICK_RANGE := 26.0        # HUD pixels from centre to full tilt
+const STICK_RANGE := 36.0        # HUD pixels from centre to full tilt
+const STICK_KNOB := 14.0         # radius of the thumb knob
 const RUN_TILT := 0.92           # stick pushed this far = run
-const STICK_GRAB := 46.0         # a touch this close to the stick's centre grabs it
+const STICK_GRAB := 62.0         # a touch this close to the stick's centre grabs it
+const ARROW_R := 22.0            # steering arrows (car and bike)
+const DRIVE_IDS := ["gas", "pedal", "brake_rev", "steer_l", "steer_r", "handbrake"]
 const MAX_LOOK_STEP := 24.0      # HUD pixels per event; stray spikes are cut to this
 const COL_TEXT := Color(0.92, 0.89, 0.8)
 const COL_DIM := Color(0.6, 0.58, 0.52)
@@ -69,6 +74,7 @@ func _process(_delta: float) -> void:
 		_buttons = _layout(get_viewport_rect().size)
 		if player.get("vehicle") != null or player.get("bike") != null or player.dead:
 			_set_crouch(false)
+		_drop_stale()
 	queue_redraw()
 
 
@@ -146,7 +152,7 @@ func _finger_down(i: int, pos: Vector2) -> void:
 			_wheel_origin = pos
 		return
 	_stick_origin = _stick_home(get_viewport_rect().size)
-	if pos.distance_to(_stick_origin) <= STICK_GRAB and _stick_finger < 0 and not player.dead:
+	if pos.distance_to(_stick_origin) <= STICK_GRAB and _stick_finger < 0 and not player.dead and _stick_shown():
 		_stick_finger = i
 		_stick_vec = ((pos - _stick_origin) / STICK_RANGE).limit_length(1.0)
 		_apply_stick()
@@ -185,6 +191,21 @@ func _release_all() -> void:
 		_apply_stick()
 
 
+## Getting in or out swaps the stick for the arrows (and back): let go of
+## whatever the old controls were holding, so the car doesn't pull away on
+## its own or the hero doesn't keep walking.
+func _drop_stale() -> void:
+	if _stick_finger >= 0 and not _stick_shown():
+		_stick_finger = -1
+		_stick_vec = Vector2.ZERO
+		_apply_stick()
+	for i in _held.keys():
+		var id: String = _held[i]
+		if id in DRIVE_IDS and not _buttons.any(func(b): return b.id == id):
+			_press(id, false)
+			_held.erase(i)
+
+
 func _apply_stick() -> void:
 	var v := _stick_vec
 	_axis("move_right", maxf(v.x, 0.0))
@@ -216,7 +237,7 @@ func _press(id: String, down: bool) -> void:
 			player.touch_fire(down)
 		"aim":
 			player.touch_aim(down)
-		"jump", "brake", "bell":
+		"jump", "handbrake", "bell":
 			_key(KEY_SPACE, down)
 		"crouch":
 			if down:
@@ -226,6 +247,18 @@ func _press(id: String, down: bool) -> void:
 		"swap":
 			if down and wheel:
 				wheel.touch_open()
+		"gas":
+			_axis("move_forward", 1.0 if down else 0.0)
+		"pedal":
+			# the pedal button pedals hard, like the stick pushed all the way
+			_axis("move_forward", 1.0 if down else 0.0)
+			_axis("run", 1.0 if down else 0.0)
+		"brake_rev":
+			_axis("move_back", 1.0 if down else 0.0)
+		"steer_l":
+			_axis("move_left", 1.0 if down else 0.0)
+		"steer_r":
+			_axis("move_right", 1.0 if down else 0.0)
 		"interact", "back", "exit":
 			_tap(KEY_E, down)
 		"eat":
@@ -295,18 +328,29 @@ func _layout(size: Vector2) -> Array:
 			out.append(_btn("menu%d" % (n + 1), Vector2(w - 26, y + n * 34), 14, str(entries[n].key), 2, COL_TEXT))
 		out.append(_btn("back", Vector2(w - 26, y + 68), 12, "BACK", 1, COL_DIM))
 		return out
+	# Driving and riding: arrows steer on the left; on the right the big
+	# button is the accelerator, BRAKE slows down (and reverses a stopped car).
+	var gas := Vector2(w - 38, h - 84)
+	var brake := Vector2(w - 92, h - 64)
+	var hand := Vector2(w - 86, h - 112)
+	var leave := Vector2(w - 134, h - 104)
 	if player.get("bike") != null:
-		# on a bike the stick pedals (pull back to brake); push it all the way to pedal hard
 		if player.is_riding():
-			out.append(_btn("bell", fire, 16, "BELL", 1, COL_TEXT))
+			_add_arrows(out, h)
+			out.append(_btn("pedal", gas, 23, "PEDAL", 1, COL_TEXT))
+			out.append(_btn("brake_rev", brake, 17, "BRAKE", 1, COL_TEXT))
+			out.append(_btn("bell", hand, 13, "BELL", 1, COL_TEXT))
 			if player.interact_text != "":
-				out.append(_btn("exit", aim, 14, "E", 2, COL_WARN))
+				out.append(_btn("exit", leave, 14, "E", 2, COL_WARN))
 		return out
 	if player.vehicle != null:
 		if player.is_seated():
-			out.append(_btn("brake", fire, 19, "BRAKE", 1, COL_TEXT))
+			_add_arrows(out, h)
+			out.append(_btn("gas", gas, 23, "GAS", 2, COL_TEXT))
+			out.append(_btn("brake_rev", brake, 17, "BRAKE", 1, COL_TEXT))
+			out.append(_btn("handbrake", hand, 14, "HAND\nBRAKE", 1, COL_TEXT))
 			if player.interact_text != "":
-				out.append(_btn("exit", aim, 14, "E", 2, COL_WARN))
+				out.append(_btn("exit", leave, 14, "E", 2, COL_WARN))
 		return out
 	if player.get("_transition"):
 		return out
@@ -331,6 +375,18 @@ func _layout(size: Vector2) -> Array:
 	return out
 
 
+## The two steering arrows that replace the stick in a car or on a bike,
+## bottom left, above the cash.
+func _add_arrows(out: Array, h: float) -> void:
+	out.append(_btn("steer_l", Vector2(34, h - 62), ARROW_R, "<", 3, COL_TEXT))
+	out.append(_btn("steer_r", Vector2(94, h - 62), ARROW_R, ">", 3, COL_TEXT))
+
+
+## The move stick shows only on foot; in a car or on a bike the arrows steer.
+func _stick_shown() -> bool:
+	return player != null and player.get("vehicle") == null and player.get("bike") == null
+
+
 func _btn(id: String, pos: Vector2, r: float, label: String, scale: int, col: Color) -> Dictionary:
 	return {"id": id, "pos": pos.round(), "r": r, "label": label, "scale": scale, "col": col}
 
@@ -353,7 +409,7 @@ func _draw() -> void:
 	if size.y > size.x:
 		_draw_rotate_hint(size)
 		return
-	if pause_menu and pause_menu.is_started and not player.dead:
+	if pause_menu and pause_menu.is_started and not player.dead and _stick_shown():
 		_draw_stick(size)
 	for b in _buttons:
 		_draw_button(b)
@@ -374,7 +430,10 @@ func _draw_button(b: Dictionary) -> void:
 		return
 	var s: int = b.scale
 	var col: Color = COL_TEXT if down else b.col
-	PixelFont.draw_centered(self, b.label, c.x, roundf(c.y - PixelFont.H * s / 2.0), col, s)
+	var lines: PackedStringArray = (b.label as String).split("\n")
+	var top := c.y - (PixelFont.H * s * lines.size() + (lines.size() - 1) * 2) / 2.0
+	for n in lines.size():
+		PixelFont.draw_centered(self, lines[n], c.x, roundf(top + n * (PixelFont.H * s + 2)), col, s)
 
 
 func _draw_stick(size: Vector2) -> void:
@@ -385,8 +444,8 @@ func _draw_stick(size: Vector2) -> void:
 	draw_arc(origin, STICK_RANGE + 2, 0.0, TAU, 48, Color(COL_TEXT, 0.5 * a), 1.0, false)
 	var knob := origin + _stick_vec * STICK_RANGE
 	var running := _stick_vec.length() >= RUN_TILT
-	draw_circle(knob, 10, Color(COL_WARN if running else COL_TEXT, 0.35 * a + 0.1), true, -1.0, false)
-	draw_arc(knob, 10, 0.0, TAU, 24, Color(COL_WARN if running else COL_TEXT, a), 1.0, false)
+	draw_circle(knob, STICK_KNOB, Color(COL_WARN if running else COL_TEXT, 0.35 * a + 0.1), true, -1.0, false)
+	draw_arc(knob, STICK_KNOB, 0.0, TAU, 32, Color(COL_WARN if running else COL_TEXT, a), 1.0, false)
 	if not moving:
 		PixelFont.draw_centered(self, "MOVE", origin.x, origin.y - 2, Color(COL_DIM, 0.8))
 	elif running:
@@ -395,7 +454,7 @@ func _draw_stick(size: Vector2) -> void:
 
 ## The move stick stays in one place, bottom left, clear of health and cash.
 func _stick_home(size: Vector2) -> Vector2:
-	return Vector2(50, size.y - 76)
+	return Vector2(62, size.y - 84)
 
 
 func _draw_rotate_hint(size: Vector2) -> void:
