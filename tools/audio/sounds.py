@@ -16,7 +16,8 @@ so repeated sounds never come out identical. A take is one of:
 Optional settings for a take go in a dict as its first item:
     {"gain": dB (0 or less, after peak normalising), "keep_tail": True,
      "skip": seconds cut off the start (echo tails without the shot),
-     "loop": crossfade seconds (a seamless ambience bed)}
+     "loop": crossfade seconds (a seamless ambience bed or engine loop),
+     "lowpass": Hz for a loop (default 10000)}
 """
 
 SOUNDS = {
@@ -209,6 +210,19 @@ SOUNDS = {
         (705299, 112.0, 119.0),
         (705299, 123.0, 130.0),
     ],
+    # --- engines, tyres, bikes (car.gd, bike.gd: loops pitched by speed) ----
+    "engine_idle": [                   # each car picks one, so traffic varies
+        ({"loop": 0.5}, 522225, 4.0, 20.0),     # Peugeot idling
+        ({"loop": 0.5}, 577503, 3.0, 19.0),     # an older car idling
+    ],
+    "engine_load": [                   # pulling hard; pitched up and down with the revs
+        ({"loop": 0.5}, 481726, 3.0, 20.0),
+        ({"loop": 0.5}, 686742, 10.0, 18.0),    # 1976 Mini
+    ],
+    "road_noise": [({"loop": 1.0, "lowpass": 6000}, 795866, 60.0, 80.0)],
+    "skid": [({"loop": 0.3}, 850041, 12.0, 20.0)],
+    "freewheel": [({"loop": 0.2}, 545520, 9.0, 11.5)],
+    "chain": [({"loop": 0.5}, 751077, 8.0, 15.0)],
     # --- footsteps (scripts/audio/footsteps.gd picks the surface) -----------
     "step_concrete": [
         ("onsets", 459964, 0.0, 19.8, 8, 0.3),

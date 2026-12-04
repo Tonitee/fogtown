@@ -98,7 +98,10 @@ var _crank_a := 0.0
 var _stop := 1.0                         # 1 = stopped, left foot down
 var _pedalling := 0.0                    # 0 coasting .. 1 pushing
 var _crash_cool := 0.0
-var _tick_sound := 0.0
+var _freewheel: AudioStreamPlayer3D
+var _chain: AudioStreamPlayer3D
+var _coast_w := 0.0
+var _pedal_w := 0.0
 var _left_t := 0.0
 var _toppled := false
 
@@ -464,13 +467,44 @@ func _stick_to_ground(delta: float) -> void:
 		global_position.y = lerpf(global_position.y, hit.position.y, minf(1.0, delta * 14.0))
 
 
+## Coasting, the freewheel's ratchet ticks faster the faster you roll;
+## pedalling, the chain runs over the sprockets instead. Two recorded loops,
+## pitched with the speed, faded in and out.
 func _tick_freewheel(delta: float, v: float) -> void:
-	# coasting: the freewheel's tick-tick-tick
-	if v > 1.0 and _pedalling < 0.05 and riding:
-		_tick_sound -= delta
-		if _tick_sound <= 0.0:
-			_tick_sound = clampf(0.9 / v, 0.08, 0.4)
-			Sfx.play(self, "click", global_position, -24.0, 0.15)
+	if _freewheel == null:
+		_freewheel = _loop("freewheel")
+		_chain = _loop("chain")
+	var rolling := riding and v > 0.8
+	var coast := 1.0 if rolling and _pedalling < 0.05 else 0.0
+	var pedal := clampf(_pedalling, 0.0, 1.0) if rolling else 0.0
+	_coast_w = move_toward(_coast_w, coast, delta * 6.0)
+	_pedal_w = move_toward(_pedal_w, pedal, delta * 4.0)
+	var pace := clampf(v / 6.0, 0.4, 1.6)
+	_freewheel.pitch_scale = pace
+	_chain.pitch_scale = 0.8 + pace * 0.3
+	_freewheel.volume_db = -14.0 + linear_to_db(maxf(_coast_w, 0.0001))
+	_chain.volume_db = -16.0 + linear_to_db(maxf(_pedal_w, 0.0001))
+	var on := _coast_w > 0.01 or _pedal_w > 0.01
+	if _freewheel.playing != on:
+		_freewheel.playing = on
+		_chain.playing = on
+
+
+func _loop(sound: String) -> AudioStreamPlayer3D:
+	var a := AudioStreamPlayer3D.new()
+	var s := Sfx.stream(sound)
+	if s is AudioStreamOggVorbis:
+		s = (s as AudioStreamOggVorbis).duplicate()
+		(s as AudioStreamOggVorbis).loop = true
+	a.stream = s
+	a.bus = Mixer.SFX
+	a.unit_size = 3.0
+	a.max_distance = 30.0
+	a.max_db = 0.0
+	a.position = Vector3(0, 0.4, 0)
+	a.volume_db = -60.0
+	add_child(a)
+	return a
 
 
 ## Wheels roll, the bars turn about the head tube, cranks go round with the
@@ -606,6 +640,7 @@ func _build_camera() -> void:
 	_spring.add_excluded_object(get_rid())
 	_pivot.add_child(_spring)
 	_cam = Camera3D.new()
+	_cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_cam.fov = CAM_FOV.x
 	_cam.far = 120
 	_cam.top_level = true
