@@ -270,7 +270,7 @@ func _draw() -> void:
 	var show_fs := _page == "settings" and GameSettings.fullscreen_available()
 	var h := 180.0
 	if _page == "settings":
-		h = 246.0 if show_fs else 230.0
+		h = 246.0 if show_fs else 230.0   # preview: + MOVEMENT row
 	var panel := Rect2(cx - 110, minf(46.0, size.y - h - 8.0), 220, h)
 	_px(panel, COL_PANEL)
 	_px(Rect2(panel.position, Vector2(panel.size.x, 1)), COL_WARN)
