@@ -497,7 +497,9 @@ func _physics_process(delta: float) -> void:
 
 	# Steering: the wheel turns at a fixed rate; less lock at speed.
 	var lock := steer_lock(v_f)
-	_steer = move_toward(_steer, input.x * lock, STEER_RATE * delta)
+	# your Driving stat turns the wheel quicker and holds the road better
+	var skill := Stats.mult("driving", 0.3) if driver else 1.0
+	_steer = move_toward(_steer, input.x * lock, STEER_RATE * skill * delta)
 	var yaw_rate := v_f * tan(_steer) / WHEELBASE
 	if absf(v_f) < 1.0 and input.y != 0.0:
 		yaw_rate += _steer * 0.8 * signf(input.y)  # wriggle free when nosed into a wall
@@ -506,7 +508,7 @@ func _physics_process(delta: float) -> void:
 	rotate_y(yaw_rate * delta)
 
 	# Tyres kill sideways slide; the handbrake lets it drift.
-	var grip := HANDBRAKE_GRIP if handbrake else GRIP
+	var grip := HANDBRAKE_GRIP if handbrake else GRIP * skill
 	v_s = move_toward(v_s, 0.0, grip * delta)
 
 	fwd = global_basis.z
@@ -559,6 +561,8 @@ func _after_move(before: Vector3, delta: float) -> void:
 		_shake = clampf(impact / 12.0, 0.15, 1.0)
 		Sfx.play(self, "crash", global_position, clampf(-14.0 + impact, -12.0, 2.0), 0.1)
 		crashed.emit(impact)
+		if driver and impact > CRASH_SAFE:
+			Stats.gain("driving", Stats.GAIN.crash)
 		if impact > CRASH_SAFE:
 			take_damage((impact - CRASH_SAFE) * CRASH_DAMAGE)
 	if impact > 8.0:
