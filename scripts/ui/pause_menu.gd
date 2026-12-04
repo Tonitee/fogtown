@@ -16,7 +16,8 @@ const TOUCH_CONTROLS := [
 	["LEFT THUMB", "MOVE (PUSH FAR TO RUN)"], ["RIGHT SWIPE", "LOOK AROUND"],
 	["FIRE", "SHOOT (SLIDE TO AIM)"], ["AIM", "AIM (HOLD OR TAP)"], ["RELOAD", "RELOAD"], ["GUN", "WEAPON WHEEL (SLIDE OR TAP)"],
 	["JUMP", "JUMP"], ["CROUCH", "CROUCH ON / OFF"], ["E", "TALK / ORDER / CAR / BIKE"],
-	["EAT / DROP", "WHEN HOLDING FOOD"], ["1 2 BACK", "SHOP AND JOB MENUS"], ["BRAKE / BELL", "CAR HANDBRAKE / BIKE BELL"],
+	["EAT / DROP", "WHEN HOLDING FOOD"], ["1 2 BACK", "SHOP AND JOB MENUS"], ["GAS / PEDAL", "ACCELERATE (CAR / BIKE)"],
+	["< >  BRAKE", "STEER / BRAKE AND REVERSE"], ["HAND BRAKE", "HANDBRAKE (BIKE: BELL)"],
 	["II / MINIMAP", "PAUSE / CITY MAP"],
 ]
 
@@ -188,6 +189,10 @@ func _change(id: String, dir: int) -> void:
 		"ambience":
 			GameSettings.ambience = clampf(snappedf(GameSettings.ambience + dir * 0.1, 0.1), 0.0, 1.0)
 			GameSettings.apply()
+		"units":
+			GameSettings.speed_kmh = not GameSettings.speed_kmh
+		"fps":
+			GameSettings.show_fps = not GameSettings.show_fps
 	GameSettings.save()
 	queue_redraw()
 
@@ -213,7 +218,7 @@ func _draw() -> void:
 	for y in range(0, int(size.y), 3):
 		_px(Rect2(0, y, size.x, 1), Color(0, 0, 0, 0.18))
 	var cx := size.x / 2.0
-	var panel := Rect2(cx - 110, 46, 220, 212 if _page == "settings" else 180)
+	var panel := Rect2(cx - 110, 34, 220, 230) if _page == "settings" else Rect2(cx - 110, 46, 220, 180)
 	_px(panel, COL_PANEL)
 	_px(Rect2(panel.position, Vector2(panel.size.x, 1)), COL_WARN)
 	_px(Rect2(panel.position + Vector2(0, panel.size.y - 1), Vector2(panel.size.x, 1)), COL_WARN)
@@ -241,8 +246,12 @@ func _draw() -> void:
 			y += ROW_H
 			_value("ambience", "AMBIENCE", "%d%%" % roundi(GameSettings.ambience * 100), panel, y)
 			y += ROW_H
+			_value("units", "SPEED UNITS", "KM/H" if GameSettings.speed_kmh else "MPH", panel, y)
+			y += ROW_H
+			_value("fps", "SHOW FPS", "ON" if GameSettings.show_fps else "OFF", panel, y)
+			y += ROW_H
 			_value("movement", "MOVEMENT", GameSettings.MOVE_STYLES[GameSettings.movement], panel, y)
-			y += ROW_H + 8
+			y += ROW_H + 6
 			_button("back", "BACK", cx, y)
 			PixelFont.draw_centered(self, "TAP < OR > TO CHANGE" if TouchControls.active else "CLICK OR LEFT/RIGHT TO CHANGE", cx, panel.end.y - 12, COL_DIM)
 		"controls":

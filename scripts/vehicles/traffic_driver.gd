@@ -265,7 +265,7 @@ func control(delta: float) -> Vector3:
 	var alpha := atan2(local.x, maxf(local.z, 0.1))
 	var ld := Vector2(local.x, local.z).length()
 	var delta_steer := atan(2.0 * Car.WHEELBASE * sin(alpha) / maxf(ld, 1.0))
-	var lock := lerpf(Car.MAX_STEER, Car.HIGH_SPEED_STEER, clampf(absf(v) / Car.MAX_SPEED, 0.0, 1.0))
+	var lock := Car.steer_lock(v)
 	var steer := clampf(delta_steer / lock, -1.0, 1.0)
 
 	# --- pedals
