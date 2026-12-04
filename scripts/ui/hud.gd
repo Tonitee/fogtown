@@ -33,6 +33,15 @@ var _sub_speaker := ""
 var _sub_text := ""
 var _sub_t := 0.0
 var _cash_flash := 0.0
+## Cash and the kill count stay hidden until they change, while you're
+## buying something, or while the weapon wheel is open; these fade them.
+const COUNTER_HOLD := 3.0       # seconds a change keeps the counter up (guess)
+var _cash_t := 0.0
+var _kills_t := 0.0
+var _cash_a := 0.0
+var _kills_a := 0.0
+var _fps_t := 0.0
+var _fps := 0
 ## Rounds shown in the magazine: counts up a round at a time after a
 ## reload instead of jumping, so you see the bullets go in.
 var _shown_mag := 0.0
@@ -74,6 +83,7 @@ func _on_picked_up(kind: String) -> void:
 
 func _on_cash(amount: int) -> void:
 	_cash_flash = 1.0
+	_cash_t = COUNTER_HOLD
 	if amount > 0:
 		message("+$%d" % amount, COL_CASH)
 
@@ -86,6 +96,7 @@ func message(text: String, color := COL_TEXT) -> void:
 
 func enemy_killed(enemy: Node) -> void:
 	_kills += 1
+	_kills_t = COUNTER_HOLD
 	message(enemy.display_name + " DOWN", COL_WARN)
 
 
@@ -123,7 +134,20 @@ func _process(delta: float) -> void:
 	_feed = _feed.filter(func(f): return f.t > 0.0)
 	_sub_t = maxf(_sub_t - delta, 0.0)
 	_cash_flash = maxf(_cash_flash - delta * 1.5, 0.0)
+	_cash_t = maxf(_cash_t - delta, 0.0)
+	_kills_t = maxf(_kills_t - delta, 0.0)
+	# The wheel slows the game down: fade on real time so it's quick anyway.
+	var real := delta / maxf(Engine.time_scale, 0.01)
+	_fps_t -= real
+	if _fps_t <= 0.0:
+		_fps_t = 0.25
+		_fps = roundi(Engine.get_frames_per_second())
 	if player:
+		var buying: bool = player.get("menu") != null
+		var cash_on: bool = _cash_t > 0.0 or WeaponWheel.open or buying
+		var kills_on: bool = _kills_t > 0.0 or WeaponWheel.open
+		_cash_a = move_toward(_cash_a, 1.0 if cash_on and not player.dead else 0.0, real * 4.0)
+		_kills_a = move_toward(_kills_a, 1.0 if kills_on and not player.dead else 0.0, real * 4.0)
 		_shown_health = move_toward(_shown_health, player.health, delta * 60.0)
 		# Shown once at or below LOW_AT, and kept up while it refills until full.
 		if player.health <= player.MAX_HEALTH * LOW_AT:
@@ -335,15 +359,16 @@ func _low_bar(r: Rect2, trail: float, fill: float, col: Color) -> void:
 # --- driving: speed in the corner where the ammo usually is -----------------
 func _draw_speed(size: Vector2) -> void:
 	var car: Car = player.vehicle
-	var mph := roundi(absf(car.speed) * 2.237)
+	var sp: Array = GameSettings.speed_text(car.speed)
 	var right := size.x - 8.0
 	var y := size.y - 22.0
 	_px(Rect2(right - 64, y - 4, 67, 20), COL_PANEL)
 	var gear := "R" if car.speed < -0.3 else ("N" if not car.engine_on else "D")
 	PixelFont.draw(self, gear, Vector2(right - 60, y + 6), COL_WARN if gear == "R" else COL_DIM)
-	var num := "%d" % mph
-	PixelFont.draw(self, "MPH", Vector2(right - PixelFont.width("MPH"), y + 6), COL_DIM)
-	PixelFont.draw(self, num, Vector2(right - PixelFont.width("MPH") - PixelFont.width(num, 2) - 3, y + 2), COL_TEXT, 2)
+	var num: String = sp[0]
+	var unit: String = sp[1]
+	PixelFont.draw(self, unit, Vector2(right - PixelFont.width(unit), y + 6), COL_DIM)
+	PixelFont.draw(self, num, Vector2(right - PixelFont.width(unit) - PixelFont.width(num, 2) - 3, y + 2), COL_TEXT, 2)
 	# a bar that fills toward top speed
 	var t := clampf(absf(car.speed) / Car.MAX_SPEED, 0.0, 1.0)
 	_px(Rect2(right - 60, y + 14, 60, 2), Color(0.2, 0.2, 0.2, 0.8))
@@ -354,13 +379,14 @@ func _draw_speed(size: Vector2) -> void:
 ## On a bike: just the speed, the same way the car shows it.
 func _draw_bike_speed(size: Vector2) -> void:
 	var b: Bike = player.bike
-	var mph := roundi(b.speed * 2.237)
+	var sp: Array = GameSettings.speed_text(b.speed)
 	var right := size.x - 8.0
 	var y := size.y - 22.0
 	_px(Rect2(right - 64, y - 4, 67, 20), COL_PANEL)
-	var num := "%d" % mph
-	PixelFont.draw(self, "MPH", Vector2(right - PixelFont.width("MPH"), y + 6), COL_DIM)
-	PixelFont.draw(self, num, Vector2(right - PixelFont.width("MPH") - PixelFont.width(num, 2) - 3, y + 2), COL_TEXT, 2)
+	var num: String = sp[0]
+	var unit: String = sp[1]
+	PixelFont.draw(self, unit, Vector2(right - PixelFont.width(unit), y + 6), COL_DIM)
+	PixelFont.draw(self, num, Vector2(right - PixelFont.width(unit) - PixelFont.width(num, 2) - 3, y + 2), COL_TEXT, 2)
 	var t := clampf(b.speed / Bike.SPRINT, 0.0, 1.0)
 	_px(Rect2(right - 60, y + 14, 60, 2), Color(0.2, 0.2, 0.2, 0.8))
 	_px(Rect2(right - 60, y + 14, 60 * t, 2), COL_WARN)
@@ -421,9 +447,11 @@ func _draw_ammo(size: Vector2) -> void:
 func _draw_life(size: Vector2) -> void:
 	_draw_hunger(size)
 	# Cash, bottom left, level with the ammo count.
-	var cash_col := COL_TEXT.lerp(COL_CASH, _cash_flash)
-	PixelFont.draw(self, "$", Vector2(8, size.y - 18), COL_CASH, 2)
-	PixelFont.draw(self, str(player.cash), Vector2(17, size.y - 18), cash_col, 2)
+	if _cash_a > 0.0:
+		var cash_col := COL_TEXT.lerp(COL_CASH, _cash_flash)
+		cash_col.a = _cash_a
+		PixelFont.draw(self, "$", Vector2(8, size.y - 18), Color(COL_CASH, _cash_a), 2)
+		PixelFont.draw(self, str(player.cash), Vector2(17, size.y - 18), cash_col, 2)
 	if player.dead:
 		return
 	var cx := size.x / 2.0
@@ -572,8 +600,15 @@ func _draw_waypoint(size: Vector2, cam: Camera3D, pos: Vector3, label: String, t
 
 # --- kill feed / messages ------------------------------------------------------
 func _draw_feed(size: Vector2) -> void:
-	var label := "KILLS %d" % _kills
-	PixelFont.draw(self, label, Vector2(size.x - 8 - PixelFont.width(label), 8), COL_TEXT)
+	var top := 8.0
+	if GameSettings.show_fps:
+		var fps := "%d FPS" % _fps
+		var fc := COL_GREEN if _fps >= 55 else (COL_WARN if _fps >= 30 else COL_RED)
+		PixelFont.draw(self, fps, Vector2(size.x - 8 - PixelFont.width(fps), top), fc)
+		top += 9.0
+	if _kills_a > 0.0:
+		var label := "KILLS %d" % _kills
+		PixelFont.draw(self, label, Vector2(size.x - 8 - PixelFont.width(label), top), Color(COL_TEXT, _kills_a))
 	var y := 40.0
 	for f in _feed:
 		var col: Color = f.color
