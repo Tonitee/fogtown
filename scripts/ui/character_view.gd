@@ -15,6 +15,7 @@ const COL_GREEN := Color(0.36, 0.78, 0.3)
 const COL_FOOD := Color(0.86, 0.6, 0.22)
 const HERO_ATLAS := preload("res://models/hero/hero_atlas.png")
 const SPIN := 0.35          # rad/s on his own
+const STAT_ROW := 25.0
 
 var player: Node3D
 var turn := 0.0             # -1..1 from A / D (MapScreen sets it)
@@ -68,6 +69,7 @@ func _ready() -> void:
 	_vp.add_child(_turntable)
 	var body := Humanoid.build(_turntable, HERO_ATLAS)
 	(body.anim as AnimationPlayer).play("idle")
+	_pose(body)
 	_cam = Camera3D.new()
 	_cam.fov = 30.0
 	_cam.position = Vector3(0, 1.08, 4.6)
@@ -76,13 +78,24 @@ func _ready() -> void:
 	_cam.current = true
 
 
+## His portrait pose, on top of the idle (weight on one leg, breathing):
+## both hands on his hips, elbows out, like a cop sizing up a scene.
+func _pose(body: Dictionary) -> void:
+	var arms: ReloadArms = body.reload_arms
+	arms.influence = 1.0
+	arms.right_target = Vector3(0.23, 1.02, 0.0)
+	arms.right_pole = Vector3(1.0, 0.0, -0.35)
+	arms.left_target = Vector3(-0.23, 1.02, 0.0)
+	arms.left_pole = Vector3(-1.0, 0.0, -0.35)
+
+
 ## Places the preview; called by MapScreen whenever it redraws.
 func layout(size: Vector2) -> void:
 	var top := 22.0
 	var bottom := size.y - 15.0
 	_preview = Rect2(8, top, 128, bottom - top - 26)
 	var right := 36.0 if TouchControls.active else 8.0     # room for the X button
-	_stats_rect = Rect2(144, top, size.x - 144 - right, 6 * 27 + 16)
+	_stats_rect = Rect2(144, top, size.x - 144 - right, 6 * STAT_ROW + 14)
 	_record_rect = Rect2(144, _stats_rect.end.y + 4, size.x - 144 - right, bottom - _stats_rect.end.y - 4)
 	_box.position = _preview.position
 	_box.size = _preview.size
@@ -152,22 +165,19 @@ func _life_bar(o: Control, at: Vector2, w: float, label: String, f: float, col: 
 func _draw_stats(o: Control) -> void:
 	var r := _stats_rect
 	_panel(o, r, "STATS")
-	PixelFont.draw(o, "GROW BY DOING", Vector2(r.end.x - 5 - PixelFont.width("GROW BY DOING"), r.position.y + 4), COL_DIM)
-	var y := r.position.y + 15
-	var bar_w := r.size.x - 10
-	for s in Stats.LIST:
-		var info: Dictionary = Stats.INFO[s]
-		var v := Stats.value(s)
-		var x := r.position.x + 5
+	var y := r.position.y + 18
+	var x := r.position.x + 6
+	var w := r.size.x - 12
+	for st in Stats.LIST:
+		var info: Dictionary = Stats.INFO[st]
+		var v := Stats.value(st)
 		PixelFont.draw(o, info.name, Vector2(x, y), COL_TEXT)
-		var lvl := "%d" % floori(v)
-		PixelFont.draw(o, lvl, Vector2(r.end.x - 5 - PixelFont.width(lvl) - 16, y), COL_WARN)
-		PixelFont.draw(o, "/100", Vector2(r.end.x - 5 - PixelFont.width("/100"), y), COL_DIM)
-		var boost := _boost_text(s, v)
-		PixelFont.draw(o, boost, Vector2(x + 50, y), COL_WARN if not boost.begins_with("SOON") else COL_DIM)
-		StatBar.draw(o, Rect2(x, y + 7, bar_w, 5), v / Stats.MAX)
-		PixelFont.draw(o, "FROM: " + info.grow, Vector2(x, y + 15), Color(COL_DIM, 0.85))
-		y += 27
+		var boost := _boost_text(st, v)
+		PixelFont.draw(o, boost, Vector2(x + 52, y), Color(COL_WARN, 0.8) if not boost.begins_with("SOON") else Color(COL_DIM, 0.7))
+		var num := "%d" % floori(v)
+		PixelFont.draw(o, num, Vector2(x + w - PixelFont.width(num), y), COL_TEXT)
+		StatBar.draw(o, Rect2(x, y + 9, w, 2), v / Stats.MAX)
+		y += STAT_ROW
 
 
 ## What the stat does for you right now.

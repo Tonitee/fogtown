@@ -636,27 +636,40 @@ func _draw_feed(size: Vector2) -> void:
 		y += 8.0
 
 
-## Top right, under the counters: STAT NAME  +1, a ten-notch bar that
-## fills from the old value to the new one, and the number.
+## Top right, under the counters, no panel: the stat's name, its number
+## rolling up to the new value with a "+1", and a thin bar whose tip grows
+## and flares as the point goes in.
 func _draw_stat_card(size: Vector2) -> void:
 	if _stat_cards.is_empty() or player.dead or MapScreen.open:
 		return
 	var c: Dictionary = _stat_cards[0]
 	var age := STAT_CARD_TIME - float(c.t)
-	var a := clampf(age * 5.0, 0.0, 1.0) * clampf(float(c.t) * 3.0, 0.0, 1.0)
-	var w := 112.0
-	var x := size.x - 8 - w + (1.0 - clampf(age * 5.0, 0.0, 1.0)) * 12.0
-	var y := 28.0
-	_px(Rect2(x, y, w, 22), Color(COL_PANEL, COL_PANEL.a * a * 1.4))
-	_px(Rect2(x, y, 2, 22), Color(COL_WARN, a))
+	var a := clampf(age * 4.0, 0.0, 1.0) * clampf(float(c.t) * 2.5, 0.0, 1.0)
+	var w := 92.0
+	var right := size.x - 8
+	var x := right - w + (1.0 - smoothstep(0.0, 0.3, age)) * 10.0     # slides in from the right
+	var y := 30.0
 	var info: Dictionary = Stats.INFO[c.stat]
+	PixelFont.draw(self, info.name, Vector2(x, y), Color(COL_TEXT, a))
+	# the number rolls: the old one slides up and out, the new one up and in
+	var roll := smoothstep(0.55, 0.85, age)
+	var old_n := "%d" % floori(c.from)
+	var new_n := "%d" % floori(c.to)
+	var nx := x + w
+	if roll < 1.0:
+		PixelFont.draw(self, old_n, Vector2(nx - PixelFont.width(old_n), y - roundf(roll * 5.0)), Color(COL_TEXT, a * (1.0 - roll)))
+	if roll > 0.0:
+		var pulse := 1.0 + 0.6 * (1.0 - smoothstep(0.85, 1.4, age))
+		PixelFont.draw(self, new_n, Vector2(nx - PixelFont.width(new_n), y + roundf((1.0 - roll) * 5.0)), Color(COL_WARN.lerp(COL_TEXT, smoothstep(1.2, 2.2, age)) * Color(pulse, pulse, pulse, 1.0), a * roll))
+	# "+1" pops in beside the number and drifts up a little
 	var gained := floori(c.to) - floori(c.from)
-	PixelFont.draw(self, info.name, Vector2(x + 6, y + 3), Color(COL_TEXT, a))
-	PixelFont.draw(self, "+%d" % gained, Vector2(x + 10 + PixelFont.width(info.name), y + 3), Color(COL_WARN, a))
-	var num := "%d" % floori(c.to)
-	PixelFont.draw(self, num, Vector2(x + w - 5 - PixelFont.width(num), y + 3), Color(COL_TEXT, a))
-	var fill := lerpf(c.from, c.to, smoothstep(0.25, 1.1, age)) / Stats.MAX
-	StatBar.draw(self, Rect2(x + 6, y + 12, w - 12, 5), fill, float(c.from) / Stats.MAX, a)
+	var plus := "+%d" % gained
+	var pa := smoothstep(0.5, 0.7, age) * (1.0 - smoothstep(2.0, 2.6, age))
+	PixelFont.draw(self, plus, Vector2(nx - PixelFont.width(new_n) - 4 - PixelFont.width(plus), y - roundf(smoothstep(0.5, 2.6, age) * 3.0)), Color(COL_WARN, a * pa))
+	# the bar grows from the old value to the new one; its tip flares
+	var fill := lerpf(c.from, c.to, smoothstep(0.45, 1.0, age)) / Stats.MAX
+	var glow := smoothstep(0.45, 0.6, age) * (1.0 - smoothstep(1.0, 2.0, age))
+	StatBar.draw(self, Rect2(x, y + 8, w, 2), fill, float(c.from) / Stats.MAX, a, glow)
 
 
 # --- full-screen effects ---------------------------------------------------------
