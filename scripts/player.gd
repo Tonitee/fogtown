@@ -245,6 +245,7 @@ func _ready() -> void:
 	_pivot.add_child(_spring)
 
 	_cam = Camera3D.new()
+	_cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_cam.fov = CAM_FOV.x
 	_cam.far = 120
 	_spring.add_child(_cam)
@@ -462,6 +463,7 @@ func _physics_process(delta: float) -> void:
 				_fire_queued = 0.0
 
 	_update_animation()
+	_footsteps()
 	_body.material.set_shader_parameter("flash", Color(1, 0.2, 0.2, _flash))
 
 
@@ -569,6 +571,37 @@ func _update_carry(delta: float) -> void:
 	var gait := _anim.current_animation.begins_with("run") or _anim.current_animation.begins_with("walk") or _anim.current_animation.begins_with("jog")
 	var ground := Vector2(velocity.x, velocity.z).length()
 	carry.stride = clampf(ground / RUN_SPEED, 0.0, 1.0) if gait else 0.0
+
+
+## A footstep each time a foot lands. Every walking clip lands the left foot
+## at time 0 and the right half way through, so the steps follow the stride.
+var _step_phase := -1.0
+var _step_ms := 0
+
+
+func _footsteps() -> void:
+	var clip := _anim.current_animation
+	var alen := _anim.current_animation_length
+	if dead or not is_on_floor() or not (clip in Humanoid.LOCO_CLIPS) or alen <= 0.0:
+		_step_phase = -1.0
+		return
+	var ph := fposmod(_anim.current_animation_position / alen * 2.0, 1.0)
+	# (a clip change can jump the phase: never two steps closer than 0.18 s)
+	if _step_phase >= 0.0 and ph < _step_phase and Time.get_ticks_msec() - _step_ms > 180:
+		_step_ms = Time.get_ticks_msec()
+		Footsteps.step(self, global_position, Vector2(velocity.x, velocity.z).length(), crouching)
+	_step_phase = ph
+
+
+## Spent brass hits the ground a moment after the shot (shotguns are pumped
+## out by hand, so their shells drop with the pump).
+func _drop_casing(id: String) -> void:
+	if id == "shotgun" or id == "fists" or id == "medkit":
+		return
+	var at := global_position + _visual.global_basis.x * -0.4
+	get_tree().create_timer(randf_range(0.3, 0.45), false).timeout.connect(func():
+		if is_inside_tree():
+			Sfx.play(self, "casing", at, -16.0, 0.1))
 
 
 ## Walk / run with the gun-carry variant while a gun is out.
@@ -748,7 +781,7 @@ func _try_fire() -> bool:
 	var slot := weapon()
 	var w: Dictionary = slot.data
 	if slot.mag <= 0:
-		Sfx.play(self, "click")
+		Sfx.play(self, "dry_fire")
 		_cooldown = 0.25
 		_start_reload()
 		return true
@@ -788,7 +821,8 @@ func _try_fire() -> bool:
 			Fx.impact(self, hit.position, hit.normal, "dust")
 
 	Fx.muzzle_flash(self, muzzle, (_aim_point - muzzle).normalized(), w.id == "shotgun" or w.id == "sniper")
-	Sfx.play(self, w.sound, null, -2.0)
+	Sfx.gun(self, w.sound, global_position + Vector3(0, 1.4, 0), -2.0)
+	_drop_casing(w.id)
 	if w.id == "sniper" and slot.mag > 0:
 		get_tree().create_timer(0.45, false).timeout.connect(func(): Sfx.play(self, "bolt", null, -4.0))
 	_spring.rotation.x = minf(_spring.rotation.x + w.recoil, deg_to_rad(40))
@@ -1325,6 +1359,8 @@ func _post_move(delta: float) -> void:
 		_air_speed = maxf(_air_speed, -velocity.y)
 	elif not _was_on_floor:
 		_land_hard = _air_speed > HARD_LANDING
+		if _air_speed > 2.0 and not dead:
+			Footsteps.land(self, global_position, _air_speed)
 		var slow := Vector2(velocity.x, velocity.z).length() < WALK_SPEED
 		# Squat on heavy landings, or after a jump from standing/walking; a
 		# running jump lands straight back into the stride.

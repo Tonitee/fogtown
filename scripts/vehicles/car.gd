@@ -103,6 +103,8 @@ var _steer := 0.0
 var _lights: Array[SpotLight3D] = []
 var _engine: AudioStreamPlayer3D
 var _skid: AudioStreamPlayer3D
+var _engine_load: AudioStreamPlayer3D
+var _road: AudioStreamPlayer3D
 var _rpm := 0.0
 var _gear := 0
 var _lean := Vector2.ZERO
@@ -206,7 +208,7 @@ func swing_door(open: bool, passenger := false) -> float:
 	var tw := create_tween()
 	_door_tweens[passenger] = tw
 	if open:
-		Sfx.play(self, "door_open", door.global_position, -6.0, 0.05)
+		Sfx.play(self, "car_door_open", door.global_position, -6.0, 0.05)
 		tw.tween_property(door, "rotation:y", target, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	else:
 		tw.tween_property(door, "rotation:y", target, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
@@ -384,20 +386,32 @@ func _set_engine(on: bool) -> void:
 	for l in _lights:
 		l.visible = on
 	if on and _engine == null:
-		_engine = _loop_player("engine")
-		_skid = _loop_player("skid")
+		_engine = _loop_player("engine_idle")
+		_engine_load = _loop_player("engine_load")
+		_road = _loop_player("road_noise", Vector3(0, 0.3, 0))
+		_skid = _loop_player("skid", Vector3(0, 0.2, 0))
 	if _engine:
-		_engine.playing = on
-		_skid.playing = on
-		_skid.volume_db = -60.0
+		for a in [_engine, _engine_load, _road, _skid]:
+			(a as AudioStreamPlayer3D).playing = on
+			(a as AudioStreamPlayer3D).volume_db = -60.0
 
 
-func _loop_player(sound: String) -> AudioStreamPlayer3D:
+## A looping sound on the car: engine at the front, tyres at the wheels.
+## Doppler on, so a passing car's note drops as it goes by.
+func _loop_player(sound: String, at := Vector3(0, 0.6, 1.5)) -> AudioStreamPlayer3D:
 	var a := AudioStreamPlayer3D.new()
-	a.stream = Sfx.stream(sound)
-	a.unit_size = 8.0
-	a.max_distance = 60.0
-	a.position = Vector3(0, 0.6, 1.5)
+	var s := Sfx.stream(sound)
+	if s is AudioStreamOggVorbis:
+		s = (s as AudioStreamOggVorbis).duplicate()
+		(s as AudioStreamOggVorbis).loop = true
+	a.stream = s
+	a.bus = Mixer.SFX
+	a.unit_size = 7.0
+	a.max_distance = 90.0
+	a.max_db = 0.0
+	a.attenuation_filter_cutoff_hz = 9000.0
+	a.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
+	a.position = at
 	add_child(a)
 	return a
 
@@ -572,13 +586,30 @@ func _update_sound(delta: float, throttle: float, slide: float) -> void:
 	if throttle != 0.0 and v < 1.0:
 		target = 0.35                              # revving at a standstill
 	_rpm = lerpf(_rpm, target, minf(1.0, delta * 6.0))
-	_engine.pitch_scale = 0.7 + _rpm * 1.1
-	_engine.volume_db = -10.0 + (4.0 if throttle > 0.0 else 0.0) + _rpm * 3.0
+	# Two recordings: the idle, and the engine working hard. The idle fades
+	# out as the revs climb and the load note fades in, both pitched with the
+	# revs; a gear change drops the revs and the note falls with them.
+	var load := clampf((_rpm - 0.1) / 0.5, 0.0, 1.0)
+	var push := 3.0 if throttle > 0.0 else 0.0
+	_engine.pitch_scale = 0.9 + _rpm * 0.6
+	_engine_load.pitch_scale = 0.62 + _rpm * 0.62
+	_engine.volume_db = -8.0 + linear_to_db(maxf(1.0 - load, 0.0001))
+	_engine_load.volume_db = -9.0 + push + linear_to_db(maxf(load, 0.0001))
 	if _sputter > 0.0:
 		_engine.pitch_scale *= 0.7
+		_engine_load.pitch_scale *= 0.7
 		_engine.volume_db -= 9.0
+		_engine_load.volume_db -= 9.0
+	# Tyres on the road: louder with speed, a deep rumble on the old setts.
+	var ground := Footsteps.surface_at(get_tree(), global_position)
+	var roll := clampf(v / 18.0, 0.0, 1.0)
+	var setts := ground == "stone" or ground == "gravel"
+	_road.pitch_scale = (0.7 if setts else 0.85) + roll * 0.4
+	_road.volume_db = (-60.0 if v < 0.5 else -20.0 + roll * 12.0 + (5.0 if setts else 0.0))
+	_road.attenuation_filter_cutoff_hz = 1800.0 if setts else 9000.0
 	var skid := clampf((slide - 2.0) / 6.0, 0.0, 1.0)
-	_skid.volume_db = lerpf(-60.0, -6.0, skid) if skid > 0.0 else -60.0
+	_skid.volume_db = lerpf(-30.0, -4.0, skid) if skid > 0.0 else -60.0
+	_skid.pitch_scale = 0.9 + skid * 0.2
 
 
 # --- fuel -------------------------------------------------------------------------
@@ -827,6 +858,7 @@ func _build_camera() -> void:
 	# The camera is not the spring's child: it copies the spring's end each
 	# frame, which lets it ease in from the on-foot view first.
 	_cam = Camera3D.new()
+	_cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_cam.fov = CAM_FOV.x
 	_cam.far = 120
 	_cam.top_level = true

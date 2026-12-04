@@ -1,27 +1,58 @@
 class_name Sfx
-## Tiny synthesised sound effects, generated once at runtime so the
-## prototype needs no audio files. Low sample rate on purpose (retro crunch).
-## Placeholder sounds: swap for recorded ones later.
+## Sound effects. Most are real recordings (res://audio/sfx, cut from CC0
+## Freesound uploads by tools/audio/build_sounds.py, credits in
+## audio/CREDITS.md), several takes each, one picked at random per play so a
+## repeated sound never comes out identical. The few without recordings yet
+## (spirit wails, the looping engine and tyre squeal, the bike's freewheel
+## tick, menu clicks) are still synthesised here at runtime.
 
 const RATE := 11025
 
 static var _cache := {}
 
 
+## How far each kind of sound carries: [unit_size, max_distance] in metres.
+## unit_size is where it starts to fade; guns carry across the district.
+const REACH := {
+	"pistol": [14.0, 260.0], "smg": [14.0, 260.0], "shotgun": [16.0, 280.0], "sniper": [20.0, 400.0],
+	"enemy_gun": [14.0, 260.0], "explosion": [24.0, 400.0], "crash": [10.0, 120.0], "horn": [12.0, 160.0],
+	"gun_far": [40.0, 500.0], "car_start": [6.0, 60.0], "bell": [6.0, 60.0], "dog_far": [30.0, 300.0],
+	"foghorn": [80.0, 900.0],
+}
+const REACH_QUIET := [3.0, 30.0]       # footsteps, brass, rustles
+const REACH_DEFAULT := [8.0, 80.0]
+const QUIET := ["step_", "casing", "pickup", "drop", "bite", "sip", "cash", "kickstand", "dry_fire", "mag_", "rack", "shell", "pump", "bolt", "swap", "bandage", "whiff"]
+const GUNS := ["pistol", "smg", "shotgun", "sniper", "enemy_gun"]
+const SPEED_OF_SOUND := 343.0
+## Audio-only physics layer for room areas (reverb), clear of everything else.
+const ROOM_LAYER := 1 << 9
+
+
 static func play(parent: Node, sound: String, pos: Variant = null, volume_db := 0.0, pitch_jitter := 0.08) -> void:
 	if parent == null or not parent.is_inside_tree():
 		return
+	Mixer.setup()
 	var player: Node
 	if pos is Vector3:
 		var p3 := AudioStreamPlayer3D.new()
-		p3.unit_size = 10.0
-		p3.max_distance = 80.0
+		var reach: Array = _reach(sound)
+		p3.unit_size = reach[0]
+		p3.max_distance = reach[1]
+		p3.area_mask = ROOM_LAYER
+		p3.bus = Mixer.SFX
 		p3.volume_db = volume_db
 		p3.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 		p3.stream = stream(sound)
+		p3.attenuation_filter_cutoff_hz = 9000.0
+		p3.max_db = 0.0          # never louder than the recording, however close
+		# a wall between the sound and the ears: duller and quieter
+		if _occluded(parent, pos):
+			p3.volume_db -= 8.0
+			p3.attenuation_filter_cutoff_hz = 1100.0
 		player = p3
 	else:
 		var p2 := AudioStreamPlayer.new()
+		p2.bus = Mixer.SFX
 		p2.volume_db = volume_db
 		p2.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 		p2.stream = stream(sound)
@@ -33,11 +64,74 @@ static func play(parent: Node, sound: String, pos: Variant = null, volume_db := 
 	player.play()
 
 
+## A gunshot at `pos`: the shot itself, the street's echo after it (none
+## indoors, where the room's reverb takes over), and far off, the dull crack
+## that carries across the city, arriving as late as sound really does.
+static func gun(parent: Node, sound: String, pos: Vector3, volume_db := 0.0) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var ears := listener_position(parent)
+	var d := ears.distance_to(pos)
+	var late := d / SPEED_OF_SOUND if d > 25.0 else 0.0
+	var far := clampf((d - 30.0) / 90.0, 0.0, 1.0)      # 0 near .. 1 from 120 m
+	var indoors := Footsteps.indoors(pos)
+	var tree := parent.get_tree()
+	var fire := func(what: String, at: Variant, db: float, pitch: float) -> void:
+		if is_instance_valid(parent) and parent.is_inside_tree():
+			play(parent, what, at, db, pitch)
+	if late > 0.0:
+		tree.create_timer(late, false).timeout.connect(fire.bind(sound, pos, volume_db - far * 6.0, 0.04))
+	else:
+		play(parent, sound, pos, volume_db, 0.04)
+	if far > 0.0:
+		tree.create_timer(late, false).timeout.connect(fire.bind("gun_far", pos, volume_db - 4.0 + far * 4.0, 0.06))
+	if not indoors:
+		# reflections off the buildings all round: not from one place
+		var tail_db := volume_db - 9.0 - minf(d, 150.0) * 0.06
+		if sound == "sniper" or sound == "shotgun":
+			tail_db += 2.0
+		tree.create_timer(late + randf_range(0.05, 0.11), false).timeout.connect(fire.bind("gun_tail", null, tail_db, 0.07))
+
+
+## Where the player hears from: the active camera.
+static func listener_position(node: Node) -> Vector3:
+	var cam := node.get_viewport().get_camera_3d() if node.get_viewport() else null
+	return cam.global_position if cam else Vector3.ZERO
+
+
+static func _reach(sound: String) -> Array:
+	if REACH.has(sound):
+		return REACH[sound]
+	for q in QUIET:
+		if sound.begins_with(q):
+			return REACH_QUIET
+	return REACH_DEFAULT
+
+
+static func _occluded(parent: Node, pos: Vector3) -> bool:
+	var vp := parent.get_viewport()
+	if vp == null or vp.get_camera_3d() == null or not (parent is Node3D or parent.get_parent() is Node3D):
+		return false
+	var ears := vp.get_camera_3d().global_position
+	if ears.distance_to(pos) < 1.5:
+		return false
+	var space := vp.get_camera_3d().get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(ears, pos + Vector3(0, 0.6, 0), Layers.WORLD)
+	var hit := space.intersect_ray(q)
+	return not hit.is_empty() and (hit.position as Vector3).distance_to(pos) > 1.0
+
+
 ## Sounds that loop seamlessly (the car's engine and tyre squeal).
 const LOOPS := ["engine", "skid"]
 
 
-static func stream(sound: String) -> AudioStreamWAV:
+static func stream(sound: String) -> AudioStream:
+	var takes: int = SoundBank.TAKES.get(sound, 0)
+	if takes > 0:
+		var key := "%s_%d" % [sound, randi() % takes]
+		if not _cache.has(key):
+			_cache[key] = load("res://audio/sfx/%s.ogg" % key)
+		return _cache[key]
 	if not _cache.has(sound):
 		var wav := _make(_samples(sound))
 		if sound in LOOPS:

@@ -28,6 +28,7 @@ var _respawn_left := 0.0
 
 func _ready() -> void:
 	CityMap.reset()
+	Footsteps.reset()
 	_setup_input()
 	_add_environment()
 	_add_ground()
@@ -37,6 +38,7 @@ func _ready() -> void:
 	_add_street_life()
 	_add_cover()
 	add_child(Traffic.new())          # a few cars driving round the streets
+	add_child(Ambience.new())         # the city's background sound
 	_add_player()
 	_add_shops()
 	_add_enemies()

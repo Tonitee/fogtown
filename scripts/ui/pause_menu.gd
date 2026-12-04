@@ -181,6 +181,13 @@ func _change(id: String, dir: int) -> void:
 			Sfx.play(self, "click")
 		"movement":
 			GameSettings.movement = posmod(GameSettings.movement + dir, 3)
+		"effects":
+			GameSettings.effects = clampf(snappedf(GameSettings.effects + dir * 0.1, 0.1), 0.0, 1.0)
+			GameSettings.apply()
+			Sfx.play(self, "click")
+		"ambience":
+			GameSettings.ambience = clampf(snappedf(GameSettings.ambience + dir * 0.1, 0.1), 0.0, 1.0)
+			GameSettings.apply()
 	GameSettings.save()
 	queue_redraw()
 
@@ -206,7 +213,7 @@ func _draw() -> void:
 	for y in range(0, int(size.y), 3):
 		_px(Rect2(0, y, size.x, 1), Color(0, 0, 0, 0.18))
 	var cx := size.x / 2.0
-	var panel := Rect2(cx - 110, 46, 220, 180)
+	var panel := Rect2(cx - 110, 46, 220, 212 if _page == "settings" else 180)
 	_px(panel, COL_PANEL)
 	_px(Rect2(panel.position, Vector2(panel.size.x, 1)), COL_WARN)
 	_px(Rect2(panel.position + Vector2(0, panel.size.y - 1), Vector2(panel.size.x, 1)), COL_WARN)
@@ -229,6 +236,10 @@ func _draw() -> void:
 			_value("invert", "INVERT Y", "ON" if GameSettings.invert_y else "OFF", panel, y)
 			y += ROW_H
 			_value("volume", "VOLUME", "%d%%" % roundi(GameSettings.volume * 100), panel, y)
+			y += ROW_H
+			_value("effects", "EFFECTS", "%d%%" % roundi(GameSettings.effects * 100), panel, y)
+			y += ROW_H
+			_value("ambience", "AMBIENCE", "%d%%" % roundi(GameSettings.ambience * 100), panel, y)
 			y += ROW_H
 			_value("movement", "MOVEMENT", GameSettings.MOVE_STYLES[GameSettings.movement], panel, y)
 			y += ROW_H + 8

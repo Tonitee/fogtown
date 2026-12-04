@@ -93,7 +93,7 @@ func _think(delta: float) -> void:
 	if _sees:
 		if state != State.COMBAT:
 			_react = randf_range(0.5, 0.9)
-			Sfx.play(self, "click", global_position, -6.0)
+			Sfx.play(self, "rack", global_position, -8.0)
 		state = State.COMBAT
 		_last_known = player.global_position
 		_lost_for = 0.0
@@ -201,7 +201,7 @@ func _fire() -> void:
 				Fx.impact(self, hit.position, hit.normal, "dust")
 	(_body.arms as AimArms).kick += 0.9 if _w.pellets > 1 else 0.6
 	Fx.muzzle_flash(self, from, (target - from).normalized(), _w.pellets > 1 or weapon_id == "sniper")
-	Sfx.play(self, _w.sound, from, -1.0)
+	Sfx.gun(self, _w.sound, from, -1.0)
 
 
 func _animate(speed: float) -> void:
