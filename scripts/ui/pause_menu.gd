@@ -3,7 +3,7 @@ extends Control
 ## game loses the mouse while playing (in a browser, Esc frees the mouse
 ## before the game even sees the key). Pauses the game tree while open.
 ## Mouse: hover and click. Keyboard: W/S or arrows to move, A/D or arrows
-## to change a value, Enter/Space to choose, Esc to go back.
+## to change a value, Enter/Space to choose, Esc to resume from any page.
 
 signal started                  # first click on the title screen
 
@@ -30,6 +30,8 @@ var _sel := 0
 var _rows: Array = []           # [{label, kind, rect}]
 var _resume_wait := 0.0         # waiting for the browser to give the mouse back
 var _hint := ""
+var _esc_resume := false        # the last resume came from Esc, not a click
+var _fs_shown := false          # fullscreen state last drawn, to spot the browser leaving it
 
 
 func _ready() -> void:
@@ -51,12 +53,25 @@ func _process(delta: float) -> void:
 		if captured:
 			_resume_wait = 0.0
 		elif _resume_wait <= 0.0:
-			_hint = "CLICK RESUME AGAIN"
-			_open()
+			if _esc_resume:
+				# Browsers only hand the mouse back on a click, not on Esc:
+				# one click anywhere finishes the resume.
+				_open()
+				_page = "click"
+			else:
+				_hint = "CLICK RESUME AGAIN"
+				_open()
 		return
 	if not is_open and not TouchControls.playing() and not _player_dead():
 		_open()
 	if is_open:
+		# Leaving fullscreen with the browser's own Esc or F11 turns the setting off.
+		var fs := GameSettings.is_fullscreen()
+		if fs != _fs_shown:
+			_fs_shown = fs
+			if GameSettings.fullscreen != fs:
+				GameSettings.fullscreen = fs
+				GameSettings.save()
 		queue_redraw()
 
 
@@ -73,15 +88,17 @@ func _open() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_page = "main"
 	_sel = 0
+	_fs_shown = GameSettings.is_fullscreen()
 	queue_redraw()
 
 
-func _resume() -> void:
+func _resume(from_esc := false) -> void:
 	is_open = false
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	get_tree().paused = false
 	_hint = ""
+	_esc_resume = from_esc
 	if TouchControls.active:
 		return
 	# Must happen inside the click/key handler: browsers only hand the mouse
@@ -104,6 +121,14 @@ func _input(event: InputEvent) -> void:
 		if i >= 0 and i != _sel:
 			_sel = i
 			queue_redraw()
+	elif event is InputEventMouseButton and _page == "click":
+		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_resume()
+	elif event is InputEventMouseButton and not event.pressed and TouchControls.active:
+		# Phones only allow fullscreen when the finger lifts, not when it lands.
+		var i := _row_at(event.position)
+		if i >= 0 and i == _sel and _rows[i].id == "fullscreen":
+			_change("fullscreen", 1)
 	elif event is InputEventMouseButton and event.pressed:
 		var pos: Vector2 = event.position   # taps on phones move no mouse first
 		var i := _row_at(pos)
@@ -111,6 +136,8 @@ func _input(event: InputEvent) -> void:
 			return
 		_sel = i
 		var row: Dictionary = _rows[i]
+		if row.id == "fullscreen" and TouchControls.active:
+			return                      # switched on release, above
 		if row.kind == "value":
 			# Left half of the value box lowers, right half raises.
 			var r: Rect2 = row.rect
@@ -121,19 +148,29 @@ func _input(event: InputEvent) -> void:
 		match event.keycode:
 			KEY_ESCAPE:
 				if not event.echo:
-					_back()
+					if _page == "click":
+						_page = "main"      # Esc again: the full pause menu
+						_sel = 0
+					else:
+						_resume(true)
 			KEY_UP, KEY_W:
+				if _rows.is_empty():
+					return
 				_sel = posmod(_sel - 1, _rows.size())
 			KEY_DOWN, KEY_S:
+				if _rows.is_empty():
+					return
 				_sel = posmod(_sel + 1, _rows.size())
 			KEY_LEFT, KEY_A:
-				if _rows[_sel].kind == "value":
+				if not _rows.is_empty() and _rows[_sel].kind == "value":
 					_change(_rows[_sel].id, -1)
 			KEY_RIGHT, KEY_D:
-				if _rows[_sel].kind == "value":
+				if not _rows.is_empty() and _rows[_sel].kind == "value":
 					_change(_rows[_sel].id, 1)
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-				if not event.echo:
+				if _page == "click":
+					_resume()
+				elif not event.echo:
 					if _rows[_sel].kind == "value":
 						_change(_rows[_sel].id, 1)
 					else:
@@ -191,6 +228,9 @@ func _change(id: String, dir: int) -> void:
 			GameSettings.speed_kmh = not GameSettings.speed_kmh
 		"fps":
 			GameSettings.show_fps = not GameSettings.show_fps
+		"fullscreen":
+			GameSettings.fullscreen = not GameSettings.is_fullscreen()
+			GameSettings.set_fullscreen(GameSettings.fullscreen)
 	GameSettings.save()
 	queue_redraw()
 
@@ -216,14 +256,26 @@ func _draw() -> void:
 	for y in range(0, int(size.y), 3):
 		_px(Rect2(0, y, size.x, 1), Color(0, 0, 0, 0.18))
 	var cx := size.x / 2.0
-	var panel := Rect2(cx - 110, 46, 220, 214 if _page == "settings" else 180)
+	_rows.clear()
+	if _page == "click":
+		var box := Rect2(cx - 90, size.y / 2.0 - 22, 180, 44)
+		_px(box, COL_PANEL)
+		_px(Rect2(box.position, Vector2(box.size.x, 1)), COL_WARN)
+		_px(Rect2(box.position + Vector2(0, box.size.y - 1), Vector2(box.size.x, 1)), COL_WARN)
+		PixelFont.draw_centered(self, "CLICK TO PLAY", cx, box.position.y + 10, COL_WARN, 2)
+		PixelFont.draw_centered(self, "ESC FOR MENU", cx, box.position.y + 30, COL_DIM)
+		return
+	var show_fs := _page == "settings" and GameSettings.fullscreen_available()
+	var h := 180.0
+	if _page == "settings":
+		h = 230.0 if show_fs else 214.0
+	var panel := Rect2(cx - 110, minf(46.0, size.y - h - 8.0), 220, h)
 	_px(panel, COL_PANEL)
 	_px(Rect2(panel.position, Vector2(panel.size.x, 1)), COL_WARN)
 	_px(Rect2(panel.position + Vector2(0, panel.size.y - 1), Vector2(panel.size.x, 1)), COL_WARN)
 	var title: String = {"main": "PAUSED", "settings": "SETTINGS", "controls": "CONTROLS"}[_page]
 	PixelFont.draw_centered(self, title, cx, panel.position.y + 10, COL_WARN, 3)
 	var y := panel.position.y + 40
-	_rows.clear()
 	match _page:
 		"main":
 			for item in [["resume", "RESUME"], ["settings", "SETTINGS"], ["controls", "CONTROLS"], ["restart", "RESTART"]]:
@@ -247,7 +299,11 @@ func _draw() -> void:
 			_value("units", "SPEED UNITS", "KM/H" if GameSettings.speed_kmh else "MPH", panel, y)
 			y += ROW_H
 			_value("fps", "SHOW FPS", "ON" if GameSettings.show_fps else "OFF", panel, y)
-			y += ROW_H + 6
+			y += ROW_H
+			if show_fs:
+				_value("fullscreen", "FULLSCREEN", "ON" if GameSettings.is_fullscreen() else "OFF", panel, y)
+				y += ROW_H
+			y += 6
 			_button("back", "BACK", cx, y)
 			PixelFont.draw_centered(self, "TAP < OR > TO CHANGE" if TouchControls.active else "CLICK OR LEFT/RIGHT TO CHANGE", cx, panel.end.y - 12, COL_DIM)
 		"controls":
