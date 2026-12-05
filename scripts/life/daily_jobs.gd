@@ -66,6 +66,19 @@ func _process(delta: float) -> void:
 			_complete(j)
 
 
+## Time passes all at once (sleeping): `seconds` of real day time.
+func skip(seconds: float) -> void:
+	day_left -= seconds
+	var rolled := false
+	while day_left <= 0.0:
+		day += 1
+		day_left += DAY_LENGTH
+		_roll_day()
+		rolled = true
+	if rolled:
+		_message("NEW DAY. THE CONTRACTOR HAS WORK.")
+
+
 ## Fresh offers for every slot that isn't in progress.
 func _roll_day() -> void:
 	var rng := RandomNumberGenerator.new()

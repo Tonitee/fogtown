@@ -17,6 +17,9 @@ Blender coordinates, room floor at z = 0:
 Objects:
   apartment_interior        walls, floors, ceilings, fixtures, front door
   apartment_box_1 .. _3     the moving boxes, origin at the middle of their base
+  apartment_bed             double bed by the window, headboard on the east wall,
+                            origin at the middle of its footprint
+  apartment_nightstand      bedside table with a lamp, origin at the middle of its base
 """
 import math
 import os
@@ -46,6 +49,10 @@ BOXES = [  # centre x, y, size x, y, z, yaw degrees
     (3.6, 0.8, 0.85, 0.65, 0.55, -6),
     (2.74, 0.25, 0.6, 0.55, 0.45, -14),
 ]
+# Bed: 2.08 x 1.48 m frame (1.4 x 2.0 m mattress), headboard against the east
+# wall, long side 0.5 m off the window wall. apartment.gd has the same numbers.
+BED = (2.72, 4.8, -4.30, -2.82)          # x0 (foot), x1 (headboard), y0 (window side), y1 (room side)
+NIGHTSTAND = (4.36, 4.78, -2.74, -2.34)  # x0, x1, y0, y1
 ALL = ("-y", "+y", "+x", "-x", "+z", "-z")
 FINE = {"teal_tile": (0.32, 0.64), "chevron": (0.4, 0.8)}   # textures that repeat every (w, h) metres
 UP = Vector((0, 0, 1))
@@ -338,10 +345,98 @@ def build_box(i, cx, cy, sx, sy, sz, yaw):
     return p
 
 
+def extrude_x(p, profile, x0, x1, tile, cap0=None, cap1=None):
+    """Sweeps a (y, z) profile (outside first to outside last, over the top)
+    along x from x0 to x1: the top of a duvet. Optional end caps."""
+    for (ya, za), (yb, zb) in zip(profile, profile[1:]):
+        p.quad(Vector((x0, ya, za)), Vector((x1, ya, za)), Vector((x1, yb, zb)), Vector((x0, yb, zb)), tile)
+    for x, tile_c, flip in ((x0, cap0, False), (x1, cap1, True)):
+        if not tile_c:
+            continue
+        u0, v0, u1, v1 = p.rect(tile_c)
+        ys = [y for y, _ in profile]
+        zs = [z for _, z in profile]
+        pts = [Vector((x, y, z)) for y, z in profile]
+        uvs = [(u0 + (u1 - u0) * (y - min(ys)) / (max(ys) - min(ys)),
+                v0 + (v1 - v0) * (z - min(zs)) / (max(zs) - min(zs))) for y, z in profile]
+        if flip:
+            pts, uvs = pts[::-1], uvs[::-1]
+        p.face(pts, uvs)
+
+
+def build_bed():
+    """Low oak platform bed, white mattress, slate linen duvet turned down at
+    the head with the sheet folded over it, two plump pillows."""
+    p = Part("apartment_bed", APARTMENT, APARTMENT_SIZE)
+    x0, x1, y0, y1 = BED
+    hb = 0.06                                   # headboard thickness
+    rail = 0.04
+    # legs (set in a little) and the rails of the platform
+    for lx in (x0 + 0.06, x1 - hb - 0.1):
+        for ly in (y0 + 0.06, y1 - 0.1):
+            p.box((lx, ly, 0), (lx + 0.04, ly + 0.04, 0.1), {s: "oak" for s in ALL[:4]})
+    p.box((x0, y0, 0.1), (x1 - hb, y0 + rail, 0.3), {s: "oak" for s in ("-y", "+z", "-z", "-x")})
+    p.box((x0, y1 - rail, 0.1), (x1 - hb, y1, 0.3), {s: "oak" for s in ("+y", "+z", "-z", "-x")})
+    p.box((x0, y0 + rail, 0.1), (x0 + rail, y1 - rail, 0.3), {s: "oak" for s in ("-x", "+z", "-z")})
+    p.box((x0 + rail, y0 + rail, 0.1), (x1 - hb, y1 - rail, 0.12), {"-z": "oak"})
+    # headboard: one panel with a thin top cap
+    p.box((x1 - hb, y0, 0), (x1, y1, 1.0), {"-x": "oak", "+y": "oak", "-y": "oak"})
+    p.box((x1 - hb - 0.015, y0 - 0.01, 1.0), (x1, y1 + 0.01, 1.03), {s: "oak" for s in ALL[:5]})
+    # mattress, sheet on top
+    mx0, mx1, my0, my1 = x0 + 0.04, x1 - hb, y0 + 0.04, y1 - 0.04
+    mt = 0.5
+    p.box((mx0, my0, 0.28), (mx1, my1, mt), {"-y": "mattress", "+y": "mattress", "-x": "mattress", "+z": "linen"})
+    # duvet: puffed in the middle, hanging over the sides and the foot,
+    # turned down 0.7 m from the headboard with the sheet folded over its edge
+    dx1 = mx1 - 0.7
+    prof = [(y0 - 0.03, 0.24), (y0 - 0.03, 0.52), (my0 + 0.08, 0.57), ((y0 + y1) / 2, 0.59),
+            (my1 - 0.08, 0.57), (y1 + 0.03, 0.52), (y1 + 0.03, 0.24)]
+    extrude_x(p, prof, x0 - 0.03, dx1, "duvet", cap0="duvet")
+    mid = (y0 + y1) / 2
+    fold = [(y + 0.006 * (y > mid) - 0.006 * (y < mid), z + 0.006) for y, z in prof]
+    fold[0] = (fold[0][0], 0.42)
+    fold[-1] = (fold[-1][0], 0.42)
+    extrude_x(p, fold, dx1 - 0.2, dx1 + 0.005, "linen", cap1="linen")
+    # two pillows against the headboard, slightly askew
+    for cy, yaw, k in (((my0 + my1) / 2 + 0.35, 0.04, 1.0), ((my0 + my1) / 2 - 0.35, -0.06, 0.97)):
+        cx = mx1 - 0.27
+        rings = []
+        for z, rx, ry in ((mt, 0.19, 0.28), (mt + 0.06, 0.23, 0.32), (mt + 0.12, 0.2, 0.29), (mt + 0.15, 0.12, 0.21)):
+            r = ring((0, 0, z), rx * k, ry * k, 10, phase=math.pi / 10)
+            c, s = math.cos(yaw), math.sin(yaw)
+            rings.append([Vector((cx + v.x * c - v.y * s, cy + v.x * s + v.y * c, v.z)) for v in r])
+        p.loft(rings, "linen", cap_top="linen")
+    p.origin = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
+    p.verts = [v - p.origin for v in p.verts]
+    return p
+
+
+def build_nightstand():
+    """Walnut bedside table with one drawer (bar handle) facing the room's
+    middle, oak top, a small lamp with a linen shade."""
+    p = Part("apartment_nightstand", APARTMENT, APARTMENT_SIZE)
+    x0, x1, y0, y1 = NIGHTSTAND
+    h = 0.52
+    p.box((x0, y0, 0.06), (x1, y1, h - 0.03), {"-x": "walnut", "+y": "walnut", "-y": "walnut", "-z": "walnut"})
+    for lx in (x0 + 0.02, x1 - 0.05):
+        for ly in (y0 + 0.02, y1 - 0.05):
+            p.box((lx, ly, 0), (lx + 0.03, ly + 0.03, 0.06), {s: "dark" for s in ALL[:4]})
+    p.box((x0 - 0.01, y0 - 0.01, h - 0.03), (x1 + 0.0, y1 + 0.01, h), {s: "oak" for s in ALL[:5]})
+    # lamp: dark round base and stem, linen drum shade
+    lx, ly = (x0 + x1) / 2 + 0.04, (y0 + y1) / 2 + 0.02
+    p.loft([ring((lx, ly, h), 0.07, 0.07, 8), ring((lx, ly, h + 0.03), 0.06, 0.06, 8)], "dark", cap_top="dark")
+    p.box((lx - 0.01, ly - 0.01, h + 0.03), (lx + 0.01, ly + 0.01, h + 0.24), {s: "dark" for s in ALL[:4]})
+    p.loft([ring((lx, ly, h + 0.18), 0.13, 0.13, 10), ring((lx, ly, h + 0.36), 0.11, 0.11, 10)],
+           "linen", cap_top="linen", cap_bottom="lamp")
+    p.origin = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
+    p.verts = [v - p.origin for v in p.verts]
+    return p
+
+
 def main():
     reset_scene()
     mat = atlas_material("apartment", os.path.join(ROOT, "models", "env", "apartment_atlas.png"))
-    parts = [build_interior()] + [build_box(i, *b) for i, b in enumerate(BOXES)]
+    parts = [build_interior()] + [build_box(i, *b) for i, b in enumerate(BOXES)] + [build_bed(), build_nightstand()]
     export(parts, mat, os.path.join(ROOT, "models", "env", "apartment.glb"))
 
 

@@ -3,7 +3,8 @@ extends Node
 ## Time of day for the city's routines (the Harbor neighbours keep hours).
 ## One game day lasts DAY_LENGTH real seconds, the same as the contractor's
 ## job day (scripts/life/daily_jobs.gd). The game starts at START_HOUR.
-## F8 jumps an hour ahead (a test key until there's sleeping or waiting).
+## F8 jumps an hour ahead (a test key). Sleeping in the apartment's bed
+## (scripts/world/bed.gd) skips ahead with skip().
 ## Day length, start hour and the F8 key are first guesses for review.
 
 signal jumped
@@ -35,6 +36,21 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		var hud := get_tree().get_first_node_in_group("hud")
 		if hud and hud.has_method("message"):
 			hud.message("TIME  " + text(), Color(0.8, 0.8, 0.7))
+
+
+## Jumps `m` game minutes ahead (sleeping): the city's routines catch up,
+## and the contractor's job day moves on by the same time.
+func skip(m: float) -> void:
+	_advance(m)
+	var jobs := get_tree().get_first_node_in_group("daily_jobs")
+	if jobs and jobs.has_method("skip"):
+		jobs.skip(m / MINUTES_PER_SECOND)
+	jumped.emit()
+
+
+## Game minutes from now until the clock next reads `h` o'clock (0 .. 1440).
+static func minutes_until(h: float) -> float:
+	return fposmod(h * 60.0 - minutes, 1440.0)
 
 
 func _advance(m: float) -> void:

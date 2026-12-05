@@ -184,6 +184,11 @@ APARTMENT = {
     "chevron":     (112, 96, 16, 32),   # white wallpaper with black chevron dashes
     "walnut":      (80, 32, 16, 32),    # walnut vanity front with a black bar handle
     "brass":       (96, 32, 16, 16),    # brushed brass (taps, mirror rim, sconce)
+    # bed and nightstand
+    "oak":         (64, 0, 16, 32),     # light oak, straight grain (bed frame, headboard)
+    "duvet":       (96, 64, 16, 32),    # slate blue washed-linen duvet, soft creases
+    "linen":       (112, 64, 16, 16),   # off-white linen (pillows, turned-down sheet)
+    "mattress":    (112, 80, 16, 16),   # mattress side: white ticking, piped seam
 }
 
 # Harbor district, batch 1 (the docks): warehouses, gatehouse, flood wall,

@@ -25,6 +25,11 @@ const BOXES := [
 	[3.6, 0.8, 0.85, 0.65, 0.55, -6.0],
 	[2.74, 0.25, 0.6, 0.55, 0.45, -14.0],
 ]
+## The bed (BED in build_apartment.py, Godot axes): middle of its footprint,
+## headboard toward +X, you get in from the -Z side. Nightstand by its head.
+const BED_POS := Vector3(3.76, 0, 3.56)
+const BED_SIZE := Vector3(2.08, 0.56, 1.48)
+const NIGHTSTAND_POS := Vector3(4.57, 0, 2.54)
 const LAMPS := [Vector3(1.95, 0, 1.3), Vector3(-2.95, 0.5, 3.2), Vector3(-2.8, 0.5, -0.6)]
 
 var stucco := Color("8c8270")
@@ -44,7 +49,13 @@ func _ready() -> void:
 	for i in BOXES.size():
 		var part := "apartment_box_%d" % (i + 1)
 		EnvProps.add(self, "apartment", part, floor_pos + EnvProps.part_origin("apartment", part))
+	for part in ["apartment_bed", "apartment_nightstand"]:
+		EnvProps.add(self, "apartment", part, floor_pos + EnvProps.part_origin("apartment", part))
 	_add_collision()
+	var bed := Bed.new()
+	bed.name = "Bed"
+	bed.position = BED_POS + floor_pos
+	add_child(bed)
 	for i in LAMPS.size():
 		var lamp := OmniLight3D.new()
 		# bare bulbs are warm; the kitchen's downlights are a cleaner white
@@ -162,6 +173,10 @@ func _add_collision() -> void:
 		[Vector3(0.04, 2.05, 1.2), Vector3(-3.6, f + 1.025, -1.6)],
 		[Vector3(1.01, 2.0, 0.04), Vector3(-1.625, f + 1.0, 0.18)],
 		[Vector3(1.6, 0.72, 0.12), Vector3(1.95, f + 0.36, 4.74)],                   # radiator
+		# bed (mattress and duvet), its headboard, the nightstand and lamp
+		[BED_SIZE, BED_POS + Vector3(0, f + BED_SIZE.y / 2.0, 0)],
+		[Vector3(0.06, 1.03, BED_SIZE.z), BED_POS + Vector3(BED_SIZE.x / 2.0 - 0.03, f + 0.515, 0)],
+		[Vector3(0.42, 0.88, 0.4), NIGHTSTAND_POS + Vector3(0, f + 0.44, 0)],
 	]
 	EnvProps.add_collider(self, Vector3.ZERO, 0.0, shapes)
 	for b in BOXES:

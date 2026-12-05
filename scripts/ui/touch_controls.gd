@@ -272,6 +272,10 @@ func _press(id: String, down: bool) -> void:
 			_tap(KEY_1, down)
 		"menu2":
 			_tap(KEY_2, down)
+		"menu3":
+			_tap(KEY_3, down)
+		"menu4":
+			_tap(KEY_4, down)
 		"pause":
 			_tap(KEY_ESCAPE, down)
 		"map":
@@ -326,10 +330,11 @@ func _layout(size: Vector2) -> Array:
 	var interact := Vector2(w - 116, h - 94)
 	if player.menu:
 		var entries: Array = player.menu.menu_entries()
-		var y := h * 0.5 - 30
-		for n in mini(entries.size(), 2):
+		var count := mini(entries.size(), 4)
+		var y := h * 0.5 - 30 - (count - 2) * 17
+		for n in count:
 			out.append(_btn("menu%d" % (n + 1), Vector2(w - 26, y + n * 34), 14, str(entries[n].key), 2, COL_TEXT))
-		out.append(_btn("back", Vector2(w - 26, y + 68), 12, "BACK", 1, COL_DIM))
+		out.append(_btn("back", Vector2(w - 26, y + count * 34), 12, "BACK", 1, COL_DIM))
 		return out
 	# Driving and riding: arrows steer on the left; on the right the big
 	# button is the accelerator, BRAKE slows down (and reverses a stopped car).
