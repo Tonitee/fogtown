@@ -135,21 +135,23 @@ static func hgrad(ci: CanvasItem, r: Rect2, a0: float, a1: float, col := Color(0
 
 
 ## Soft round shade that fades to nothing at its edge (behind a corner's text).
+## One textured quad (a radial gradient made once), not hundreds of polygons.
+static var _blob_tex: GradientTexture2D
+
+
 static func blob(ci: CanvasItem, c: Vector2, radius: Vector2, alpha: float) -> void:
-	var n := 40
-	var rings := [[0.0, alpha], [0.45, alpha * 0.6], [0.75, alpha * 0.22], [1.0, 0.0]]
-	for i in rings.size() - 1:
-		var r0: float = rings[i][0]
-		var r1: float = rings[i + 1][0]
-		var a0: float = rings[i][1]
-		var a1: float = rings[i + 1][1]
-		for k in n:
-			var t0 := TAU * k / n
-			var t1 := TAU * (k + 1) / n
-			var d0 := Vector2(cos(t0), sin(t0)) * radius
-			var d1 := Vector2(cos(t1), sin(t1)) * radius
-			ci.draw_polygon(PackedVector2Array([c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r1]),
-				PackedColorArray([Color(0, 0, 0, a0), Color(0, 0, 0, a0), Color(0, 0, 0, a1), Color(0, 0, 0, a1)]))
+	if _blob_tex == null:
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.45, 0.75, 1.0])
+		g.colors = PackedColorArray([Color(0, 0, 0, 1.0), Color(0, 0, 0, 0.6), Color(0, 0, 0, 0.22), Color(0, 0, 0, 0.0)])
+		_blob_tex = GradientTexture2D.new()
+		_blob_tex.gradient = g
+		_blob_tex.fill = GradientTexture2D.FILL_RADIAL
+		_blob_tex.fill_from = Vector2(0.5, 0.5)
+		_blob_tex.fill_to = Vector2(1.0, 0.5)
+		_blob_tex.width = 256
+		_blob_tex.height = 256
+	ci.draw_texture_rect(_blob_tex, Rect2(c - radius, radius * 2.0), false, Color(1, 1, 1, alpha))
 
 
 ## A key in a thin outline with its letter; returns its width.
