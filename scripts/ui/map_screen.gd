@@ -382,6 +382,8 @@ func _draw_overlay() -> void:
 	if tab == 1:
 		_char.draw_page(o, size)
 		_draw_frame(size)
+		if not TouchControls.active:
+			_draw_cursor(_cursor * K)      # same pointer as on the map
 		_draw_buttons()
 		UIKit.end(o)
 		return

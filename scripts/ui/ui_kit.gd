@@ -16,6 +16,7 @@ const FAINT := Color(1, 1, 1, 0.3)
 const YEL := Color8(242, 193, 78)
 const RED := Color8(230, 72, 60)
 const FOOD := Color8(230, 160, 70)
+const CASH := Color8(98, 196, 92)
 const SPIRIT := Color8(150, 215, 230)
 const DARK := Color(0.047, 0.055, 0.067)
 
@@ -57,7 +58,8 @@ static func width(s: String, size: int, weight := 500, spacing := 0) -> float:
 
 
 ## Draws s with its baseline at pos.y. align: -1 left, 0 centre, 1 right.
-## Returns the width. shadow: strength of a soft dark halo for legibility.
+## Returns the width. Every text gets a crisp dark outline (Antonio's rule);
+## shadow 0.0 turns it off (dark letters on a light key).
 static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align := -1, weight := 500, spacing := 0, shadow := 0.35) -> float:
 	var f := font(weight, spacing)
 	var w := width(s, size, weight, spacing)
@@ -67,9 +69,14 @@ static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color,
 	elif align == 1:
 		p.x -= w
 	if shadow > 0.0 and col.a > 0.0:
-		ci.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, maxi(4, size / 4), Color(0, 0, 0, shadow * col.a * 0.6))
+		ci.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline_px(size), Color(0, 0, 0, 0.85 * col.a))
 	ci.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 	return w
+
+
+## Outline thickness for a text size (fine units, total width).
+static func outline_px(size: int) -> int:
+	return clampi(roundi(size * 0.16), 4, 14)
 
 
 ## Baseline that puts capital letters' middle on y.
@@ -154,18 +161,29 @@ static func blob(ci: CanvasItem, c: Vector2, radius: Vector2, alpha: float) -> v
 	ci.draw_texture_rect(_blob_tex, Rect2(c - radius, radius * 2.0), false, Color(1, 1, 1, alpha))
 
 
-## A key in a thin outline with its letter; returns its width.
+## A keyboard key to press: a filled light key with a darker lip under it and
+## its letter in dark. Returns its width.
+const KEY_FACE := Color(0.93, 0.93, 0.9)
+const KEY_LIP := Color(0.55, 0.56, 0.56)
+const KEY_INK := Color(0.07, 0.08, 0.09)
+
+
 static func keycap(ci: CanvasItem, pos: Vector2, key: String, size: int, col := Color(1, 1, 1, 0.86), h := 40.0) -> float:
 	var w := maxf(h, width(key, size, 600) + 22.0)
-	rrect(ci, Rect2(pos, Vector2(w, h)), 7.0, Color(0, 0, 0, 0.18), col, 2.0)
-	text(ci, Vector2(pos.x + w / 2.0, mid(pos.y + h / 2.0, size)), key, size, col, 0, 600, 0, 0.0)
+	var a := 1.0 if col.a >= 0.5 else col.a * 1.5     # always solid unless greyed out
+	var lip := roundf(h * 0.12)
+	rrect(ci, Rect2(pos + Vector2(-2, -2), Vector2(w + 4, h + lip + 4)), 9.0, Color(0, 0, 0, 0.55 * a))
+	rrect(ci, Rect2(pos + Vector2(0, lip), Vector2(w, h)), 7.0, Color(KEY_LIP, a))
+	rrect(ci, Rect2(pos, Vector2(w, h)), 7.0, Color(KEY_FACE, a))
+	text(ci, Vector2(pos.x + w / 2.0, mid(pos.y + h / 2.0, size)), key, size, Color(KEY_INK, a), 0, 600, 0, 0.0)
 	return w
 
 
 ## Key hints along the bottom: [[key, label], ...] starting at x.
 static func hints(ci: CanvasItem, x: float, y: float, items: Array, size := 24, col := Color(1, 1, 1, 0.62)) -> void:
 	for it in items:
-		x += keycap(ci, Vector2(x, y), it[0], size, col, 38.0) + 12.0
+		if it[0] != "":
+			x += keycap(ci, Vector2(x, y), it[0], size, col, 38.0) + 12.0
 		x += text(ci, Vector2(x, mid(y + 19.0, size)), it[1], size, col, -1, 500, 2, 0.3) + 44.0
 
 
