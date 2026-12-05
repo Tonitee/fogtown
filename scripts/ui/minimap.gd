@@ -1,6 +1,6 @@
 class_name Minimap
 extends Control
-## Round minimap in the top-left corner of the HUD. It turns with the camera
+## Round minimap in the bottom-left corner of the HUD (top left on phones). It turns with the camera
 ## (what's ahead is always up) and zooms out as you drive faster. Shows the
 ## streets and buildings, you, cars, enemies close by, the city's key places
 ## and the contractor's job targets; home and job targets stick to the rim
@@ -51,6 +51,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	# Bottom left; on phones it stays top left (the touch buttons own the bottom).
+	var c := CENTER if TouchControls.active else Vector2(CENTER.x, get_viewport_rect().size.y - CENTER.y)
+	position = c - Vector2(RADIUS + 1, RADIUS + 1)
 	visible = _should_show()
 	if not visible:
 		return

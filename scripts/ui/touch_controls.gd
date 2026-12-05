@@ -467,10 +467,12 @@ func _draw_button(b: Dictionary) -> void:
 		UIKit.ring(self, c, r, Color(1, 1, 1, 0.32), 2.0)
 	var col := UIKit.YEL if down or ctx else Color(1, 1, 1, 0.88)
 	var ic := _icon_for(b.id)
-	if UIKit.has_icon(ic):
+	if GunIcons.has(ic):
+		GunIcons.draw(self, ic, c, r * 0.06, col)       # solid pixel icons for what's in hand
+	elif UIKit.has_icon(ic):
 		UIKit.icon(self, ic, c, r * 0.95, col, 1.6)
 	else:
-		UIKit.text(self, Vector2(c.x, UIKit.mid(c.y, int(r * 0.8))), b.label, int(r * 0.8), col, 0, 600, 1, 0.0)
+		UIKit.text(self, Vector2(c.x, UIKit.mid(c.y, int(r * 0.8))), b.label, int(r * 0.8), col, 0, 600, 1)
 
 
 func _draw_stick(size: Vector2) -> void:

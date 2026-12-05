@@ -6,7 +6,7 @@ extends Control
 ## down while it's open.
 ## Touch: hold the GUN button and slide the thumb toward a slot, or tap the
 ## button to open the wheel and tap a slot (tap the middle to close).
-## Drawn in the clean style: thin ring segments, line icons, no boxes.
+## Drawn as four cards round the middle (Antonio 2026-12-05), solid pixel icons.
 
 const SLOW_MO := 0.3             # game speed while the wheel is up (guess)
 const R_OUT := 66.0
@@ -153,63 +153,59 @@ func touch_tap(pos: Vector2) -> bool:
 
 
 # --- drawing (UIKit's fine units) ------------------------------------------------------------
+## Four cards round the middle, one per slot: the gun's solid pixel icon, its
+## name and rounds, and (keyboard) its number key in the corner. The one under
+## the pointer gets a yellow edge. No blur or shade behind.
+const CARD := Vector2(224, 164)
+const CARD_DIST := 196.0
+
+
 func _draw() -> void:
 	if player == null:
 		return
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	var size := UIKit.begin(self)
-	var K := UIKit.K
 	var c := size / 2.0
 	var a := _anim
-	UIKit.blob(self, c, Vector2(560, 560), 0.55 * a)
-	var r_out := R_OUT * K * (0.85 + 0.15 * a)
+	var k := 0.9 + 0.1 * a
 	for i in 4:
-		_draw_wedge(c, i, r_out, a)
-	# hub: the slot under the pointer
-	var hub := "" if _hover < 0 else str(_hover + 1)
-	if hub != "":
-		UIKit.text(self, Vector2(c.x, UIKit.mid(c.y, 44)), hub, 44, Color(UIKit.YEL, a), 0, 600)
-	var help := "MOVE THE MOUSE, LET GO OF Q" if not TouchControls.active else ("TAP A SLOT" if _touch_tapmode else "")
-	if help != "":
-		UIKit.text(self, Vector2(c.x, c.y + r_out + 60), help, 24, Color(1, 1, 1, 0.6 * a), 0, 600, 3)
-	# pointer: a small yellow dot on the inner ring
+		_draw_card(c + (DIRS[i] as Vector2) * CARD_DIST * k, i, a)
+	if TouchControls.active and _touch_tapmode:
+		UIKit.text(self, Vector2(c.x, c.y + CARD_DIST + CARD.y / 2.0 + 60), "TAP A SLOT", 24, Color(1, 1, 1, 0.8 * a), 0, 600, 3)
+	# pointer: a small yellow dot showing which way you're pushing
 	if _vec.length() >= DEADZONE and not _touch_tapmode:
-		UIKit.disc(self, c + _vec.normalized() * (R_IN * K + 14), 5.0, Color(UIKit.YEL, a))
+		UIKit.disc(self, c + _vec.normalized() * 70.0, 9.0, Color(0, 0, 0, 0.6 * a))
+		UIKit.disc(self, c + _vec.normalized() * 70.0, 6.0, Color(UIKit.YEL, a))
 	UIKit.end(self)
 
 
-func _draw_wedge(c: Vector2, i: int, r_out: float, a: float) -> void:
-	var K := UIKit.K
+func _draw_card(centre: Vector2, i: int, a: float) -> void:
 	var slot: Dictionary = player.weapons[i]
 	var usable: bool = player.slot_usable(i)
 	var sel := i == _hover
 	var cur: bool = i == player.current
-	var mid: float = (DIRS[i] as Vector2).angle()
-	var gap := 0.07
-	# a thin arc on the outside: yellow under the pointer, white for the gun in hand
-	var arc_col := UIKit.YEL if sel else Color(1, 1, 1, 0.55 if cur else 0.18)
-	draw_arc(c, r_out, mid - PI / 4 + gap, mid + PI / 4 - gap, 32, Color(arc_col, arc_col.a * a), 4.0 if sel else 2.5, true)
-	var centre := c + Vector2.from_angle(mid) * (R_IN * K + r_out) * 0.5
+	var r := Rect2(centre - CARD / 2.0, CARD)
+	var edge := Color(UIKit.YEL, a) if sel else Color(1, 1, 1, (0.5 if cur else 0.12) * a)
+	UIKit.rrect(self, r, 12.0, Color(UIKit.DARK, 0.86 * a), edge, 3.0 if sel else 2.0)
 	var data: Dictionary = slot.data
 	var name := "EMPTY" if data.is_empty() else str(data.name)
-	var col := Color(1, 1, 1, 0.92) if usable else Color(1, 1, 1, 0.35)
+	var col := Color(1, 1, 1, 0.95) if usable else Color(1, 1, 1, 0.35)
 	if sel:
 		col = UIKit.YEL
 	col.a *= a
 	var id: String = data.get("id", "")
-	if UIKit.has_icon(id):
-		UIKit.icon(self, id, centre - Vector2(0, 30), 64, col, 1.4)
-	UIKit.text(self, Vector2(centre.x, centre.y + 28), name, 28, col, 0, 600, 3)
+	if GunIcons.has(id):
+		GunIcons.draw(self, id, centre - Vector2(0, 34), 5.0, col)
+	UIKit.text(self, Vector2(centre.x, centre.y + 30), name, 30, col, 0, 600, 3)
 	var info := ""
 	if Weapons.is_gun(data):
 		info = "%d / %d" % [slot.mag, slot.reserve]
 	elif id == "medkit":
 		info = "%d LEFT" % slot.count
 	if info != "":
-		var ic := Color(1, 1, 1, 0.5 * a)
+		var ic := Color(1, 1, 1, 0.7 * a)
 		if id == "medkit" and slot.count == 0:
 			ic = Color(UIKit.RED, a)
-		UIKit.text(self, Vector2(centre.x, centre.y + 60), info, 24, ic, 0, 500, 1)
+		UIKit.text(self, Vector2(centre.x, centre.y + 62), info, 24, ic, 0, 500, 1)
 	if not TouchControls.active:
-		var kp := c + Vector2.from_angle(mid - PI / 4 + 0.32) * (r_out - 34)
-		UIKit.text(self, Vector2(kp.x, UIKit.mid(kp.y, 22)), str(i + 1), 22, Color(1, 1, 1, 0.45 * a), 0, 600)
+		UIKit.keycap(self, r.position - Vector2(12, 14), str(i + 1), 20, Color(1, 1, 1, a if usable else 0.35 * a), 32.0)

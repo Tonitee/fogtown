@@ -177,10 +177,11 @@ func _process(delta: float) -> void:
 			_food_latched = true
 		elif player.fullness >= player.MAX_FULLNESS:
 			_food_latched = false
-		var hp_low: bool = _hp_latched and not player.dead
-		var food_low: bool = _food_latched and not player.dead
-		_health_a = move_toward(_health_a, 1.0 if hp_low else 0.0, delta * 3.0)
-		_food_a = move_toward(_food_a, 1.0 if food_low else 0.0, delta * 3.0)
+		# the weapon wheel shows both, whatever they're at
+		var hp_low: bool = (_hp_latched or WeaponWheel.open) and not player.dead
+		var food_low: bool = (_food_latched or WeaponWheel.open) and not player.dead
+		_health_a = move_toward(_health_a, 1.0 if hp_low else 0.0, real * 3.0)
+		_food_a = move_toward(_food_a, 1.0 if food_low else 0.0, real * 3.0)
 		var slot: Dictionary = player.weapon()
 		var mag: float = slot.get("mag", 0)
 		if player.current != _shown_slot or mag < _shown_mag:
@@ -203,7 +204,6 @@ func _draw() -> void:
 		if not player.scoped() and player.vehicle == null and player.bike == null:
 			_draw_crosshair(size / 2.0)
 		_draw_arrows(size / 2.0)
-	_draw_corner_shade(size)
 	_draw_health(size)
 	if player.vehicle and player.is_seated():
 		_draw_speed(size)
@@ -270,20 +270,13 @@ func _screen(world: Vector3) -> Vector2:
 
 # --- crosshair & hit markers -------------------------------------------------
 func _draw_crosshair(c: Vector2) -> void:
-	var cam: Camera3D = player.camera()
-	var half_fov := deg_to_rad(cam.fov) * 0.5
-	var gap := clampf(tan(deg_to_rad(player.spread_deg)) / tan(half_fov) * c.y, 8.0, 160.0)
 	var aim: float = player.aim_t
 	# Only shown while aiming; it fades in as the camera moves to the shoulder.
 	var a := clampf((aim - 0.2) / 0.6, 0.0, 1.0)
 	if a > 0.0:
-		var col := Color(1, 1, 1, 0.9 * a)
-		var sh := Color(0, 0, 0, 0.45 * a)
-		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-			draw_line(c + d * gap + Vector2(1.5, 1.5), c + d * (gap + 16) + Vector2(1.5, 1.5), sh, 3.0, true)
-			draw_line(c + d * gap, c + d * (gap + 16), col, 2.5, true)
-		if aim > 0.5:
-			UIKit.disc(self, c, 2.5, col)
+		# just a dot (Antonio: like GTA), with a dark rim so it reads on anything
+		UIKit.disc(self, c, 6.5, Color(0, 0, 0, 0.6 * a))
+		UIKit.disc(self, c, 4.5, Color(1, 1, 1, 0.95 * a))
 	if _hit > 0.0:
 		var hc := UIKit.RED if _hit_kill else Color(1, 1, 1)
 		hc.a = clampf(_hit / 0.12, 0.0, 1.0)
@@ -332,22 +325,32 @@ func _draw_enemy_bars() -> void:
 		UIKit.bar(self, Rect2(p - Vector2(w / 2.0, 0), Vector2(w, 4)), e.health / e.max_health, UIKit.RED, Color(0, 0, 0, 0.45))
 
 
-## Soft shading in the corners where text sits, only while something shows there.
-func _draw_corner_shade(size: Vector2) -> void:
-	var bl := maxf(maxf(_health_a, _food_a), _cash_a)
-	if bl > 0.0:
-		UIKit.blob(self, Vector2(0, size.y), Vector2(520, 300), 0.4 * bl)
-	if not player.dead and (player.vehicle or player.bike or not (player.weapon().data as Dictionary).is_empty()):
-		UIKit.blob(self, size, Vector2(560, 320), 0.4)
-
-
 # --- health & hunger: only when low ---------------------------------------------
-## Bottom left, stacked: a thin line and the number, no icon. Hidden until it
+## Top left, stacked: a thin line and the number, no icon. Hidden until it
 ## drops to LOW_AT (health: or you get hit), then shown until it's back to
-## full; the line spans the full range, so what's left reads as "almost empty".
-## Health is red, fullness orange; both pulse gently.
-func _bottom_left_y(size: Vector2) -> float:
-	return size.y - 64.0
+## full (and always while the weapon wheel is open); the line spans the full
+## range, so what's left reads as "almost empty". Health is red, fullness
+## orange; both pulse gently. Everything sits along the top; the minimap is
+## bottom left, except on phones, where it stays top left and this moves right of it.
+const TOP_Y := 74.0
+const ROW := 34.0
+
+
+func _left_x() -> float:
+	return 300.0 if TouchControls.active else 64.0
+
+
+## Right edge for the ammo / speed corner (clear of the phone pause button).
+func _right_x(size: Vector2) -> float:
+	return size.x - (140.0 if TouchControls.active else 64.0)
+
+
+## Where the left stack (health, food, cash) ends, for what goes under it.
+func _left_stack_end() -> float:
+	var y := TOP_Y + ROW * (_health_a + _food_a)
+	if _cash_a > 0.0:
+		y += 58.0 * _cash_a
+	return y
 
 
 func _draw_health(size: Vector2) -> void:
@@ -356,10 +359,10 @@ func _draw_health(size: Vector2) -> void:
 	var max_hp: float = player.MAX_HEALTH
 	var pulse := 0.8 + 0.2 * sin(_t * 6.0)
 	var col := Color(UIKit.RED, _health_a * pulse)
-	var y := _bottom_left_y(size)
-	UIKit.bar(self, Rect2(64, y - 2, 220, 4), player.health / max_hp, col, Color(1, 1, 1, 0.16 * _health_a),
+	var y := TOP_Y
+	var x := _left_x()
+	UIKit.bar(self, Rect2(x, y - 2, 220, 4), player.health / max_hp, col, Color(1, 1, 1, 0.16 * _health_a),
 		_shown_health / max_hp, Color(0.55, 0.12, 0.1, _health_a))
-	UIKit.text(self, Vector2(300, UIKit.mid(y, 28)), "%d" % ceili(player.health), 28, col, -1, 600)
 
 
 func _draw_hunger(size: Vector2) -> void:
@@ -367,30 +370,30 @@ func _draw_hunger(size: Vector2) -> void:
 		return
 	var pulse := 0.8 + 0.2 * sin(_t * 4.0)
 	var col := Color(UIKit.FOOD, _food_a * pulse)
-	var y := _bottom_left_y(size) - roundf(34.0 * _health_a)     # sits above health when both show
-	UIKit.bar(self, Rect2(64, y - 2, 220, 4), player.fullness / player.MAX_FULLNESS, col, Color(1, 1, 1, 0.16 * _food_a))
-	UIKit.text(self, Vector2(300, UIKit.mid(y, 28)), "%d" % ceili(player.fullness), 28, col, -1, 600)
+	var y := TOP_Y + roundf(ROW * _health_a)     # sits under health when both show
+	var x := _left_x()
+	UIKit.bar(self, Rect2(x, y - 2, 220, 4), player.fullness / player.MAX_FULLNESS, col, Color(1, 1, 1, 0.16 * _food_a))
 
 
 # --- driving: speed in the corner where the ammo usually is -----------------
 func _speed_block(size: Vector2, speed: float, frac: float, gear: String) -> float:
 	var sp: Array = GameSettings.speed_text(speed)
-	var right := size.x - 64.0
-	var base := size.y - 52.0
+	var right := _right_x(size)
+	var base := 112.0
 	var w := UIKit.text(self, Vector2(right, base), sp[1].to_upper(), 26, UIKit.DIM, 1, 500, 2)
 	var w2 := UIKit.text(self, Vector2(right - w - 14, base + 2), sp[0], 76, Color(1, 1, 1, 0.94), 1, 600)
 	if gear != "":
 		UIKit.text(self, Vector2(right - w - 14 - w2 - 22, base), gear, 34, UIKit.YEL if gear == "R" else UIKit.DIM, 1, 600)
 	# a hairline that fills toward top speed
 	UIKit.bar(self, Rect2(right - 240, base + 18, 240, 3), frac, Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.16))
-	return base - 84.0
+	return base + 66.0
 
 
 func _draw_speed(size: Vector2) -> void:
 	var car: Car = player.vehicle
 	var gear := "R" if car.speed < -0.3 else ("N" if not car.engine_on else "D")
 	var y := _speed_block(size, car.speed, clampf(absf(car.speed) / car.top_speed, 0.0, 1.0), gear)
-	_draw_car_gauges(car, size.x - 64.0, y)
+	_draw_car_gauges(car, _right_x(size), y)
 
 
 ## On a bike: just the speed, the same way the car shows it.
@@ -409,7 +412,7 @@ func _draw_car_gauges(car: Car, right: float, y: float) -> void:
 	]
 	for i in rows.size():
 		var r: Array = rows[i]
-		var ry := y - i * 30.0
+		var ry := y + i * 30.0
 		var low: bool = r[2]
 		var col := Color(1, 1, 1, 0.8).lerp(UIKit.RED, blink) if low else Color(1, 1, 1, 0.8)
 		UIKit.text(self, Vector2(right - 196, UIKit.mid(ry, 22)), r[0], 22, UIKit.RED if low and blink > 0.5 else UIKit.DIM, 1, 600, 2)
@@ -417,40 +420,47 @@ func _draw_car_gauges(car: Car, right: float, y: float) -> void:
 
 
 # --- ammo: the selected weapon's icon and its round count ---------------------
+const AMMO_PX := 48
+
+
 func _draw_ammo(size: Vector2) -> void:
 	var slot: Dictionary = player.weapon()
 	var w: Dictionary = slot.data
 	if w.is_empty():
 		return
-	var right := size.x - 64.0
-	var base := size.y - 52.0
+	var right := _right_x(size)
+	var base := 112.0
 	var x := right
 	if Weapons.is_gun(w):
 		# No reload indicator: the count just fills back up.
 		var shown := int(_shown_mag)
-		x -= UIKit.text(self, Vector2(x, base), "%d" % slot.reserve, 34, UIKit.DIM, 1, 500)
-		x -= 10.0
-		x -= UIKit.text(self, Vector2(x, base), "/", 34, UIKit.FAINT, 1, 400)
-		x -= 10.0
-		x -= UIKit.text(self, Vector2(x, base + 2), "%d" % shown, 76, Color(1, 1, 1, 0.94) if shown > 0 else UIKit.RED, 1, 600)
+		# magazine and spare rounds the same size (Antonio 2026-12-05), spare dimmer
+		x -= UIKit.text(self, Vector2(x, base), "%d" % slot.reserve, AMMO_PX, Color(1, 1, 1, 0.6), 1, 600)
+		x -= 8.0
+		x -= UIKit.text(self, Vector2(x, base), "/", AMMO_PX, Color(1, 1, 1, 0.4), 1, 400)
+		x -= 8.0
+		x -= UIKit.text(self, Vector2(x, base), "%d" % shown, AMMO_PX, Color(1, 1, 1, 0.94) if shown > 0 else UIKit.RED, 1, 600)
 		if slot.mag == 0 and slot.reserve == 0 and player.reload_left <= 0.0:
 			UIKit.text(self, Vector2(size.x / 2.0, size.y / 2.0 + 110), "NO AMMO", 28, UIKit.RED, 0, 600, 3)
 	elif w.id == "medkit":
-		x -= UIKit.text(self, Vector2(x, base + 2), "%d" % slot.count, 76, Color(1, 1, 1, 0.94) if slot.count > 0 else UIKit.RED, 1, 600)
+		x -= UIKit.text(self, Vector2(x, base), "%d" % slot.count, AMMO_PX, Color(1, 1, 1, 0.94) if slot.count > 0 else UIKit.RED, 1, 600)
 	else:
 		x += 20.0                       # fists: just the icon
-	UIKit.icon(self, w.id, Vector2(x - 44, base - 26), 52, UIKit.TEXT, 1.4)
+	var cell := 4.0
+	GunIcons.draw(self, w.id, Vector2(x - 18 - GunIcons.size_of(w.id).x * cell / 2.0, base - AMMO_PX * 0.36), cell, UIKit.TEXT)
 
 
 # --- life sim: cash, fullness, hands, prompts, shop menu, subtitles --------------
 func _draw_life(size: Vector2) -> void:
 	_draw_hunger(size)
-	# Cash, bottom left, above whatever lines are showing.
+	# Cash, top left, under whatever lines are showing.
 	if _cash_a > 0.0:
-		var y := _bottom_left_y(size) - 34.0 * _health_a - 34.0 * _food_a
+		var y := TOP_Y + ROW * (_health_a + _food_a) - 10.0 + 44.0 * 0.72
 		var cash_col := Color(1, 1, 1, 0.9).lerp(UIKit.YEL, _cash_flash)
 		cash_col.a = _cash_a
-		UIKit.text(self, Vector2(64, y - 24 if (_health_a > 0.0 or _food_a > 0.0) else y + 14), "$%d" % player.cash, 44, cash_col, -1, 600)
+		# green dollar sign, white amount
+		var dx := UIKit.text(self, Vector2(_left_x(), y), "$", 44, Color(UIKit.CASH, _cash_a), -1, 600)
+		UIKit.text(self, Vector2(_left_x() + dx + 2, y), "%d" % player.cash, 44, cash_col, -1, 600)
 	if player.dead:
 		return
 	var cx := size.x / 2.0
@@ -464,11 +474,18 @@ func _draw_life(size: Vector2) -> void:
 			_prompt_row(cx, prompt_y, name, items)
 		else:
 			UIKit.text(self, Vector2(cx, UIKit.mid(prompt_y, 28)), name, 28, UIKit.TEXT, 0, 600, 2)
-	elif player.interact_target is WeaponPickup:
-		_draw_gun_card(size, player.interact_target, player.interact_text)
 	elif player.interact_text != "":
-		var kv := split_prompt(player.interact_text)
-		_prompt_row(cx, prompt_y, "", [[kv[0], kv[1]]] if not TouchControls.active else [["", kv[1]]])
+		# Attached to the thing you can use, over it; at the bottom when
+		# there's nothing to point at (driving, riding) or it's off screen.
+		var at := _prompt_anchor(size)
+		var on_object := at.x >= 0.0
+		if not on_object:
+			at = Vector2(cx, prompt_y)
+		if player.interact_target is WeaponPickup:
+			_draw_gun_card(at, player.interact_target, player.interact_text, on_object)
+		else:
+			var kv := split_prompt(player.interact_text)
+			_prompt_row(at.x, at.y, "", [[kv[0], kv[1]]] if not TouchControls.active else [["", kv[1]]])
 	if player.menu:
 		_draw_menu(size)
 	if _sub_t > 0.0:
@@ -527,18 +544,55 @@ func _prompt_row(cx: float, y: float, name: String, items: Array) -> void:
 		x += UIKit.text(self, Vector2(x, UIKit.mid(y, f)), it[1], f, UIKit.TEXT, -1, 600, 2, 0.5) + 30.0
 
 
-## Gun on the ground: its icon and name, and the action underneath
-## (E TAKE / E SWAP / E TAKE AMMO; no key on touch screens). No box.
-func _draw_gun_card(size: Vector2, pickup: WeaponPickup, prompt: String) -> void:
+## Screen point (fine units) just over the thing you can interact with, or
+## (-1, -1) when there's none, it's behind you or off screen.
+func _prompt_anchor(size: Vector2) -> Vector2:
+	var t := player.interact_target as Node3D
+	if t == null or player.vehicle or player.is_riding():
+		return Vector2(-1, -1)
+	var world := _anchor_world(t)
+	var cam: Camera3D = player.camera()
+	if cam.is_position_behind(world):
+		return Vector2(-1, -1)
+	var p := _screen(world)
+	if not Rect2(Vector2(120, 120), size - Vector2(240, 240)).has_point(p):
+		return Vector2(-1, -1)
+	return p
+
+
+## A point a little over the top of an interactable: its own interact_anchor()
+## if it has one, else the top of its meshes (measured once, kept as meta).
+static func _anchor_world(n: Node3D) -> Vector3:
+	if n.has_method("interact_anchor"):
+		return n.interact_anchor()
+	if not n.has_meta("ui_anchor_h"):
+		var top := -INF
+		for v in n.find_children("*", "VisualInstance3D", true, false):
+			var vi := v as VisualInstance3D
+			if not vi.visible:
+				continue
+			var ab: AABB = vi.global_transform * vi.get_aabb()
+			top = maxf(top, ab.end.y)
+		var h := clampf(top - n.global_position.y, 0.3, 2.2) if top > -INF else 1.0
+		n.set_meta("ui_anchor_h", h)
+	return n.global_position + Vector3(0, float(n.get_meta("ui_anchor_h")) + 0.15, 0)
+
+
+## Gun on the ground: its icon and name, and the action under them
+## (E TAKE / E SWAP / E TAKE AMMO; no key on touch screens), centred on `at`
+## (the row's middle), so it sits over the gun. No box.
+func _draw_gun_card(at: Vector2, pickup: WeaponPickup, prompt: String, _on_object := true) -> void:
 	var name: String = pickup.gun_name()
 	var action := "TAKE AMMO" if prompt.contains("AMMO") else ("SWAP" if prompt.contains("SWAP") else "TAKE")
-	var cx := size.x / 2.0
-	var y := size.y - 150.0
-	var nw := UIKit.width(name, 40, 600, 2)
-	var x := cx - (72.0 + 20.0 + nw) / 2.0
-	UIKit.icon(self, pickup.gun_id, Vector2(x + 36, y - 14), 72, UIKit.TEXT, 1.3)
-	UIKit.text(self, Vector2(x + 92, y), name, 40, Color(1, 1, 1, 0.95), -1, 600, 2, 0.6)
-	_prompt_row(cx, y + 46, "", [["E" if not TouchControls.active else "", action]])
+	var cx := at.x
+	var y := at.y - 50.0
+	var cell := 4.0
+	var iw := GunIcons.size_of(pickup.gun_id).x * cell
+	var nw := UIKit.width(name, 36, 600, 2)
+	var x := cx - (iw + 18.0 + nw) / 2.0
+	GunIcons.draw(self, pickup.gun_id, Vector2(x + iw / 2.0, y - 12), cell, UIKit.TEXT)
+	UIKit.text(self, Vector2(x + iw + 18.0, y), name, 36, Color(1, 1, 1, 0.95), -1, 600, 2, 0.6)
+	_prompt_row(cx, at.y, "", [["E" if not TouchControls.active else "", action]])
 
 
 ## A shop or job board, right of centre: one line per entry, greyed out when
@@ -589,8 +643,8 @@ func _draw_jobs(size: Vector2) -> void:
 	if jobs == null or player.dead:
 		return
 	var active := jobs.active_jobs()
-	var y := 88.0
-	var x := 300.0     # right of the minimap
+	var y := _left_stack_end() + 40.0
+	var x := _left_x()
 	for j in active:
 		var line := jobs.tracker_line(j)
 		UIKit.disc(self, Vector2(x + 5, y - 10), 5.0, UIKit.YEL)
@@ -634,15 +688,20 @@ func _draw_waypoint(size: Vector2, pos: Vector3, label: String, tint: Color) -> 
 
 
 # --- kill feed / messages ------------------------------------------------------
+## Under the ammo or speed corner, top right: FPS, kills, stat-up cards.
+func _right_column_y() -> float:
+	if player.vehicle and player.is_seated():
+		return 268.0                  # under the speed and the gas / car lines
+	return 176.0
 func _draw_feed(size: Vector2) -> void:
-	var top := 70.0
+	var top := _right_column_y()
 	if GameSettings.show_fps:
 		var fps := "%d FPS" % _fps
 		var fc := Color(1, 1, 1, 0.8) if _fps >= 55 else (UIKit.YEL if _fps >= 30 else UIKit.RED)
-		UIKit.text(self, Vector2(size.x - 64, top), fps, 24, fc, 1, 600, 2)
+		UIKit.text(self, Vector2(_right_x(size), top), fps, 24, fc, 1, 600, 2)
 		top += 34.0
 	if _kills_a > 0.0:
-		UIKit.text(self, Vector2(size.x - 64, top), "KILLS  %d" % _kills, 24, Color(1, 1, 1, 0.82 * _kills_a), 1, 600, 2)
+		UIKit.text(self, Vector2(_right_x(size), top), "KILLS  %d" % _kills, 24, Color(1, 1, 1, 0.82 * _kills_a), 1, 600, 2)
 	var y := 190.0
 	for f in _feed:
 		var col: Color = UIKit.RED if f.color == COL_RED else Color(1, 1, 1, 0.92)
@@ -661,9 +720,9 @@ func _draw_stat_card(size: Vector2) -> void:
 	var age := STAT_CARD_TIME - float(c.t)
 	var a := clampf(age * 4.0, 0.0, 1.0) * clampf(float(c.t) * 2.5, 0.0, 1.0)
 	var w := 360.0
-	var right := size.x - 64.0
+	var right := _right_x(size)
 	var x := right - w + (1.0 - smoothstep(0.0, 0.3, age)) * 40.0     # slides in from the right
-	var y := 170.0
+	var y := _right_column_y() + 34.0 * (int(GameSettings.show_fps) + int(_kills_a > 0.0)) + 40.0
 	var info: Dictionary = Stats.INFO[c.stat]
 	UIKit.text(self, Vector2(x, y), info.name, 30, Color(1, 1, 1, 0.92 * a), -1, 600, 3)
 	# the number rolls: the old one slides up and out, the new one up and in
