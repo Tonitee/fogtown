@@ -6,31 +6,14 @@ extends Control
 ## down while it's open.
 ## Touch: hold the GUN button and slide the thumb toward a slot, or tap the
 ## button to open the wheel and tap a slot (tap the middle to close).
-## Drawn by hand in the HUD's pixel style at 480x270.
+## Drawn in the clean style: thin ring segments, line icons, no boxes.
 
 const SLOW_MO := 0.3             # game speed while the wheel is up (guess)
 const R_OUT := 66.0
 const R_IN := 20.0
 const DEADZONE := 10.0           # mouse / thumb travel before a slot lights up
-const COL_TEXT := Color(0.92, 0.89, 0.8)
-const COL_DIM := Color(0.6, 0.58, 0.52)
-const COL_WARN := Color(0.95, 0.75, 0.25)
-const COL_RED := Color(0.9, 0.18, 0.15)
-const COL_PANEL := Color(0.05, 0.05, 0.06, 0.72)
-const COL_SEL := Color(0.45, 0.33, 0.08, 0.85)
-
 ## Directions of the slots on screen, in slot order (top, right, bottom, left).
 const DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
-
-## Small pixel icons, [x, y, w, h] rects in a 24x10 box (centre 12,5).
-const ICONS := {
-	"pistol": [[6, 2, 12, 3], [7, 5, 4, 5], [16, 1, 2, 1]],
-	"shotgun": [[1, 3, 4, 4], [5, 3, 18, 2], [11, 5, 6, 2], [4, 5, 3, 3]],
-	"smg": [[5, 2, 13, 4], [18, 3, 3, 2], [8, 6, 3, 4], [12, 6, 2, 3], [2, 2, 3, 1], [2, 2, 1, 4]],
-	"sniper": [[0, 4, 6, 4], [6, 4, 8, 2], [14, 4, 10, 1], [7, 1, 8, 2], [8, 3, 1, 1], [13, 3, 1, 1], [9, 6, 2, 2]],
-	"medkit": [[6, 1, 12, 9], [11, 3, 2, 5], [9, 4, 6, 3]],
-	"fists": [[7, 2, 10, 7], [7, 1, 2, 1], [10, 1, 2, 1], [13, 1, 2, 1], [5, 4, 2, 4]],
-}
 
 static var open := false
 
@@ -169,78 +152,64 @@ func touch_tap(pos: Vector2) -> bool:
 	return true
 
 
-# --- drawing ---------------------------------------------------------------------------------
+# --- drawing (UIKit's fine units) ------------------------------------------------------------
 func _draw() -> void:
 	if player == null:
 		return
-	var size := get_viewport_rect().size
-	var c := (size / 2.0).round()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	var size := UIKit.begin(self)
+	var K := UIKit.K
+	var c := size / 2.0
 	var a := _anim
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.35 * a))
-	var r_out := R_OUT * (0.85 + 0.15 * a)
+	UIKit.blob(self, c, Vector2(560, 560), 0.55 * a)
+	var r_out := R_OUT * K * (0.85 + 0.15 * a)
 	for i in 4:
 		_draw_wedge(c, i, r_out, a)
-	# Hub: what's under the cursor.
-	draw_circle(c, R_IN - 2, Color(COL_PANEL, COL_PANEL.a * a), true, -1.0, false)
-	draw_arc(c, R_IN - 2, 0.0, TAU, 32, Color(COL_DIM, 0.6 * a), 1.0, false)
-	var hub := "PICK" if _hover < 0 else str(_hover + 1)
-	PixelFont.draw_centered(self, hub, c.x, c.y - 2, Color(COL_WARN if _hover >= 0 else COL_DIM, a))
-	if not TouchControls.active:
-		PixelFont.draw_centered(self, "MOVE MOUSE, LET GO OF Q", c.x, c.y + r_out + 8, Color(COL_DIM, 0.8 * a))
-	elif _touch_tapmode:
-		PixelFont.draw_centered(self, "TAP A SLOT", c.x, c.y + r_out + 8, Color(COL_DIM, 0.8 * a))
-	# Pointer
+	# hub: the slot under the pointer
+	var hub := "" if _hover < 0 else str(_hover + 1)
+	if hub != "":
+		UIKit.text(self, Vector2(c.x, UIKit.mid(c.y, 44)), hub, 44, Color(UIKit.YEL, a), 0, 600)
+	var help := "MOVE THE MOUSE, LET GO OF Q" if not TouchControls.active else ("TAP A SLOT" if _touch_tapmode else "")
+	if help != "":
+		UIKit.text(self, Vector2(c.x, c.y + r_out + 60), help, 24, Color(1, 1, 1, 0.6 * a), 0, 600, 3)
+	# pointer: a small yellow dot on the inner ring
 	if _vec.length() >= DEADZONE and not _touch_tapmode:
-		var p := c + _vec.normalized() * (R_IN + 4)
-		draw_rect(Rect2(p.round() - Vector2(1, 1), Vector2(3, 3)), Color(COL_WARN, a))
+		UIKit.disc(self, c + _vec.normalized() * (R_IN * K + 14), 5.0, Color(UIKit.YEL, a))
+	UIKit.end(self)
 
 
 func _draw_wedge(c: Vector2, i: int, r_out: float, a: float) -> void:
+	var K := UIKit.K
 	var slot: Dictionary = player.weapons[i]
 	var usable: bool = player.slot_usable(i)
 	var sel := i == _hover
 	var cur: bool = i == player.current
 	var mid: float = (DIRS[i] as Vector2).angle()
-	var gap := 0.06
-	var pts := PackedVector2Array()
-	var steps := 10
-	for s in steps + 1:
-		var ang := mid - PI / 4 + gap + (PI / 2 - 2 * gap) * s / steps
-		pts.append(c + Vector2.from_angle(ang) * r_out)
-	for s in steps + 1:
-		var ang := mid + PI / 4 - gap - (PI / 2 - 2 * gap) * s / steps
-		pts.append(c + Vector2.from_angle(ang) * R_IN)
-	var fill := COL_SEL if sel else COL_PANEL
-	draw_colored_polygon(pts, Color(fill, fill.a * a))
-	var edge := COL_WARN if sel else (COL_TEXT if cur else COL_DIM)
-	var closed := pts.duplicate()
-	closed.append(pts[0])
-	draw_polyline(closed, Color(edge, (0.9 if sel or cur else 0.45) * a), 1.0)
-
-	var centre := (c + Vector2.from_angle(mid) * (R_IN + r_out) * 0.5).round()
+	var gap := 0.07
+	# a thin arc on the outside: yellow under the pointer, white for the gun in hand
+	var arc_col := UIKit.YEL if sel else Color(1, 1, 1, 0.55 if cur else 0.18)
+	draw_arc(c, r_out, mid - PI / 4 + gap, mid + PI / 4 - gap, 32, Color(arc_col, arc_col.a * a), 4.0 if sel else 2.5, true)
+	var centre := c + Vector2.from_angle(mid) * (R_IN * K + r_out) * 0.5
 	var data: Dictionary = slot.data
 	var name := "EMPTY" if data.is_empty() else str(data.name)
-	var col := COL_TEXT if usable else COL_DIM
+	var col := Color(1, 1, 1, 0.92) if usable else Color(1, 1, 1, 0.35)
 	if sel:
-		col = COL_WARN
-	col.a *= a if usable else 0.6 * a
+		col = UIKit.YEL
+	col.a *= a
 	var id: String = data.get("id", "")
-	if ICONS.has(id):
-		for rr in ICONS[id]:
-			var r := Rect2(centre + Vector2(rr[0] - 12, rr[1] - 13), Vector2(rr[2], rr[3]))
-			draw_rect(r, col)
-	PixelFont.draw_centered(self, name, centre.x, centre.y + 1, col)
+	if UIKit.has_icon(id):
+		UIKit.icon(self, id, centre - Vector2(0, 30), 64, col, 1.4)
+	UIKit.text(self, Vector2(centre.x, centre.y + 28), name, 28, col, 0, 600, 3)
 	var info := ""
 	if Weapons.is_gun(data):
-		info = "%d/%d" % [slot.mag, slot.reserve]
+		info = "%d / %d" % [slot.mag, slot.reserve]
 	elif id == "medkit":
-		info = "X%d" % slot.count
+		info = "%d LEFT" % slot.count
 	if info != "":
-		var ic := Color(COL_DIM, col.a)
+		var ic := Color(1, 1, 1, 0.5 * a)
 		if id == "medkit" and slot.count == 0:
-			ic = Color(COL_RED, col.a)
-		PixelFont.draw_centered(self, info, centre.x, centre.y + 8, ic)
-	# Number key in the outer corner of the wedge.
+			ic = Color(UIKit.RED, a)
+		UIKit.text(self, Vector2(centre.x, centre.y + 60), info, 24, ic, 0, 500, 1)
 	if not TouchControls.active:
-		var kp := (c + Vector2.from_angle(mid - PI / 4 + 0.3) * (r_out - 9)).round()
-		PixelFont.draw_centered(self, str(i + 1), kp.x, kp.y - 2, Color(COL_DIM, 0.8 * a))
+		var kp := c + Vector2.from_angle(mid - PI / 4 + 0.32) * (r_out - 34)
+		UIKit.text(self, Vector2(kp.x, UIKit.mid(kp.y, 22)), str(i + 1), 22, Color(1, 1, 1, 0.45 * a), 0, 600)

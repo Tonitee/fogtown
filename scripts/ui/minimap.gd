@@ -7,10 +7,10 @@ extends Control
 ## when they're off the map. A tap on it opens the full map on phones.
 
 const MAP_SHADER := preload("res://shaders/psx_map.gdshader")
-const RADIUS := 31.0
-const CENTER := Vector2(6 + 32, 6 + 32)     # HUD pixels
-const ZOOM_FOOT := 1.0                       # HUD pixels per metre
-const ZOOM_FAST := 0.5
+const RADIUS := 28.0
+const CENTER := Vector2(37.5, 37.5)         # HUD pixels
+const ZOOM_FOOT := 0.8                       # HUD pixels per metre
+const ZOOM_FAST := 0.4
 const COL_TEXT := Color(0.92, 0.89, 0.8)
 const COL_DIM := Color(0.6, 0.58, 0.52)
 const COL_WARN := Color(0.95, 0.75, 0.25)
@@ -41,6 +41,7 @@ func _ready() -> void:
 	_map.position = Vector2.ONE
 	_map.size = Vector2(RADIUS * 2, RADIUS * 2)
 	add_child(_map)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_overlay = Control.new()
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.size = size
@@ -115,66 +116,69 @@ func _to_screen(world: Vector2) -> Vector2:
 
 
 func _draw() -> void:
-	# frame: dark ring with a lighter inner edge
-	var c := Vector2(RADIUS + 1, RADIUS + 1)
-	draw_circle(c, RADIUS + 1.5, Color(0.02, 0.02, 0.03, 0.85), true, -1.0, false)
+	pass       # no frame: the map fades out at its rim
 
 
+## Everything on top of the map, in UIKit's fine units.
 func _draw_overlay() -> void:
 	var o := _overlay
-	var c := Vector2(RADIUS + 1, RADIUS + 1)
-	var inner := RADIUS - 4.0
+	UIKit.begin(o)
+	var K := UIKit.K
+	var c := Vector2(RADIUS + 1, RADIUS + 1) * K
+	var R := RADIUS * K
+	var inner := R - 18.0
+	var to := func(w: Vector2) -> Vector2: return c + _to_screen(w) * K
 	# your route, under everything else
-	CityMap.draw_route(o, func(w: Vector2) -> Vector2: return c + _to_screen(w), c, RADIUS - 2.0)
+	CityMap.draw_route_line(o, to, c, R - 8.0, 5.0)
 	# key places
 	for s in CityMap.spots:
-		var p := _to_screen(s.pos)
+		var p := _to_screen(s.pos) * K
 		if p.length() <= inner:
-			CityMap.draw_icon(o, s.kind, c + p)
+			UIKit.spot(o, s.kind, c + p, 13.0)
 		elif s.kind == "home":
-			CityMap.draw_icon(o, s.kind, c + p.normalized() * inner, 0.85)
-	# cars
+			UIKit.spot(o, s.kind, c + p.normalized() * inner, 13.0, 0.85)
+	# cars: small dim boxes along their heading
 	for car in get_tree().get_nodes_in_group("cars"):
-		var p := _to_screen(_xz(car.global_position))
-		if p.length() > RADIUS - 2.0:
+		if car == player.vehicle:
+			continue    # you're the arrow
+		var p := _to_screen(_xz(car.global_position)) * K
+		if p.length() > R - 8.0:
 			continue
 		var f3: Vector3 = car.global_basis.z     # cars drive along +Z
-		var f := _rot_dir(Vector2(f3.x, f3.z))
-		var mine: bool = car == player.vehicle
-		if mine:
-			continue    # you're the arrow
-		var col := COL_DIM if not car.get("wrecked") else Color(0.25, 0.22, 0.2)
-		CityMap.draw_car(o, c + p, f, col, _zoom)
+		var f := _rot_dir(Vector2(f3.x, f3.z)).normalized()
+		var r := Vector2(-f.y, f.x)
+		var L := 9.0 * _zoom / ZOOM_FOOT
+		var W := 4.5 * _zoom / ZOOM_FOOT
+		var col := Color(1, 1, 1, 0.35) if not car.get("wrecked") else Color(1, 1, 1, 0.15)
+		o.draw_colored_polygon(PackedVector2Array([c + p + f * L + r * W, c + p + f * L - r * W, c + p - f * L - r * W, c + p - f * L + r * W]), col)
 	# enemies close by
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if e.dead:
 			continue
-		var p := _to_screen(_xz(e.global_position))
-		if p.length() > RADIUS - 2.0:
+		var p := _to_screen(_xz(e.global_position)) * K
+		if p.length() > R - 8.0:
 			continue
-		CityMap.draw_blip(o, c + p, COL_SPIRIT if e is Yurei else COL_ENEMY)
+		UIKit.disc(o, c + p, 5.0, UIKit.SPIRIT if e is Yurei else UIKit.RED)
 	# your marker, stuck to the rim when far
 	if CityMap.has_waypoint():
-		var p := _to_screen(CityMap.waypoint)
-		CityMap.draw_icon(o, "mark", c + (p if p.length() <= inner else p.normalized() * inner))
+		var p := _to_screen(CityMap.waypoint) * K
+		UIKit.spot(o, "mark", c + (p if p.length() <= inner else p.normalized() * inner), 13.0)
 	# job targets, stuck to the rim when far
 	var jobs := get_tree().get_first_node_in_group("daily_jobs") as DailyJobs
 	if jobs:
 		for wp in jobs.waypoints():
-			var p := _to_screen(_xz(wp.pos))
+			var p := _to_screen(_xz(wp.pos)) * K
 			if p.length() > inner:
 				p = p.normalized() * inner
-			CityMap.draw_diamond(o, c + p, Color(COL_CASH, 0.75 + 0.25 * sin(_t * 4.0)))
+			UIKit.disc(o, c + p, 12.0, Color(UIKit.DARK, 0.85))
+			UIKit.icon(o, "pin", c + p, 18.0, Color(UIKit.YEL, 0.75 + 0.25 * sin(_t * 4.0)), 1.9)
 	# you
-	CityMap.draw_arrow(o, c, _rot_dir(Minimap.facing(player)), COL_WARN)
-	# north marker on the rim
-	var n := c + _rot_dir(Vector2(0, -1)) * (RADIUS - 0.5)
-	o.draw_rect(Rect2((n - Vector2(3, 3)).round(), Vector2(7, 7)), Color(0.02, 0.02, 0.03, 0.9))
-	PixelFont.draw(o, "N", (n - Vector2(1, 2)).round(), COL_TEXT, 1, false)
-	o.draw_arc(c, RADIUS, 0.0, TAU, 64, Color(COL_DIM, 0.8), 1.0, false)
-	# how to open the big map
-	var hint := "MAP" if TouchControls.active else "TAB MAP"
-	PixelFont.draw_centered(o, hint, c.x, c.y + RADIUS + 3, Color(COL_DIM, 0.7))
+	UIKit.arrow(o, c, 11.0, UIKit.YEL, _rot_dir(Minimap.facing(player)))
+	# a faint rim and north
+	UIKit.ring(o, c, R - 1.0, Color(1, 1, 1, 0.22), 1.5)
+	var n := c + _rot_dir(Vector2(0, -1)).normalized() * (R + 16.0)
+	UIKit.text(o, Vector2(n.x, UIKit.mid(n.y, 20)), "N", 20, Color(1, 1, 1, 0.85), 0, 600)
+	UIKit.end(o)
 
 
 ## A world direction turned into the minimap's screen space.

@@ -45,7 +45,7 @@ static var labels: Array = []         # [{text, pos: Vector2}]
 
 ## The player's own marker (world x/z, INF when none) and the route to it:
 ## world x/z points along streets and paths, from the player to the marker.
-const COL_MARK := Color8(236, 110, 190)
+const COL_MARK := Color8(242, 193, 78)       # your marker: the UI's one accent
 const ARRIVE := 6.0                   # metres: close enough, marker goes away
 ## Path cost per kind: roads first, then pavements, then dirt lots.
 const STEP_COST := {DECK: 1.6, LOT: 2.6, PAVING: 1.6, ROAD: 1.0, TREE: 2.0}
@@ -382,6 +382,32 @@ static func draw_route(ci: CanvasItem, xf: Callable, clip_center := Vector2.INF,
 				ci.draw_rect(Rect2(p, Vector2(width, width)), col)
 			t += gap
 		t -= seg
+
+
+## The route as a smooth yellow line (clean UI). xf maps world x/z to the
+## canvas; points farther than clip_r from clip_center are left out.
+static func draw_route_line(ci: CanvasItem, xf: Callable, clip_center := Vector2.INF, clip_r := 0.0, width := 6.0) -> void:
+	if route.size() < 2:
+		return
+	var runs: Array = []
+	var cur := PackedVector2Array()
+	for i in route.size() - 1:
+		var a: Vector2 = xf.call(route[i])
+		var b: Vector2 = xf.call(route[i + 1])
+		var n := maxi(1, ceili(a.distance_to(b) / 6.0))
+		for j in n + (1 if i == route.size() - 2 else 0):
+			var p := a.lerp(b, float(j) / n)
+			if clip_center == Vector2.INF or p.distance_to(clip_center) <= clip_r:
+				cur.append(p)
+			elif cur.size() > 0:
+				runs.append(cur)
+				cur = PackedVector2Array()
+	if cur.size() > 0:
+		runs.append(cur)
+	for r in runs:
+		if r.size() > 1:
+			ci.draw_polyline(r, Color(0, 0, 0, 0.45), width + 4.0, true)
+			ci.draw_polyline(r, Color(COL_MARK, 0.95), width, true)
 
 
 # --- drawing helpers shared by the minimap and the map screen ----------------------
