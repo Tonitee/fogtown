@@ -16,6 +16,7 @@ const FAINT := Color(1, 1, 1, 0.3)
 const YEL := Color8(242, 193, 78)
 const RED := Color8(230, 72, 60)
 const FOOD := Color8(230, 160, 70)
+const CASH := Color8(98, 196, 92)
 const SPIRIT := Color8(150, 215, 230)
 const DARK := Color(0.047, 0.055, 0.067)
 

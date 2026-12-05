@@ -363,7 +363,6 @@ func _draw_health(size: Vector2) -> void:
 	var x := _left_x()
 	UIKit.bar(self, Rect2(x, y - 2, 220, 4), player.health / max_hp, col, Color(1, 1, 1, 0.16 * _health_a),
 		_shown_health / max_hp, Color(0.55, 0.12, 0.1, _health_a))
-	UIKit.text(self, Vector2(x + 236, UIKit.mid(y, 28)), "%d" % ceili(player.health), 28, col, -1, 600)
 
 
 func _draw_hunger(size: Vector2) -> void:
@@ -374,7 +373,6 @@ func _draw_hunger(size: Vector2) -> void:
 	var y := TOP_Y + roundf(ROW * _health_a)     # sits under health when both show
 	var x := _left_x()
 	UIKit.bar(self, Rect2(x, y - 2, 220, 4), player.fullness / player.MAX_FULLNESS, col, Color(1, 1, 1, 0.16 * _food_a))
-	UIKit.text(self, Vector2(x + 236, UIKit.mid(y, 28)), "%d" % ceili(player.fullness), 28, col, -1, 600)
 
 
 # --- driving: speed in the corner where the ammo usually is -----------------
@@ -422,6 +420,9 @@ func _draw_car_gauges(car: Car, right: float, y: float) -> void:
 
 
 # --- ammo: the selected weapon's icon and its round count ---------------------
+const AMMO_PX := 48
+
+
 func _draw_ammo(size: Vector2) -> void:
 	var slot: Dictionary = player.weapon()
 	var w: Dictionary = slot.data
@@ -433,19 +434,20 @@ func _draw_ammo(size: Vector2) -> void:
 	if Weapons.is_gun(w):
 		# No reload indicator: the count just fills back up.
 		var shown := int(_shown_mag)
-		x -= UIKit.text(self, Vector2(x, base), "%d" % slot.reserve, 34, UIKit.DIM, 1, 500)
-		x -= 10.0
-		x -= UIKit.text(self, Vector2(x, base), "/", 34, UIKit.FAINT, 1, 400)
-		x -= 10.0
-		x -= UIKit.text(self, Vector2(x, base + 2), "%d" % shown, 76, Color(1, 1, 1, 0.94) if shown > 0 else UIKit.RED, 1, 600)
+		# magazine and spare rounds the same size (Antonio 2026-12-05), spare dimmer
+		x -= UIKit.text(self, Vector2(x, base), "%d" % slot.reserve, AMMO_PX, Color(1, 1, 1, 0.6), 1, 600)
+		x -= 8.0
+		x -= UIKit.text(self, Vector2(x, base), "/", AMMO_PX, Color(1, 1, 1, 0.4), 1, 400)
+		x -= 8.0
+		x -= UIKit.text(self, Vector2(x, base), "%d" % shown, AMMO_PX, Color(1, 1, 1, 0.94) if shown > 0 else UIKit.RED, 1, 600)
 		if slot.mag == 0 and slot.reserve == 0 and player.reload_left <= 0.0:
 			UIKit.text(self, Vector2(size.x / 2.0, size.y / 2.0 + 110), "NO AMMO", 28, UIKit.RED, 0, 600, 3)
 	elif w.id == "medkit":
-		x -= UIKit.text(self, Vector2(x, base + 2), "%d" % slot.count, 76, Color(1, 1, 1, 0.94) if slot.count > 0 else UIKit.RED, 1, 600)
+		x -= UIKit.text(self, Vector2(x, base), "%d" % slot.count, AMMO_PX, Color(1, 1, 1, 0.94) if slot.count > 0 else UIKit.RED, 1, 600)
 	else:
 		x += 20.0                       # fists: just the icon
 	var cell := 4.0
-	GunIcons.draw(self, w.id, Vector2(x - 20 - GunIcons.size_of(w.id).x * cell / 2.0, base - 28), cell, UIKit.TEXT)
+	GunIcons.draw(self, w.id, Vector2(x - 18 - GunIcons.size_of(w.id).x * cell / 2.0, base - AMMO_PX * 0.36), cell, UIKit.TEXT)
 
 
 # --- life sim: cash, fullness, hands, prompts, shop menu, subtitles --------------
@@ -456,7 +458,9 @@ func _draw_life(size: Vector2) -> void:
 		var y := TOP_Y + ROW * (_health_a + _food_a) - 10.0 + 44.0 * 0.72
 		var cash_col := Color(1, 1, 1, 0.9).lerp(UIKit.YEL, _cash_flash)
 		cash_col.a = _cash_a
-		UIKit.text(self, Vector2(_left_x(), y), "$%d" % player.cash, 44, cash_col, -1, 600)
+		# green dollar sign, white amount
+		var dx := UIKit.text(self, Vector2(_left_x(), y), "$", 44, Color(UIKit.CASH, _cash_a), -1, 600)
+		UIKit.text(self, Vector2(_left_x() + dx + 2, y), "%d" % player.cash, 44, cash_col, -1, 600)
 	if player.dead:
 		return
 	var cx := size.x / 2.0
