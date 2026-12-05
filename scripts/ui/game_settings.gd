@@ -9,7 +9,7 @@ static var invert_y := false
 static var volume := 0.8              # 0 to 1, master bus
 ## On-foot movement style being compared (scripts/player.gd):
 ## 0 responsive, 1 planted, 2 fluid. F7 cycles it in game.
-const MOVE_STYLES := ["A RESPONSIVE", "B PLANTED", "C FLUID"]
+const MOVE_STYLES := ["A QUICK", "B PLANTED", "C FLUID"]
 static var movement := 0
 static var effects := 1.0             # 0 to 1, sound effects bus
 static var ambience := 0.8            # 0 to 1, city background bus
