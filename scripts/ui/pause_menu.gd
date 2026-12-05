@@ -220,6 +220,8 @@ func _change(id: String, dir: int) -> void:
 			GameSettings.volume = clampf(snappedf(GameSettings.volume + dir * 0.1, 0.1), 0.0, 1.0)
 			GameSettings.apply()
 			Sfx.play(self, "click")
+		"movement":
+			GameSettings.movement = posmod(GameSettings.movement + dir, 3)
 		"effects":
 			GameSettings.effects = clampf(snappedf(GameSettings.effects + dir * 0.1, 0.1), 0.0, 1.0)
 			GameSettings.apply()
@@ -293,6 +295,7 @@ func _draw() -> void:
 				["ambience", "AMBIENCE", "%d%%" % roundi(GameSettings.ambience * 100)],
 				["units", "SPEED UNITS", "KM/H" if GameSettings.speed_kmh else "MPH"],
 				["fps", "SHOW FPS", "ON" if GameSettings.show_fps else "OFF"],
+				["movement", "MOVEMENT", GameSettings.MOVE_STYLES[GameSettings.movement]],
 			]
 			if GameSettings.fullscreen_available():
 				rows.append(["fullscreen", "FULLSCREEN", "ON" if GameSettings.is_fullscreen() else "OFF"])
@@ -312,7 +315,7 @@ func _draw() -> void:
 				["RIGHT MOUSE", "AIM (HOLD OR TAP) / DROP FOOD"], ["LEFT MOUSE", "SHOOT / EAT FOOD"], ["R", "RELOAD"],
 				["Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
 				["E", "TALK / ORDER / PICK UP / CAR / BIKE"], ["G", "DROP FOOD OR GUN"],
-				["ESC / TAB", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"],
+				["ESC / TAB", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"], ["F7", "MOVEMENT STYLE"],
 			]
 			var per := ceili(lines.size() / 2.0)
 			var step := minf(52.0, (size.y - y - 260.0) / per)
