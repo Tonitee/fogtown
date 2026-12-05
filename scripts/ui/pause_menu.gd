@@ -315,7 +315,7 @@ func _draw() -> void:
 				["RIGHT MOUSE", "AIM (HOLD OR TAP) / DROP FOOD"], ["LEFT MOUSE", "SHOOT / EAT FOOD"], ["R", "RELOAD"],
 				["Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
 				["E", "TALK / ORDER / PICK UP / CAR / BIKE"], ["G", "DROP FOOD OR GUN"],
-				["ESC / TAB", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"], ["F7", "MOVEMENT STYLE"],
+				["ESC / TAB", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"], ["F7", "MOVEMENT STYLE (A / B / C)"],
 			]
 			var per := ceili(lines.size() / 2.0)
 			var step := minf(52.0, (size.y - y - 260.0) / per)

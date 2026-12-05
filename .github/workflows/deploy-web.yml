@@ -58,24 +58,6 @@ jobs:
           touch build/web/.nojekyll
           ls -la build/web
 
-      # TEMPORARY: also publish the movement-styles test branch (PR #36) at
-      # /preview/ so it can be played before merging. Remove once picked.
-      - name: Check out the preview branch
-        uses: actions/checkout@v4
-        with:
-          ref: claude/project-thread-gfr6gf
-          path: preview_src
-
-      - name: Export preview build to /preview/
-        run: |
-          set -euo pipefail
-          GODOT=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64
-          mkdir -p build/web/preview
-          cd preview_src
-          "$GODOT" --headless --import || true
-          "$GODOT" --headless --export-release "Web" ../build/web/preview/index.html
-          test -f ../build/web/preview/index.html
-
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
