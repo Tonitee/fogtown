@@ -1640,6 +1640,75 @@ func exit_vehicle() -> void:
 		_restore_on_foot())
 
 
+# --- bed (scripts/world/bed.gd) -----------------------------------------------
+const BED_IN_TIME := 4.2         # length of "bed_in" (tools/hero/build_hero.py)
+var _bed_slot := -1              # weapon slot to take back out after getting up
+var _bed_tween: Tween
+
+
+## Walks to `stand` (the spot by the bed, world space), turns his back to
+## the bed (facing `yaw`), sits on the edge and lies down; ends asleep
+## ("sleep" loop). Returns how long it takes, or -1 if he can't now.
+func bed_lie_down(stand: Vector3, yaw: float) -> float:
+	if vehicle or bike or _transition or dead or hands.holding():
+		return -1.0
+	_transition = true
+	_cancel_reload()
+	_aim_toggled = false
+	_aim_held = false
+	_fire_queued = 0.0
+	_fire_held = false
+	_bed_slot = current
+	_select(Weapons.SLOT_FISTS)
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	if crouching:
+		_set_crouch(false)
+	var to := stand - global_position
+	to.y = 0.0
+	var walk := to.length() / WALK_SPEED
+	var tw := create_tween()
+	_bed_tween = tw
+	if walk > 0.05:
+		tw.tween_callback(func():
+			_anim.play(_gait_anim("walk"), 0.2)
+			_anim.speed_scale = 1.0)
+		tw.parallel().tween_property(_visual, "rotation:y", _near_angle(atan2(-to.x, -to.z)), 0.25)
+		tw.parallel().tween_property(self, "global_position", Vector3(stand.x, global_position.y, stand.z), walk)
+	# turn round on the spot, back to the bed
+	var turn := absf(angle_difference(atan2(-to.x, -to.z) if walk > 0.05 else _visual.rotation.y, yaw))
+	tw.tween_callback(func(): _anim.play("idle", 0.25))
+	tw.tween_property(_visual, "rotation:y", _near_angle(yaw), 0.25 + turn * 0.22).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): _anim.play("bed_in", 0.2))
+	tw.tween_interval(BED_IN_TIME - 0.05)
+	tw.tween_callback(func(): _anim.play("sleep", 0.3))
+	return walk + 0.25 + turn * 0.22 + BED_IN_TIME
+
+
+## Sits up, swings the legs off the bed, stands and steps clear of it.
+## Returns how long it takes.
+func bed_get_up() -> float:
+	if _bed_tween:
+		_bed_tween.kill()
+	var tw := create_tween()
+	_bed_tween = tw
+	tw.tween_callback(func(): _anim.play_backwards("bed_in", 0.3))
+	tw.tween_interval(BED_IN_TIME)
+	tw.tween_callback(func():
+		_anim.play(_gait_anim("walk"), 0.25))
+	# one step away from the bed so the body clears it
+	var fwd := Vector3(-sin(_visual.rotation.y), 0, -cos(_visual.rotation.y))
+	tw.tween_property(self, "global_position", global_position + fwd * 0.45, 0.5)
+	tw.tween_callback(func():
+		_anim.play("idle", 0.25)
+		_restore_on_foot()
+		if _bed_slot >= 0 and _bed_slot != current:
+			_select(_bed_slot)
+		_bed_slot = -1)
+	return BED_IN_TIME + 0.5
+
+
 func _restore_on_foot() -> void:
 	_transition = false
 	collision_layer = Layers.PLAYER

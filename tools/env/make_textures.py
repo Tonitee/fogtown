@@ -1079,7 +1079,44 @@ def paint_apartment():
     cv.rect(*T["lamp"], (252, 236, 180))
     cv.noise_rect(*T["sill"], (150, 148, 140), 0.1, rnd)
     cv.noise_rect(*T["dark"], (40, 38, 36), 0.1, rnd)
+    _paint_bed(cv, T)
     return cv
+
+
+def _paint_bed(cv, T):
+    """Bed and nightstand tiles (own RNG so the older tiles stay identical)."""
+    rnd = random.Random(2412)
+    # light oak: straight grain running along the tile, a few darker lines
+    x0, y0, w, h = T["oak"]
+    lines = {rnd.randrange(w) for _ in range(4)}
+    for y in range(h):
+        for x in range(w):
+            g = 0.93 + 0.07 * math.sin(x * 1.7 + math.sin(y * 0.21 + x) * 0.8)
+            c = shade((176, 138, 96), g + (rnd.random() - 0.5) * 0.04)
+            if x in lines and (y * 7 + x) % 11 > 2:
+                c = shade(c, 0.86)
+            cv.put(x0 + x, y0 + y, c)
+    # duvet: washed slate-blue linen, soft diagonal creases, faint weave
+    x0, y0, w, h = T["duvet"]
+    for y in range(h):
+        for x in range(w):
+            crease = 0.5 + 0.5 * math.sin((x * 0.55 + y * 0.32) + math.sin(y * 0.4) * 1.2)
+            f = 0.90 + 0.12 * crease ** 3 + (0.02 if (x + y) % 2 else -0.02) + (rnd.random() - 0.5) * 0.03
+            cv.put(x0 + x, y0 + y, shade((92, 108, 124), f))
+    # linen: off-white, faint weave and a soft shadowed fold
+    x0, y0, w, h = T["linen"]
+    for y in range(h):
+        for x in range(w):
+            f = 0.95 + (0.025 if (x + y) % 2 else -0.025) + 0.05 * math.sin(y * 0.5 + x * 0.2) ** 2
+            cv.put(x0 + x, y0 + y, shade((214, 210, 198), f + (rnd.random() - 0.5) * 0.03))
+    # mattress side: white ticking with fine stripes and a piped seam top and bottom
+    x0, y0, w, h = T["mattress"]
+    for y in range(h):
+        for x in range(w):
+            c = (206, 204, 196) if x % 3 else (188, 188, 184)
+            if y in (0, h - 1):
+                c = (168, 166, 160)
+            cv.put(x0 + x, y0 + y, shade(c, 0.97 + rnd.random() * 0.04))
 
 def main():
     os.makedirs(OUT, exist_ok=True)

@@ -1073,6 +1073,113 @@ def mirror_pose(pose):
     return out
 
 
+# ---------------------------------------------------------------- bed
+# Getting into bed, the way people do it: stand with your back to the bed,
+# sit down on its edge, lean back onto the right elbow toward the pillows
+# while both legs swing up onto the mattress, then roll flat onto the back
+# and settle. The bed is behind him with the pillows to his right; the game
+# plays bed_in backwards to get up. Heights match the apartment bed
+# (tools/env/build_apartment.py BED): seat edge ~0.56 m, lying on the duvet
+# ~0.58 m. BED_BACK is how far behind his feet the hips end up (the game
+# stands him that far out from his sleeping line).
+BED_SIT = (0, -0.34, -0.25)      # hips on the edge: seat 0.56 m, a hand's width in
+BED_LIE_Y = -0.25                # hips joint over the duvet when flat on the back
+BED_BACK = 0.51
+BED_RECLINE = -1.50
+ARM_TWIST = 1.2                  # turns the left upper arm so the elbow folds the hand onto the stomach
+
+
+def _bed_lie(breath=0.0):
+    """Flat on the back along the bed, head on the pillow (to his right),
+    left hand resting on the stomach, right arm by his side, knees a touch soft."""
+    out = {
+        "hips": {"loc": (0, BED_LIE_Y, -BED_BACK), "rot": (BED_RECLINE, math.pi / 2, 0)},
+        "spine": {"rot": (-0.03 + 0.012 * breath, 0, 0)},
+        "chest": {"rot": (-0.02 + 0.018 * breath, 0, 0)},
+        "neck": {"rot": (0.18, 0, 0)},
+        "head": {"rot": (0.12, 0.30, 0.04)},
+        "thigh.L": {"rot": (0.10 - BED_RECLINE - 1.57, 0, 0.07)},
+        "thigh.R": {"rot": (0.06 - BED_RECLINE - 1.57, 0, -0.09)},
+        "shin.L": {"rot": (-0.14, 0, 0)}, "shin.R": {"rot": (-0.08, 0, 0)},
+        "foot.L": {"rot": (-0.55, 0.15, 0)}, "foot.R": {"rot": (-0.50, -0.2, 0)},
+        "upper_arm.L": {"rot": (0.22, ARM_TWIST, 0.16)}, "forearm.L": {"rot": (1.35, 0, 0)},
+        "hand.L": {"rot": (0, 0, -0.2)},
+        "upper_arm.R": {"rot": (0.04, 0, -0.16)}, "forearm.R": {"rot": (0.22, 0, 0)},
+        "hand.R": {"rot": (0, 0, 0.1)},
+    }
+    return out
+
+
+BED_IN_KEYS = [
+    (0.0, _stand()),
+    # knees bend, the trunk tips forward to balance, a hand goes back for the edge
+    (0.15, {
+        "hips": {"loc": (0, -0.16, -0.08), "rot": (0.30, 0, 0)},
+        "spine": {"rot": (0.12, 0, 0)}, "chest": {"rot": (0.06, 0, 0)},
+        "neck": {"rot": (-0.10, 0, 0)}, "head": {"rot": (-0.15, 0, 0)},
+        "thigh.L": {"rot": (0.55, 0, 0.06)}, "thigh.R": {"rot": (0.55, 0, -0.06)},
+        "shin.L": {"rot": (-1.05, 0, 0)}, "shin.R": {"rot": (-1.05, 0, 0)},
+        "foot.L": {"rot": (0.20, 0, 0)}, "foot.R": {"rot": (0.20, 0, 0)},
+        "upper_arm.L": {"rot": (-0.35, 0, 0.18)}, "forearm.L": {"rot": (0.20, 0, 0)},
+        "upper_arm.R": {"rot": (-0.45, 0, -0.20)}, "forearm.R": {"rot": (0.15, 0, 0)},
+    }),
+    # sat on the edge, palms on the mattress beside the hips
+    (0.30, {
+        "hips": {"loc": BED_SIT, "rot": (0.02, 0, 0)},
+        "spine": {"rot": (0.06, 0, 0)}, "chest": {"rot": (0.04, 0, 0)},
+        "neck": {"rot": (0.0, 0, 0)}, "head": {"rot": (0.05, 0, 0)},
+        "thigh.L": {"rot": (1.42, 0, 0.08)}, "thigh.R": {"rot": (1.42, 0, -0.08)},
+        "shin.L": {"rot": (-1.40, 0, 0)}, "shin.R": {"rot": (-1.40, 0, 0)},
+        "foot.L": {"rot": (-0.02, 0, 0)}, "foot.R": {"rot": (-0.02, 0, 0)},
+        "upper_arm.L": {"rot": (-0.30, 0, 0.22)}, "forearm.L": {"rot": (0.10, 0, 0)},
+        "upper_arm.R": {"rot": (-0.30, 0, -0.22)}, "forearm.R": {"rot": (0.10, 0, 0)},
+    }),
+    # leans back and to the right onto the forearm; the legs start to come up
+    (0.48, {
+        "hips": {"loc": (0, -0.32, -0.30), "rot": (-0.45, 0.55, 0)},
+        "spine": {"rot": (0.10, 0, -0.10)}, "chest": {"rot": (0.12, 0.05, -0.08)},
+        "neck": {"rot": (0.20, 0, 0)}, "head": {"rot": (0.15, 0.1, 0)},
+        "thigh.L": {"rot": (1.75, 0, 0.10)}, "thigh.R": {"rot": (1.70, 0, -0.06)},
+        "shin.L": {"rot": (-1.35, 0, 0)}, "shin.R": {"rot": (-1.30, 0, 0)},
+        "foot.L": {"rot": (-0.20, 0, 0)}, "foot.R": {"rot": (-0.20, 0, 0)},
+        "upper_arm.L": {"rot": (0.50, 0, 0.20)}, "forearm.L": {"rot": (0.70, 0, 0)},
+        "upper_arm.R": {"rot": (-0.20, 0, -0.75)}, "forearm.R": {"rot": (1.20, 0, 0)},
+    }),
+    # propped on the right elbow, legs swung up onto the bed, knees bent
+    (0.66, {
+        "hips": {"loc": (0, -0.28, -0.44), "rot": (-1.00, 1.30, 0)},
+        "spine": {"rot": (0.12, 0, -0.08)}, "chest": {"rot": (0.14, 0.05, -0.06)},
+        "neck": {"rot": (0.28, 0, 0)}, "head": {"rot": (0.20, 0.15, 0)},
+        "thigh.L": {"rot": (1.10, 0, 0.10)}, "thigh.R": {"rot": (1.00, 0, -0.08)},
+        "shin.L": {"rot": (-1.05, 0, 0)}, "shin.R": {"rot": (-0.95, 0, 0)},
+        "foot.L": {"rot": (-0.40, 0, 0)}, "foot.R": {"rot": (-0.35, 0, 0)},
+        "upper_arm.L": {"rot": (0.55, 0, 0.15)}, "forearm.L": {"rot": (0.80, 0, 0)},
+        "upper_arm.R": {"rot": (-0.30, 0, -0.60)}, "forearm.R": {"rot": (1.30, 0, 0)},
+    }),
+    # rolls flat onto the back, the elbow slides out, legs stretch
+    (0.84, {
+        "hips": {"loc": (0, BED_LIE_Y + 0.01, -BED_BACK + 0.02), "rot": (BED_RECLINE + 0.1, math.pi / 2 - 0.05, 0)},
+        "spine": {"rot": (0.0, 0, 0)}, "chest": {"rot": (0.02, 0, 0)},
+        "neck": {"rot": (0.25, 0, 0)}, "head": {"rot": (0.15, 0.2, 0)},
+        "thigh.L": {"rot": (0.55 - BED_RECLINE - 1.57, 0, 0.08)}, "thigh.R": {"rot": (0.35 - BED_RECLINE - 1.57, 0, -0.08)},
+        "shin.L": {"rot": (-0.70, 0, 0)}, "shin.R": {"rot": (-0.45, 0, 0)},
+        "foot.L": {"rot": (-0.45, 0, 0)}, "foot.R": {"rot": (-0.45, 0, 0)},
+        "upper_arm.L": {"rot": (0.30, 0.8, 0.20)}, "forearm.L": {"rot": (1.20, 0, 0)},
+        "upper_arm.R": {"rot": (-0.05, 0, -0.30)}, "forearm.R": {"rot": (0.30, 0, 0)},
+    }),
+    (1.0, _bed_lie()),
+]
+
+
+def pose_bed_in(p):
+    return _blend_keys(BED_IN_KEYS, p / (2 * math.pi))
+
+
+def pose_sleep(p):
+    """Asleep on the back: slow, deep breathing (about 12 breaths a minute)."""
+    return _bed_lie(math.sin(p))
+
+
 def pose_car_in(p):
     return _blend_keys(CAR_IN_KEYS, p / (2 * math.pi))
 
@@ -1213,6 +1320,7 @@ ANIMS = [
     ("car_sit", pose_car_sit, 2.4),
     ("sit", pose_sit, 4.0), ("sit_bar", pose_sit_bar, 4.0), ("fish", pose_fish, 4.0),
     ("bike", pose_bike, 0.86),
+    ("bed_in", pose_bed_in, 4.2), ("sleep", pose_sleep, 5.0),
 ]
 
 
