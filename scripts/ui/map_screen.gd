@@ -50,6 +50,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(BlurBackdrop.new(0.7, 3.5))
 	_mat = ShaderMaterial.new()
 	_mat.shader = MAP_SHADER
 	_mat.set_shader_parameter("circle", false)
@@ -325,14 +327,14 @@ func _tab_at(pos: Vector2) -> Dictionary:
 	return {}
 
 
-## The navbar tabs, right after the FOGTOWN title.
+## The navbar tabs along the top left (rects in game pixels for taps).
 func _tab_layout() -> Array:
 	var out := []
-	var x := 66.0
+	var x := 150.0
 	for t in [[0, "MAP"], [1, "CHARACTER"]]:
-		var w := PixelFont.width(t[1]) + 12.0
-		out.append({"tab": t[0], "rect": Rect2(x, 1, w, 13), "label": t[1], "key": str(t[0] + 1)})
-		x += w + 2.0
+		var w := UIKit.width(t[1], 34, 600, 3)
+		out.append({"tab": t[0], "rect": Rect2(Vector2(x - 10, 70) / UIKit.K, Vector2(w + 20, 64) / UIKit.K), "label": t[1], "key": str(t[0] + 1)})
+		x += w + 56.0
 	return out
 
 
@@ -348,13 +350,13 @@ func _layout(size: Vector2) -> Array:
 	if not TouchControls.active:
 		return []
 	var out := []
-	var x := size.x - 30
-	out.append({"id": "close", "rect": Rect2(x, 18, 22, 18), "label": "X"})
+	var x := size.x - 34
+	out.append({"id": "close", "rect": Rect2(x, 16, 22, 22), "label": "X"})
 	if tab == 1:
 		return out
-	out.append({"id": "in", "rect": Rect2(x, 44, 22, 18), "label": "+"})
-	out.append({"id": "out", "rect": Rect2(x, 66, 22, 18), "label": "-"})
-	out.append({"id": "me", "rect": Rect2(x, 88, 22, 18), "label": "ME"})
+	out.append({"id": "in", "rect": Rect2(x, 50, 22, 22), "label": "+"})
+	out.append({"id": "out", "rect": Rect2(x, 78, 22, 22), "label": "-"})
+	out.append({"id": "me", "rect": Rect2(x, 106, 22, 22), "label": "ME"})
 	return out
 
 
@@ -372,117 +374,113 @@ func _draw_overlay() -> void:
 	if not open:
 		return
 	var o := _overlay
-	var size := get_viewport_rect().size
+	var size := UIKit.begin(o)
+	var K := UIKit.K
 	var z := _zoom()
+	var sc := func(m: Vector2) -> Vector2: return _to_screen(m) * K
+	var ws := func(p: Vector3) -> Vector2: return _world_screen(p) * K
 	if tab == 1:
 		_char.draw_page(o, size)
 		_draw_frame(size)
 		_draw_buttons()
-		if not TouchControls.active:
-			_draw_cursor(_cursor.round())
+		UIKit.end(o)
 		return
-	# a faint 50 m grid
-	var grid := Color(0, 0, 0, 0.18)
-	var step := 50.0
-	var x := fposmod(-CityMap.origin.x, step)
-	while x < CityMap.size.x:
-		var sx := roundf(_to_screen(Vector2(x, 0)).x)
-		if sx >= 0 and sx < size.x:
-			o.draw_rect(Rect2(sx, 0, 1, size.y), grid)
-		x += step
-	var y := fposmod(-CityMap.origin.y, step)
-	while y < CityMap.size.y:
-		var sy := roundf(_to_screen(Vector2(0, y)).y)
-		if sy >= 0 and sy < size.y:
-			o.draw_rect(Rect2(0, sy, size.x, 1), grid)
-		y += step
 	# district names
 	for l in CityMap.labels:
-		var p := _to_screen(CityMap.to_map(l.pos))
-		var sc := 2 if z >= 2.0 else 1
-		PixelFont.draw_centered(o, l.text, p.x, p.y, Color(COL_TEXT, 0.55), sc)
-	# cars
+		var p: Vector2 = sc.call(CityMap.to_map(l.pos))
+		UIKit.text(o, Vector2(p.x, UIKit.mid(p.y, 30)), l.text, 30 if z < 2.0 else 40, Color(1, 1, 1, 0.42), 0, 500, 8, 0.6)
+	# cars: small boxes along their heading
 	for car in get_tree().get_nodes_in_group("cars"):
 		if car == player.vehicle:
 			continue
 		var f3: Vector3 = car.global_basis.z
-		var col := COL_DIM if not car.wrecked else Color(0.25, 0.22, 0.2)
-		CityMap.draw_car(o, _world_screen(car.global_position), Vector2(f3.x, f3.z), col, z)
-	# key places
+		var f := Vector2(f3.x, f3.z).normalized()
+		var r := Vector2(-f.y, f.x)
+		var c: Vector2 = ws.call(car.global_position)
+		var L := 2.2 * z * K
+		var W := 1.0 * z * K
+		o.draw_colored_polygon(PackedVector2Array([c + f * L + r * W, c + f * L - r * W, c - f * L - r * W, c - f * L + r * W]),
+			Color(1, 1, 1, 0.35) if not car.wrecked else Color(1, 1, 1, 0.15))
+	# your route, then the places
+	CityMap.draw_route_line(o, func(w: Vector2) -> Vector2: return sc.call(CityMap.to_map(w)), Vector2.INF, 0.0, 6.0)
 	for s in CityMap.spots:
-		CityMap.draw_icon(o, s.kind, _to_screen(CityMap.to_map(s.pos)))
-	# your route and marker
-	CityMap.draw_route(o, func(w: Vector2) -> Vector2: return _to_screen(CityMap.to_map(w)), Vector2.INF, 0.0, 2.0)
+		UIKit.spot(o, s.kind, sc.call(CityMap.to_map(s.pos)), 19.0)
 	if CityMap.has_waypoint():
-		CityMap.draw_icon(o, "mark", _to_screen(CityMap.to_map(CityMap.waypoint)))
+		UIKit.spot(o, "mark", sc.call(CityMap.to_map(CityMap.waypoint)), 21.0, 1.0, true)
 	# enemies
 	for e in get_tree().get_nodes_in_group("enemies"):
 		if not e.dead:
-			CityMap.draw_blip(o, _world_screen(e.global_position), COL_SPIRIT if e is Yurei else COL_ENEMY)
+			UIKit.disc(o, ws.call(e.global_position), 6.0, UIKit.SPIRIT if e is Yurei else UIKit.RED)
 	# job targets
 	var jobs := get_tree().get_first_node_in_group("daily_jobs") as DailyJobs
 	if jobs:
 		for wp in jobs.waypoints():
-			var p := _world_screen(wp.pos)
-			CityMap.draw_diamond(o, p, COL_CASH)
-			PixelFont.draw_centered(o, wp.label, p.x, p.y + 5, COL_CASH)
-	# you, blinking a little so you're easy to find
-	var me := _world_screen(player.global_position)
-	var blink := 0.75 + 0.25 * sin(_t * 6.0)
-	CityMap.draw_arrow(o, me, Minimap.facing(player), Color(COL_WARN, blink))
+			var p: Vector2 = ws.call(wp.pos)
+			UIKit.disc(o, p, 16.0, Color(UIKit.DARK, 0.85))
+			UIKit.icon(o, "pin", p, 24, UIKit.YEL, 1.9)
+			UIKit.text(o, Vector2(p.x, p.y + 44), wp.label, 22, UIKit.TEXT, 0, 600, 2, 0.7)
+	# you, pulsing a little so you're easy to find
+	var me: Vector2 = ws.call(player.global_position)
+	UIKit.disc(o, me, 26.0 + 4.0 * sin(_t * 4.0), Color(UIKit.YEL, 0.16))
+	UIKit.arrow(o, me, 16.0, UIKit.YEL, Minimap.facing(player))
 	_draw_frame(size)
 	_draw_legend(size)
 	if not TouchControls.active:
-		_draw_cursor(_cursor.round())
+		_draw_cursor(_cursor * K)
 	_draw_buttons()
+	UIKit.end(o)
 
 
+## Round buttons down the right edge on phones: close, zoom in / out, you.
 func _draw_buttons() -> void:
 	var o := _overlay
 	for b in _buttons:
 		var r: Rect2 = b.rect
-		o.draw_rect(r, COL_PANEL)
-		o.draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), Color(COL_DIM, 0.8))
-		o.draw_rect(Rect2(r.position + Vector2(0, r.size.y - 1), Vector2(r.size.x, 1)), Color(COL_DIM, 0.8))
-		PixelFont.draw_centered(o, b.label, r.get_center().x, roundf(r.get_center().y - (5 if b.label.length() == 1 else 2.5)), COL_TEXT, 2 if b.label.length() == 1 else 1)
+		var c := r.get_center() * UIKit.K
+		var rad := r.size.x * UIKit.K * 0.5 + 6.0
+		UIKit.disc(o, c, rad, Color(0.04, 0.047, 0.06, 0.45))
+		UIKit.ring(o, c, rad, Color(1, 1, 1, 0.32), 2.0)
+		match b.id:
+			"close":
+				o.draw_line(c + Vector2(-14, -14), c + Vector2(14, 14), UIKit.WHITE, 3.0, true)
+				o.draw_line(c + Vector2(14, -14), c + Vector2(-14, 14), UIKit.WHITE, 3.0, true)
+			"in", "out":
+				o.draw_line(c + Vector2(-15, 0), c + Vector2(15, 0), UIKit.WHITE, 3.0, true)
+				if b.id == "in":
+					o.draw_line(c + Vector2(0, -15), c + Vector2(0, 15), UIKit.WHITE, 3.0, true)
+			"me":
+				UIKit.arrow(o, c + Vector2(0, 2), 16.0, UIKit.WHITE)
 
 
+## Navbar on a soft top shade, key help on a soft bottom shade. No bars or boxes.
 func _draw_frame(size: Vector2) -> void:
 	var o := _overlay
-	# title bar and the key help along the bottom
-	o.draw_rect(Rect2(0, 0, size.x, 14), COL_PANEL)
-	PixelFont.draw(o, "FOGTOWN", Vector2(6, 3), COL_WARN, 2)
+	UIKit.vgrad(o, Rect2(0, 0, size.x, 220), 0.6, 0.0)
+	UIKit.vgrad(o, Rect2(0, size.y - 170, size.x, 170), 0.0, 0.6)
 	for t in _tabs:
 		var r: Rect2 = t.rect
 		var on: bool = t.tab == tab
 		var hover: bool = not TouchControls.active and r.has_point(_cursor)
+		var x: float = r.position.x * UIKit.K + 10.0
+		var w := UIKit.text(o, Vector2(x, 110), t.label, 34, Color(1, 1, 1, 0.98 if on else (0.7 if hover else 0.42)), -1, 600, 3)
 		if on:
-			o.draw_rect(r, Color(COL_WARN, 0.16))
-			o.draw_rect(Rect2(r.position.x, 13, r.size.x, 2), COL_WARN)
-		elif hover:
-			o.draw_rect(r, Color(COL_TEXT, 0.08))
-		var label: String = t.label if TouchControls.active else "%s %s" % [t.key, t.label]
-		var lx := r.position.x + (r.size.x - PixelFont.width(label)) / 2.0
-		if not TouchControls.active:
-			PixelFont.draw(o, t.key, Vector2(lx, 5), Color(COL_DIM, 0.8))
-			PixelFont.draw(o, t.label, Vector2(lx + 8, 5), COL_TEXT if on else COL_DIM)
-		else:
-			PixelFont.draw(o, label, Vector2(lx, 5), COL_TEXT if on else COL_DIM)
-	var clock := "DAY %d  %s" % [WorldClock.day, WorldClock.text()]
-	var right := size.x - 8
+			UIKit.rrect(o, Rect2(x, 124, w, 3), 1.5, UIKit.YEL)
+	var right := size.x - (230.0 if TouchControls.active else 150.0)
+	var clock := "DAY %d   %s" % [WorldClock.day, WorldClock.text()]
+	right -= UIKit.text(o, Vector2(right, 110), clock, 28, UIKit.TEXT, 1, 500, 2) + 40.0
 	if tab == 0:
-		var zoom_text := "ZOOM %dX" % int(_zoom())
-		PixelFont.draw(o, zoom_text, Vector2(right - PixelFont.width(zoom_text), 5), COL_DIM)
-		right -= PixelFont.width(zoom_text) + 12
-	PixelFont.draw(o, clock, Vector2(right - PixelFont.width(clock), 5), COL_TEXT)
-	o.draw_rect(Rect2(0, size.y - 11, size.x, 11), COL_PANEL)
-	var help := "DRAG MOVE   TAP SET MARKER (TAP IT TO CLEAR)   + - ZOOM   X CLOSE" if TouchControls.active \
-			else "WASD MOVE   WHEEL ZOOM   CLICK SET MARKER   RIGHT CLICK CLEAR   SPACE YOU   TAB CLOSE"
-	if tab == 1:
-		help = "DRAG TO TURN HIM   X CLOSE" if TouchControls.active else "1 MAP   2 CHARACTER   A D OR DRAG TO TURN HIM   TAB CLOSE"
-	PixelFont.draw_centered(o, help, size.x / 2.0, size.y - 8, COL_DIM)
+		UIKit.text(o, Vector2(right, 110), "ZOOM %dX" % int(_zoom()), 28, UIKit.DIM, 1, 500, 2)
+	var y := size.y - 100.0
+	if TouchControls.active:
+		var help := "DRAG TO TURN HIM" if tab == 1 else "DRAG TO MOVE     TAP TO SET A MARKER, TAP IT AGAIN TO CLEAR"
+		UIKit.text(o, Vector2(150, UIKit.mid(y + 19, 24)), help, 24, Color(1, 1, 1, 0.62), -1, 500, 2)
+	elif tab == 1:
+		UIKit.hints(o, 150, y, [["1", "MAP"], ["A D", "TURN HIM"], ["TAB", "CLOSE"]])
+	else:
+		UIKit.hints(o, 150, y, [["WASD", "MOVE"], ["WHEEL", "ZOOM"], ["CLICK", "SET MARKER"], ["RIGHT CLICK", "CLEAR"], ["SPACE", "YOU"], ["TAB", "CLOSE"]])
 
 
+## Places down the left: icon and name, no box.
 func _draw_legend(size: Vector2) -> void:
 	var o := _overlay
 	var rows: Array = []
@@ -491,49 +489,35 @@ func _draw_legend(size: Vector2) -> void:
 		if not seen.has(s.kind):
 			seen[s.kind] = true
 			rows.append(s.kind)
-	var extra := ["mark", "you", "car", "enemy", "spirit", "job"]
-	var h := 12.0 + (rows.size() + extra.size()) * 9.0
-	var w := LEGEND_W - 6.0
-	var pos := Vector2(6, size.y - 15 - h)
-	o.draw_rect(Rect2(pos, Vector2(w, h)), COL_PANEL)
-	PixelFont.draw(o, "LEGEND", pos + Vector2(5, 4), COL_WARN)
-	var y := pos.y + 15
+	var n := rows.size() + 5
+	var step := minf(40.0, (size.y - 420.0) / n)
+	var y := maxf(220.0, size.y / 2.0 - n * step / 2.0)
+	UIKit.text(o, Vector2(150, y - 40), "PLACES", 22, UIKit.DIM, -1, 600, 4)
 	for k in rows:
-		CityMap.draw_icon(o, k, Vector2(pos.x + 9, y + 2))
-		PixelFont.draw(o, CityMap.icon_name(k), Vector2(pos.x + 18, y), COL_TEXT)
-		y += 9
-	for k in extra:
-		var at := Vector2(pos.x + 9, y + 2)
-		match k:
-			"mark":
-				CityMap.draw_icon(o, "mark", at)
-				PixelFont.draw(o, "YOUR MARKER", Vector2(pos.x + 18, y), COL_TEXT)
-			"you":
-				CityMap.draw_arrow(o, at, Vector2(0, -1), COL_WARN)
-				PixelFont.draw(o, "YOU", Vector2(pos.x + 18, y), COL_TEXT)
-			"car":
-				CityMap.draw_car(o, at, Vector2(1, 0), COL_DIM, 1.2)
-				PixelFont.draw(o, "CAR", Vector2(pos.x + 18, y), COL_TEXT)
-			"enemy":
-				CityMap.draw_blip(o, at, COL_ENEMY)
-				PixelFont.draw(o, "GANGSTER", Vector2(pos.x + 18, y), COL_TEXT)
-			"spirit":
-				CityMap.draw_blip(o, at, COL_SPIRIT)
-				PixelFont.draw(o, "SPIRIT", Vector2(pos.x + 18, y), COL_TEXT)
-			"job":
-				CityMap.draw_diamond(o, at, COL_CASH)
-				PixelFont.draw(o, "JOB TARGET", Vector2(pos.x + 18, y), COL_TEXT)
-		y += 9
+		UIKit.icon(o, UIKit.SPOT_ICON.get(k, "pin"), Vector2(162, y - 8), 22, Color(1, 1, 1, 0.85), 1.6)
+		UIKit.text(o, Vector2(192, y), CityMap.icon_name(k), 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
+		y += step
+	y += 14.0
+	UIKit.icon(o, "mark", Vector2(162, y - 8), 22, UIKit.YEL, 1.6)
+	UIKit.text(o, Vector2(192, y), "YOUR MARKER", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
+	y += step
+	UIKit.disc(o, Vector2(162, y - 9), 6.0, UIKit.RED)
+	UIKit.text(o, Vector2(192, y), "GANGSTER", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
+	y += step
+	UIKit.disc(o, Vector2(162, y - 9), 6.0, UIKit.SPIRIT)
+	UIKit.text(o, Vector2(192, y), "SPIRIT", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
+	y += step
+	UIKit.icon(o, "pin", Vector2(162, y - 8), 22, UIKit.YEL, 1.6)
+	UIKit.text(o, Vector2(192, y), "JOB TARGET", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
+	y += step
+	UIKit.arrow(o, Vector2(162, y - 9), 10.0, UIKit.YEL)
+	UIKit.text(o, Vector2(192, y), "YOU", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
 
 
-## Desktop pointer: a small cross with a gap, like the aim crosshair.
+## Desktop pointer: a thin cross with a gap, like the aim crosshair.
 func _draw_cursor(c: Vector2) -> void:
 	var o := _overlay
-	var sh := Color(0, 0, 0, 0.7)
 	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		var a: Vector2 = c + d * 2
-		var b: Vector2 = c + d * 5
-		var r := Rect2(a.min(b), (b - a).abs() + Vector2.ONE)
-		o.draw_rect(Rect2(r.position + Vector2.ONE, r.size), sh)
-		o.draw_rect(r, COL_TEXT)
-	o.draw_rect(Rect2(c, Vector2.ONE), CityMap.COL_MARK)
+		o.draw_line(c + d * 8 + Vector2(1.5, 1.5), c + d * 22 + Vector2(1.5, 1.5), Color(0, 0, 0, 0.5), 3.0, true)
+		o.draw_line(c + d * 8, c + d * 22, Color(1, 1, 1, 0.95), 2.5, true)
+	UIKit.disc(o, c, 3.0, UIKit.YEL)

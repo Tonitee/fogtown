@@ -27,6 +27,7 @@ var _respawn_left := 0.0
 
 
 func _ready() -> void:
+	add_child(GameView.new())       # 3D at 480x270, UI sharp on top
 	CityMap.reset()
 	Footsteps.reset()
 	_setup_input()

@@ -1,5 +1,6 @@
 extends Control
-## Pause menu in the retro HUD style. Opens with Esc, and also whenever the
+## Pause menu in the clean style: the frozen game blurred behind a
+## left-aligned list. Opens with Esc, and also whenever the
 ## game loses the mouse while playing (in a browser, Esc frees the mouse
 ## before the game even sees the key). Pauses the game tree while open.
 ## Mouse: hover and click. Keyboard: W/S or arrows to move, A/D or arrows
@@ -39,6 +40,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	GameSettings.load_settings()
 	visible = false
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(BlurBackdrop.new(0.5, 3.0))
 
 
 func _process(delta: float) -> void:
@@ -141,7 +144,7 @@ func _input(event: InputEvent) -> void:
 		if row.kind == "value":
 			# Left half of the value box lowers, right half raises.
 			var r: Rect2 = row.rect
-			_change(row.id, -1 if pos.x < r.position.x + r.size.x * 0.75 else 1)
+			_change(row.id, -1 if pos.x < r.end.x - 35.0 else 1)
 		else:
 			_activate(row.id)
 	elif event is InputEventKey and event.pressed:
@@ -243,69 +246,66 @@ func _row_at(p: Vector2) -> int:
 
 
 # --- drawing -------------------------------------------------------------------
-func _px(r: Rect2, c: Color) -> void:
-	draw_rect(Rect2(r.position.round(), r.size.round()), c)
+## Everything in UIKit's fine units; row rects are stored in game pixels for
+## the mouse and taps.
+const LIST_X := 150.0
 
 
 func _draw() -> void:
 	if not is_open:
 		return
-	var size := get_viewport_rect().size
-	_px(Rect2(Vector2.ZERO, size), Color(0.0, 0.0, 0.02, 0.55))
-	# Scanlines over the frozen frame, for the retro feel.
-	for y in range(0, int(size.y), 3):
-		_px(Rect2(0, y, size.x, 1), Color(0, 0, 0, 0.18))
-	var cx := size.x / 2.0
+	var size := UIKit.begin(self)
+	UIKit.hgrad(self, Rect2(0, 0, 900, size.y), 0.45, 0.0)
 	_rows.clear()
 	if _page == "click":
-		var box := Rect2(cx - 90, size.y / 2.0 - 22, 180, 44)
-		_px(box, COL_PANEL)
-		_px(Rect2(box.position, Vector2(box.size.x, 1)), COL_WARN)
-		_px(Rect2(box.position + Vector2(0, box.size.y - 1), Vector2(box.size.x, 1)), COL_WARN)
-		PixelFont.draw_centered(self, "CLICK TO PLAY", cx, box.position.y + 10, COL_WARN, 2)
-		PixelFont.draw_centered(self, "ESC FOR MENU", cx, box.position.y + 30, COL_DIM)
+		var cy := size.y / 2.0
+		UIKit.text(self, Vector2(size.x / 2.0, cy), "CLICK TO PLAY", 64, Color(1, 1, 1, 0.97), 0, 500, 3)
+		UIKit.text(self, Vector2(size.x / 2.0, cy + 50), "ESC FOR MENU", 24, UIKit.DIM, 0, 600, 3)
+		_rows.append({"id": "resume", "kind": "button", "rect": Rect2(Vector2.ZERO, size / UIKit.K)})
+		UIKit.end(self)
 		return
-	var show_fs := _page == "settings" and GameSettings.fullscreen_available()
-	var h := 180.0
-	if _page == "settings":
-		h = 230.0 if show_fs else 214.0
-	var panel := Rect2(cx - 110, minf(46.0, size.y - h - 8.0), 220, h)
-	_px(panel, COL_PANEL)
-	_px(Rect2(panel.position, Vector2(panel.size.x, 1)), COL_WARN)
-	_px(Rect2(panel.position + Vector2(0, panel.size.y - 1), Vector2(panel.size.x, 1)), COL_WARN)
+	var x := LIST_X
+	var top := minf(250.0, size.y * 0.23)
 	var title: String = {"main": "PAUSED", "settings": "SETTINGS", "controls": "CONTROLS"}[_page]
-	PixelFont.draw_centered(self, title, cx, panel.position.y + 10, COL_WARN, 3)
-	var y := panel.position.y + 40
+	UIKit.text(self, Vector2(x, top), title, 26, UIKit.YEL, -1, 600, 5)
+	# time and money, top right
+	UIKit.text(self, Vector2(size.x - LIST_X, top), "DAY %d   %s" % [WorldClock.day, WorldClock.text()], 28, UIKit.TEXT, 1, 500, 2)
+	if player:
+		UIKit.text(self, Vector2(size.x - LIST_X, top + 58), "$%d" % player.cash, 40, UIKit.TEXT, 1, 600)
+	var y := top + 110.0
 	match _page:
 		"main":
 			for item in [["resume", "RESUME"], ["settings", "SETTINGS"], ["controls", "CONTROLS"], ["restart", "RESTART"]]:
-				_button(item[0], item[1], cx, y)
-				y += ROW_H
+				_button(item[0], item[1], x, y)
+				y += 92.0
 			if _hint != "":
-				PixelFont.draw_centered(self, _hint, cx, panel.end.y - 12, COL_WARN)
+				UIKit.text(self, Vector2(x, y + 30), _hint, 26, UIKit.YEL, -1, 600, 3)
+			if TouchControls.active:
+				UIKit.text(self, Vector2(x, size.y - 92), "TAP RESUME TO PLAY", 24, UIKit.DIM, -1, 600, 3)
 			else:
-				PixelFont.draw_centered(self, "TAP RESUME TO PLAY" if TouchControls.active else "ESC TO RESUME", cx, panel.end.y - 12, COL_DIM)
+				UIKit.hints(self, x, size.y - 130, [["ESC", "RESUME"], ["W S", "CHOOSE"], ["ENTER", "SELECT"]])
 		"settings":
-			_value("sens", "LOOK SPEED" if TouchControls.active else "MOUSE SPEED", "%d%%" % roundi(GameSettings.mouse_sensitivity * 100), panel, y)
-			y += ROW_H
-			_value("invert", "INVERT Y", "ON" if GameSettings.invert_y else "OFF", panel, y)
-			y += ROW_H
-			_value("volume", "VOLUME", "%d%%" % roundi(GameSettings.volume * 100), panel, y)
-			y += ROW_H
-			_value("effects", "EFFECTS", "%d%%" % roundi(GameSettings.effects * 100), panel, y)
-			y += ROW_H
-			_value("ambience", "AMBIENCE", "%d%%" % roundi(GameSettings.ambience * 100), panel, y)
-			y += ROW_H
-			_value("units", "SPEED UNITS", "KM/H" if GameSettings.speed_kmh else "MPH", panel, y)
-			y += ROW_H
-			_value("fps", "SHOW FPS", "ON" if GameSettings.show_fps else "OFF", panel, y)
-			y += ROW_H
-			if show_fs:
-				_value("fullscreen", "FULLSCREEN", "ON" if GameSettings.is_fullscreen() else "OFF", panel, y)
-				y += ROW_H
-			y += 6
-			_button("back", "BACK", cx, y)
-			PixelFont.draw_centered(self, "TAP < OR > TO CHANGE" if TouchControls.active else "CLICK OR LEFT/RIGHT TO CHANGE", cx, panel.end.y - 12, COL_DIM)
+			var rows := [
+				["sens", "LOOK SPEED" if TouchControls.active else "MOUSE SPEED", "%d%%" % roundi(GameSettings.mouse_sensitivity * 100)],
+				["invert", "INVERT Y", "ON" if GameSettings.invert_y else "OFF"],
+				["volume", "VOLUME", "%d%%" % roundi(GameSettings.volume * 100)],
+				["effects", "EFFECTS", "%d%%" % roundi(GameSettings.effects * 100)],
+				["ambience", "AMBIENCE", "%d%%" % roundi(GameSettings.ambience * 100)],
+				["units", "SPEED UNITS", "KM/H" if GameSettings.speed_kmh else "MPH"],
+				["fps", "SHOW FPS", "ON" if GameSettings.show_fps else "OFF"],
+			]
+			if GameSettings.fullscreen_available():
+				rows.append(["fullscreen", "FULLSCREEN", "ON" if GameSettings.is_fullscreen() else "OFF"])
+			var step := minf(62.0, (size.y - y - 260.0) / rows.size())
+			for r in rows:
+				_value(r[0], r[1], r[2], x, y)
+				y += step
+			y += 30.0
+			_button("back", "BACK", x, y + 30, 40)
+			if TouchControls.active:
+				UIKit.text(self, Vector2(x, size.y - 92), "TAP THE LEFT OR RIGHT OF A VALUE TO CHANGE IT", 24, UIKit.DIM, -1, 600, 3)
+			else:
+				UIKit.hints(self, x, size.y - 130, [["A D", "CHANGE"], ["W S", "CHOOSE"], ["ESC", "RESUME"]])
 		"controls":
 			var lines := TOUCH_CONTROLS if TouchControls.active else [
 				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP / HANDBRAKE / BIKE BELL"], ["C / CTRL", "CROUCH"],
@@ -314,34 +314,41 @@ func _draw() -> void:
 				["E", "TALK / ORDER / PICK UP / CAR / BIKE"], ["G", "DROP FOOD OR GUN"],
 				["ESC / TAB", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"],
 			]
-			var ly := panel.position.y + 36
-			for l in lines:
-				PixelFont.draw(self, l[0], Vector2(panel.position.x + 16, ly), COL_DIM)
-				PixelFont.draw(self, l[1], Vector2(panel.position.x + 92, ly), COL_TEXT)
-				ly += 9
-			_button("back", "BACK", cx, panel.end.y - 22)
+			var per := ceili(lines.size() / 2.0)
+			var step := minf(52.0, (size.y - y - 260.0) / per)
+			for i in lines.size():
+				var col := i / per
+				var lx := x + col * minf(820.0, size.x * 0.45)
+				var ly := y + (i % per) * step
+				UIKit.keycap(self, Vector2(lx, ly - 28), lines[i][0], 20, Color(1, 1, 1, 0.7), 36.0)
+				UIKit.text(self, Vector2(lx + 230, UIKit.mid(ly - 10, 26)), lines[i][1], 26, UIKit.TEXT, -1, 500, 2)
+			_button("back", "BACK", x, y + per * step + 50, 40)
 	_sel = clampi(_sel, 0, maxi(_rows.size() - 1, 0))
+	UIKit.end(self)
 
 
-func _button(id: String, label: String, cx: float, y: float) -> void:
-	var i := _rows.size()
-	var w := PixelFont.width(label, 2)
-	var r := Rect2(cx - 70, y - 3, 140, 14)
-	var sel := i == _sel
-	if sel:
-		_px(r, Color(COL_WARN, 0.18))
-		PixelFont.draw(self, ">", Vector2(r.position.x + 6, y), COL_WARN, 2)
-	PixelFont.draw(self, label, Vector2(roundf(cx - w / 2.0), y), COL_WARN if sel else COL_TEXT, 2)
-	_rows.append({"id": id, "kind": "button", "rect": r})
-
-
-func _value(id: String, label: String, value: String, panel: Rect2, y: float) -> void:
+func _button(id: String, label: String, x: float, y: float, size := 64) -> void:
 	var i := _rows.size()
 	var sel := i == _sel
-	var r := Rect2(panel.position.x + 8, y - 3, panel.size.x - 16, 14)
+	var w := UIKit.width(label, size, 500, 2)
 	if sel:
-		_px(r, Color(COL_WARN, 0.18))
-	PixelFont.draw(self, label, Vector2(r.position.x + 6, y + 2), COL_WARN if sel else COL_TEXT)
-	var text := "< %s >" % value
-	PixelFont.draw(self, text, Vector2(r.end.x - 6 - PixelFont.width(text, 2), y), COL_WARN if sel else COL_TEXT, 2)
-	_rows.append({"id": id, "kind": "value", "rect": r})
+		UIKit.rrect(self, Rect2(x - 26, y - size * 0.72, 4, size * 0.75), 2.0, UIKit.YEL)
+	UIKit.text(self, Vector2(x, y), label, size, Color(1, 1, 1, 0.98 if sel else 0.45), -1, 500, 2)
+	var r := Rect2(x - 30, y - size * 0.85, maxf(w + 60, 420), size * 1.1)
+	_rows.append({"id": id, "kind": "button", "rect": Rect2(r.position / UIKit.K, r.size / UIKit.K)})
+
+
+## A setting: its name, then "< value >" further right.
+func _value(id: String, label: String, value: String, x: float, y: float) -> void:
+	var i := _rows.size()
+	var sel := i == _sel
+	var a := 0.98 if sel else 0.5
+	if sel:
+		UIKit.rrect(self, Rect2(x - 26, y - 30, 4, 34), 2.0, UIKit.YEL)
+	UIKit.text(self, Vector2(x, y), label, 38, Color(1, 1, 1, a), -1, 500, 2)
+	var vx := x + 560.0
+	UIKit.icon(self, "left", Vector2(vx, y - 13), 26, Color(1, 1, 1, a * 0.8), 2.0)
+	UIKit.text(self, Vector2(vx + 110, y), value, 38, Color(UIKit.YEL, 1.0) if sel else Color(1, 1, 1, a), 0, 600, 1)
+	UIKit.icon(self, "right", Vector2(vx + 220, y - 13), 26, Color(1, 1, 1, a * 0.8), 2.0)
+	var r := Rect2(x - 30, y - 44, vx + 250 - x, 58)
+	_rows.append({"id": id, "kind": "value", "rect": Rect2(r.position / UIKit.K, r.size / UIKit.K)})

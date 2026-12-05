@@ -2,8 +2,8 @@ class_name CharacterView
 extends Control
 ## The CHARACTER tab of the map screen: the detective turning slowly on
 ## the left (his own little 3D world, lit like a photo studio), his six
-## stats with ten-notch bars on the right, and a record of what he's done
-## along the bottom. MapScreen owns the input and the navbar; this draws
+## stats with thin bars on the right, and a record of what he's done along
+## the bottom. No panels: it sits on the blurred game, like the pause menu. MapScreen owns the input and the navbar; this draws
 ## the page on MapScreen's overlay and holds the 3D preview.
 
 const COL_TEXT := Color(0.92, 0.89, 0.8)
@@ -91,15 +91,11 @@ func _pose(body: Dictionary) -> void:
 
 ## Places the preview; called by MapScreen whenever it redraws.
 func layout(size: Vector2) -> void:
-	var top := 22.0
-	var bottom := size.y - 15.0
-	_preview = Rect2(8, top, 128, bottom - top - 26)
-	var right := 36.0 if TouchControls.active else 8.0     # room for the X button
-	_stats_rect = Rect2(144, top, size.x - 144 - right, 6 * STAT_ROW + 14)
-	_record_rect = Rect2(144, _stats_rect.end.y + 4, size.x - 144 - right, bottom - _stats_rect.end.y - 4)
+	var top := 58.0
+	var bottom := size.y - 52.0
+	_preview = Rect2(130.0 - 70.0, top, 140, bottom - top)
 	_box.position = _preview.position
 	_box.size = _preview.size
-	_vp.size = Vector2i(_preview.size)
 
 
 func drag(dx: float) -> void:
@@ -119,64 +115,63 @@ func _process(delta: float) -> void:
 	_turntable.rotation.y = _yaw
 
 
-# --- the page, drawn on MapScreen's overlay ---------------------------------------
+# --- the page, drawn on MapScreen's overlay (in UIKit's fine units) ----------
+const K := UIKit.K
+
+
 func draw_page(o: Control, size: Vector2) -> void:
-	o.draw_rect(Rect2(Vector2.ZERO, size), COL_BACK)
-	# faint diagonal hatching, like the map's paper
-	for x in range(-int(size.y), int(size.x), 6):
-		o.draw_line(Vector2(x, size.y), Vector2(x + size.y, 0), Color(1, 1, 1, 0.018))
+	UIKit.rrect(o, Rect2(Vector2.ZERO, size), 0.0, Color(0, 0, 0, 0.22))
 	_draw_portrait(o)
-	_draw_stats(o)
-	_draw_record(o)
-
-
-func _panel(o: Control, r: Rect2, title: String) -> void:
-	o.draw_rect(r, COL_PANEL)
-	if title != "":
-		PixelFont.draw(o, title, r.position + Vector2(5, 4), COL_WARN)
+	_draw_stats(o, size)
+	_draw_record(o, size)
 
 
 func _draw_portrait(o: Control) -> void:
-	var r := _preview
-	_panel(o, Rect2(r.position, Vector2(r.size.x, r.size.y + 26)), "")
-	# a soft floor glow under his feet
-	var c := Vector2(r.get_center().x, r.end.y - 33)
-	for i in 5:
-		var w := 44.0 - i * 7.0
-		o.draw_rect(Rect2(c.x - w / 2.0, c.y - 1 + i * 0.5, w, 3), Color(COL_WARN, 0.05 + i * 0.02))
-	PixelFont.draw(o, "THE DETECTIVE", r.position + Vector2(5, 4), COL_WARN)
+	var r := Rect2(_preview.position * K, _preview.size * K)
+	var cx := r.get_center().x
+	UIKit.text(o, Vector2(cx, 215), "THE DETECTIVE", 28, UIKit.DIM, 0, 600, 5)
+	# a soft floor shade under his feet
+	UIKit.blob(o, Vector2(cx, r.end.y - 30), Vector2(200, 34), 0.5)
 	if player == null:
 		return
 	# health and fullness under him
-	var y := r.end.y + 4
-	_life_bar(o, Vector2(r.position.x + 5, y), r.size.x - 10, "HEALTH", player.health / player.MAX_HEALTH, COL_GREEN)
-	_life_bar(o, Vector2(r.position.x + 5, y + 11), r.size.x - 10, "FULLNESS", player.fullness / player.MAX_FULLNESS, COL_FOOD)
+	var y := r.end.y + 34
+	_life_bar(o, Vector2(cx - 190, y), "HEALTH", player.health / player.MAX_HEALTH, UIKit.RED)
+	_life_bar(o, Vector2(cx - 190, y + 36), "FULLNESS", player.fullness / player.MAX_FULLNESS, UIKit.FOOD)
 
 
-func _life_bar(o: Control, at: Vector2, w: float, label: String, f: float, col: Color) -> void:
-	PixelFont.draw(o, label, at, COL_DIM)
-	var num := "%d%%" % roundi(clampf(f, 0.0, 1.0) * 100.0)
-	PixelFont.draw(o, num, Vector2(at.x + w - PixelFont.width(num), at.y), COL_TEXT)
-	o.draw_rect(Rect2(at.x, at.y + 7, w, 2), Color(0.16, 0.15, 0.14))
-	o.draw_rect(Rect2(at.x, at.y + 7, roundf(w * clampf(f, 0.0, 1.0)), 2), col)
+func _life_bar(o: Control, at: Vector2, label: String, f: float, col: Color) -> void:
+	UIKit.text(o, Vector2(at.x, UIKit.mid(at.y, 22)), label, 22, Color(1, 1, 1, 0.55), -1, 600, 3)
+	UIKit.bar(o, Rect2(at.x + 120, at.y - 1.5, 260, 3), clampf(f, 0.0, 1.0), Color(col, 0.9))
 
 
-func _draw_stats(o: Control) -> void:
-	var r := _stats_rect
-	_panel(o, r, "STATS")
-	var y := r.position.y + 18
-	var x := r.position.x + 6
-	var w := r.size.x - 12
+func _stats_x(size: Vector2) -> Vector2:
+	var x0 := maxf(_preview.end.x * K + 180.0, size.x * 0.44)
+	var x1 := size.x - (240.0 if TouchControls.active else 150.0)
+	return Vector2(x0, x1)
+
+
+func _draw_stats(o: Control, size: Vector2) -> void:
+	var xs := _stats_x(size)
+	var x0 := xs.x
+	var x1 := xs.y
+	var y := 270.0
+	var step := minf(96.0, (size.y - 470.0) / Stats.LIST.size())
+	UIKit.text(o, Vector2(x0, y - 60), "STATS", 22, UIKit.DIM, -1, 600, 4)
 	for st in Stats.LIST:
 		var info: Dictionary = Stats.INFO[st]
 		var v := Stats.value(st)
-		PixelFont.draw(o, info.name, Vector2(x, y), COL_TEXT)
 		var boost := _boost_text(st, v)
-		PixelFont.draw(o, boost, Vector2(x + 52, y), Color(COL_WARN, 0.8) if not boost.begins_with("SOON") else Color(COL_DIM, 0.7))
-		var num := "%d" % floori(v)
-		PixelFont.draw(o, num, Vector2(x + w - PixelFont.width(num), y), COL_TEXT)
-		StatBar.draw(o, Rect2(x, y + 9, w, 2), v / Stats.MAX)
-		y += STAT_ROW
+		var soon := boost.begins_with("SOON")
+		UIKit.text(o, Vector2(x0, y), info.name, 40, Color(1, 1, 1, 0.9), -1, 500, 3)
+		UIKit.text(o, Vector2(x0 + 230, y), _sentence(boost), 28, Color(1, 1, 1, 0.35 if soon else 0.6), -1, 400)
+		UIKit.text(o, Vector2(x1, y), "%d" % floori(v), 44, Color(1, 1, 1, 0.92), 1, 600)
+		StatBar.draw(o, Rect2(x0, y + 16, x1 - x0, 3), v / Stats.MAX)
+		y += step
+
+
+static func _sentence(s: String) -> String:
+	return s.substr(0, 1) + s.substr(1).to_lower()
 
 
 ## What the stat does for you right now.
@@ -194,29 +189,29 @@ func _boost_text(s: String, v: float) -> String:
 	return Stats.INFO[s].does
 
 
-func _draw_record(o: Control) -> void:
-	var r := _record_rect
-	_panel(o, r, "RECORD")
+func _draw_record(o: Control, size: Vector2) -> void:
+	var xs := _stats_x(size)
+	var x0 := xs.x
+	var x1 := xs.y
+	var y := size.y - 200.0
 	var t := Stats.totals
 	var hits: float = t.get("hits", 0.0)
 	var shots: float = t.get("shots", 0.0)
 	var acc := "-" if shots < 1.0 else "%d%%" % roundi(hits / shots * 100.0)
 	var cells := [
 		["ON FOOT", _km(t.get("run_m", 0.0))], ["DRIVEN", _km(t.get("drive_m", 0.0))],
-		["CYCLED", _km(t.get("bike_m", 0.0))], ["MEALS", "%d" % t.get("meals", 0.0)],
-		["SHOTS", "%d" % shots], ["ACCURACY", acc],
-		["TAKEDOWNS", "%d" % t.get("kills", 0.0)], ["JOBS DONE", "%d" % t.get("jobs", 0.0)],
+		["CYCLED", _km(t.get("bike_m", 0.0))], ["ACCURACY", acc],
+		["TAKEDOWNS", "%d" % t.get("kills", 0.0)], ["MEALS", "%d" % t.get("meals", 0.0)], ["JOBS", "%d" % t.get("jobs", 0.0)],
 	]
-	var cols := 4
-	var cw := (r.size.x - 10) / cols
+	UIKit.text(o, Vector2(x0, y - 10), "RECORD", 22, UIKit.DIM, -1, 600, 4)
+	var cw := (x1 - x0) / cells.size()
 	for i in cells.size():
-		var cx := r.position.x + 5 + (i % cols) * cw
-		var cy := r.position.y + 14 + (i / cols) * 16
-		PixelFont.draw(o, cells[i][0], Vector2(cx, cy), COL_DIM)
-		PixelFont.draw(o, cells[i][1], Vector2(cx, cy + 7), COL_TEXT)
+		var cx := x0 + i * cw
+		UIKit.text(o, Vector2(cx, y + 42), cells[i][1], 36, Color(1, 1, 1, 0.9), -1, 500)
+		UIKit.text(o, Vector2(cx, y + 72), cells[i][0], 16, Color(1, 1, 1, 0.45), -1, 600, 1)
 
 
 func _km(m: float) -> String:
 	if GameSettings.speed_kmh:
-		return "%.1f KM" % (m / 1000.0)
-	return "%.1f MI" % (m / 1609.34)
+		return "%.1f km" % (m / 1000.0)
+	return "%.1f mi" % (m / 1609.34)

@@ -56,6 +56,7 @@ static func playing() -> bool:
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -407,51 +408,84 @@ func _is_down(id: String) -> bool:
 func _draw() -> void:
 	if not active or player == null:
 		return
-	var size := get_viewport_rect().size
+	var size := UIKit.begin(self)
 	if size.y > size.x:
 		_draw_rotate_hint(size)
+		UIKit.end(self)
 		return
 	if pause_menu and pause_menu.is_started and not player.dead and _stick_shown():
-		_draw_stick(size)
+		_draw_stick(get_viewport_rect().size)
 	for b in _buttons:
 		_draw_button(b)
+	UIKit.end(self)
+
+
+## Which line icon a button shows (round, icon-only buttons).
+func _icon_for(id: String) -> String:
+	match id:
+		"fire":
+			var w: String = player.weapon().data.get("id", "")
+			return "fists" if w == "fists" else ("medkit" if w == "medkit" else "fire")
+		"interact", "exit":
+			var t: Node = player.interact_target
+			if player.vehicle or t is Car:
+				return "car"
+			if player.get("bike") != null or t is Bike:
+				return "bike"
+			return "hand"
+		"gas", "pedal":
+			return "gas_pedal"
+		"brake_rev":
+			return "brake"
+		"steer_l":
+			return "left"
+		"steer_r":
+			return "right"
+	return id
+
+
+## Contextual buttons (only there because something is close) wear the accent.
+func _is_context(id: String) -> bool:
+	return id in ["interact", "exit"]
 
 
 func _draw_button(b: Dictionary) -> void:
 	if b.id == "map":
 		return
+	var K := UIKit.K
 	var down := _is_down(b.id)
-	var c: Vector2 = b.pos
-	var r: float = b.r
-	draw_circle(c, r, COL_FILL_DOWN if down else COL_FILL, true, -1.0, false)
-	var ring: Color = COL_WARN if down else Color(b.col, 0.7)
-	draw_arc(c, r, 0.0, TAU, maxi(16, int(r * 2.0)), ring, 1.0, false)
+	var c: Vector2 = b.pos * K
+	var r: float = b.r * K
+	var ctx := _is_context(b.id)
 	if b.id == "pause":
-		draw_rect(Rect2(c + Vector2(-3, -3), Vector2(2, 7)), COL_TEXT)
-		draw_rect(Rect2(c + Vector2(1, -3), Vector2(2, 7)), COL_TEXT)
+		UIKit.icon(self, "pause", c, 34, Color(1, 1, 1, 0.8), 2.2)
 		return
-	var s: int = b.scale
-	var col: Color = COL_TEXT if down else b.col
-	var lines: PackedStringArray = (b.label as String).split("\n")
-	var top := c.y - (PixelFont.H * s * lines.size() + (lines.size() - 1) * 2) / 2.0
-	for n in lines.size():
-		PixelFont.draw_centered(self, lines[n], c.x, roundf(top + n * (PixelFont.H * s + 2)), col, s)
+	UIKit.disc(self, c, r, Color(0.04, 0.047, 0.06, 0.45 if down else 0.27))
+	if down or ctx:
+		UIKit.ring(self, c, r, UIKit.YEL, 3.0)
+	else:
+		UIKit.ring(self, c, r, Color(1, 1, 1, 0.32), 2.0)
+	var col := UIKit.YEL if down or ctx else Color(1, 1, 1, 0.88)
+	var ic := _icon_for(b.id)
+	if UIKit.has_icon(ic):
+		UIKit.icon(self, ic, c, r * 0.95, col, 1.6)
+	else:
+		UIKit.text(self, Vector2(c.x, UIKit.mid(c.y, int(r * 0.8))), b.label, int(r * 0.8), col, 0, 600, 1, 0.0)
 
 
 func _draw_stick(size: Vector2) -> void:
+	var K := UIKit.K
 	var moving := _stick_finger >= 0
-	var origin := _stick_home(size)
-	var a := 0.9 if moving else 0.45
-	draw_circle(origin, STICK_RANGE + 2, Color(COL_FILL, COL_FILL.a * a), true, -1.0, false)
-	draw_arc(origin, STICK_RANGE + 2, 0.0, TAU, 48, Color(COL_TEXT, 0.5 * a), 1.0, false)
-	var knob := origin + _stick_vec * STICK_RANGE
+	var origin := _stick_home(size) * K
+	var a := 1.0 if moving else 0.6
+	var R := (STICK_RANGE + 2) * K
+	UIKit.disc(self, origin, R, Color(0.04, 0.047, 0.06, 0.18 * a))
+	UIKit.ring(self, origin, R, Color(1, 1, 1, 0.24 * a), 2.0)
+	var knob := origin + _stick_vec * STICK_RANGE * K
 	var running := _stick_vec.length() >= RUN_TILT
-	draw_circle(knob, STICK_KNOB, Color(COL_WARN if running else COL_TEXT, 0.35 * a + 0.1), true, -1.0, false)
-	draw_arc(knob, STICK_KNOB, 0.0, TAU, 32, Color(COL_WARN if running else COL_TEXT, a), 1.0, false)
-	if not moving:
-		PixelFont.draw_centered(self, "MOVE", origin.x, origin.y - 2, Color(COL_DIM, 0.8))
-	elif running:
-		PixelFont.draw_centered(self, "RUN", origin.x, origin.y - STICK_RANGE - 10, COL_WARN)
+	var kc := UIKit.YEL if running else Color(1, 1, 1)
+	UIKit.disc(self, knob, STICK_KNOB * K, Color(kc, 0.22 * a + 0.05))
+	UIKit.ring(self, knob, STICK_KNOB * K, Color(kc, 0.6 * a), 2.0)
 
 
 ## The move stick stays in one place, bottom left, clear of health and cash.
@@ -460,6 +494,7 @@ func _stick_home(size: Vector2) -> Vector2:
 
 
 func _draw_rotate_hint(size: Vector2) -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.75))
-	PixelFont.draw_centered(self, "TURN YOUR PHONE", size.x / 2.0, size.y / 2.0 - 12, COL_WARN, 3)
-	PixelFont.draw_centered(self, "SIDEWAYS TO PLAY", size.x / 2.0, size.y / 2.0 + 10, COL_TEXT, 2)
+	UIKit.rrect(self, Rect2(Vector2.ZERO, size), 0.0, Color(0, 0, 0, 0.75))
+	UIKit.icon(self, "phone", Vector2(size.x / 2.0, size.y / 2.0 - 140), 90, UIKit.YEL, 1.4)
+	UIKit.text(self, Vector2(size.x / 2.0, size.y / 2.0), "TURN YOUR PHONE", 64, Color(1, 1, 1, 0.95), 0, 600, 4)
+	UIKit.text(self, Vector2(size.x / 2.0, size.y / 2.0 + 60), "SIDEWAYS TO PLAY", 36, UIKit.DIM, 0, 500, 3)

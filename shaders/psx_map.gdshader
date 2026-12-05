@@ -1,9 +1,9 @@
 shader_type canvas_item;
 // City map (scripts/ui/city_map.gd): turns the one-pixel-per-metre "kind"
-// image into a small retro map. Used by the round HUD minimap (turns with the
+// image into a flat, dark modern map (the clean UI style). Used by the round HUD minimap (turns with the
 // camera) and the full-screen map (north up). Buildings get a light roof edge
-// and a drop shadow to the south-east, longer for tall ones; colours are cut
-// to 15 bits with an ordered dither, like the PS1's framebuffer.
+// and a soft drop shadow to the south-east, longer for tall ones. Outside the
+// city is transparent, and the round minimap fades out at its rim.
 
 uniform sampler2D map_tex : filter_nearest, repeat_disable;
 uniform vec2 map_size = vec2(256.0);     // image size in pixels (= metres)
@@ -13,16 +13,17 @@ uniform vec2 fwd = vec2(0.0, -1.0);      // map direction that points up the scr
 uniform float px_per_m = 1.0;
 uniform bool circle = false;
 uniform float dim = 1.0;                 // fade the colours (behind a panel)
+uniform float alpha = 0.92;
 
-const vec3 C_VOID = vec3(0.075, 0.08, 0.09);
-const vec3 C_WATER = vec3(0.13, 0.21, 0.25);
-const vec3 C_DECK = vec3(0.36, 0.3, 0.23);
-const vec3 C_LOT = vec3(0.23, 0.23, 0.19);
-const vec3 C_PAVING = vec3(0.35, 0.34, 0.31);
-const vec3 C_ROAD = vec3(0.56, 0.54, 0.48);
-const vec3 C_TREE = vec3(0.2, 0.3, 0.17);
-const vec3 C_ROOF = vec3(0.47, 0.37, 0.3);
-const vec3 C_ROOF_HI = vec3(0.62, 0.52, 0.42);
+const vec3 C_VOID = vec3(0.055, 0.063, 0.075);
+const vec3 C_WATER = vec3(0.094, 0.133, 0.172);
+const vec3 C_DECK = vec3(0.2, 0.196, 0.18);
+const vec3 C_LOT = vec3(0.118, 0.125, 0.133);
+const vec3 C_PAVING = vec3(0.172, 0.18, 0.192);
+const vec3 C_ROAD = vec3(0.243, 0.251, 0.267);
+const vec3 C_TREE = vec3(0.133, 0.172, 0.141);
+const vec3 C_ROOF = vec3(0.29, 0.298, 0.314);
+const vec3 C_ROOF_HI = vec3(0.42, 0.43, 0.45);
 
 float kind_at(vec2 m) {
 	if (m.x < 0.0 || m.y < 0.0 || m.x >= map_size.x || m.y >= map_size.y) {
@@ -58,46 +59,44 @@ float bayer4(vec2 p) {
 }
 
 void fragment() {
-	vec2 px = floor(UV * rect_size) + 0.5;       // whole HUD pixels
+	vec2 px = UV * rect_size;                    // smooth: drawn at screen resolution
 	vec2 off = px - rect_size * 0.5;
-	if (circle && length(off) > rect_size.x * 0.5 - 0.5) {
-		discard;
+	float edge = 1.0;
+	if (circle) {
+		float r = rect_size.x * 0.5;
+		float d = length(off);
+		if (d > r) {
+			discard;
+		}
+		edge = clamp((r - d) / (r * 0.16), 0.0, 1.0);
 	}
 	vec2 right = vec2(-fwd.y, fwd.x);
 	vec2 m = center + (right * off.x - fwd * off.y) / px_per_m;
 	vec2 cell = floor(m);
 	float k = kind_at(m);
 	vec3 col = palette(k);
+	float a = alpha * edge;
+	if (k < 0.5) {
+		a *= circle ? 0.6 : 0.0;                 // outside the city: see-through
+	}
 
 	if (k > 6.5) {
-		// roof: light edge on the north-west, dark on the south-east
+		// roof: brighter for taller buildings, a faint light edge on the north-west
 		float h = height_at(m);
-		col = mix(C_ROOF * 0.85, C_ROOF_HI, clamp(h / 24.0, 0.0, 1.0));
+		col = mix(C_ROOF, C_ROOF_HI, clamp(h / 30.0, 0.0, 1.0));
 		if (kind_at(cell + vec2(-1.0, 0.0) + 0.5) < 6.5 || kind_at(cell + vec2(0.0, -1.0) + 0.5) < 6.5) {
-			col = mix(col, vec3(0.86, 0.8, 0.7), 0.35);
-		} else if (kind_at(cell + vec2(1.0, 0.0) + 0.5) < 6.5 || kind_at(cell + vec2(0.0, 1.0) + 0.5) < 6.5) {
-			col *= 0.62;
+			col = mix(col, vec3(0.75), 0.12);
 		}
 	} else {
-		// drop shadow from buildings to the north-west (taller casts further)
+		// soft drop shadow from buildings to the north-west (taller casts further)
 		for (int i = 1; i <= 3; i++) {
 			vec2 c = cell - vec2(float(i)) + 0.5;
 			if (kind_at(c) > 6.5 && height_at(c) > float(i - 1) * 7.0) {
-				col *= 0.66;
+				col *= 0.55 + 0.1 * float(i);
 				break;
 			}
 		}
-		// water: faint ripple lines
-		if (k > 0.5 && k < 1.5 && mod(cell.y + floor(cell.x / 6.0) * 2.0, 5.0) < 0.5 && mod(cell.x, 6.0) < 3.0) {
-			col += vec3(0.04, 0.06, 0.07);
-		}
-		// road: centre lines show as slightly lighter pixels every few metres
-		if (k > 4.5 && k < 5.5) {
-			col *= 0.96 + 0.04 * step(0.5, mod(cell.x + cell.y, 2.0));
-		}
 	}
 	col *= dim;
-	// 15-bit colour with a 4x4 ordered dither, in screen pixels
-	col = floor(col * 31.0 + bayer4(px) + 0.5) / 31.0;
-	COLOR = vec4(col, 1.0);
+	COLOR = vec4(col, a);
 }
