@@ -12,6 +12,7 @@ extends Node
 
 static var texture: ViewportTexture    # the game picture, for blurred menus
 static var vp: SubViewport
+static var _holds := 0                 # full-screen menus covering the game (BlurBackdrop)
 
 var _cam: Camera3D
 var _rect: TextureRect
@@ -42,11 +43,32 @@ func _ready() -> void:
 	_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_rect)
 	get_viewport().disable_3d = true
-	get_viewport().size_changed.connect(func(): vp.size = _base_size())
+	get_viewport().size_changed.connect(_on_resized)
 	RenderingServer.frame_pre_draw.connect(_sync)
 
 
+## A full-screen menu covers the game and the game is paused: stop rendering
+## the world (its last picture stays in the texture) until release().
+static func hold() -> void:
+	_holds += 1
+	if vp:
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+static func release() -> void:
+	_holds = maxi(_holds - 1, 0)
+	if vp and _holds == 0:
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+func _on_resized() -> void:
+	vp.size = _base_size()
+	if _holds > 0:
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE   # redraw the frozen picture at the new size
+
+
 func _exit_tree() -> void:
+	_holds = 0
 	if RenderingServer.frame_pre_draw.is_connected(_sync):
 		RenderingServer.frame_pre_draw.disconnect(_sync)
 	if is_inside_tree():
