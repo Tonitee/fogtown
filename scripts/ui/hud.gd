@@ -203,7 +203,6 @@ func _draw() -> void:
 		if not player.scoped() and player.vehicle == null and player.bike == null:
 			_draw_crosshair(size / 2.0)
 		_draw_arrows(size / 2.0)
-	_draw_corner_shade(size)
 	_draw_health(size)
 	if player.vehicle and player.is_seated():
 		_draw_speed(size)
@@ -330,15 +329,6 @@ func _draw_enemy_bars() -> void:
 		var p := _screen(head)
 		var w := 84.0
 		UIKit.bar(self, Rect2(p - Vector2(w / 2.0, 0), Vector2(w, 4)), e.health / e.max_health, UIKit.RED, Color(0, 0, 0, 0.45))
-
-
-## Soft shading in the corners where text sits, only while something shows there.
-func _draw_corner_shade(size: Vector2) -> void:
-	var bl := maxf(maxf(_health_a, _food_a), _cash_a)
-	if bl > 0.0:
-		UIKit.blob(self, Vector2(0, size.y), Vector2(520, 300), 0.4 * bl)
-	if not player.dead and (player.vehicle or player.bike or not (player.weapon().data as Dictionary).is_empty()):
-		UIKit.blob(self, size, Vector2(560, 320), 0.4)
 
 
 # --- health & hunger: only when low ---------------------------------------------
