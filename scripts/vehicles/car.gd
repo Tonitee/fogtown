@@ -71,6 +71,19 @@ const AROUND := Vector2(1.45, 2.75)               # corners walked round to reac
 const DOOR_OPEN := 1.15                  # rad (about 65 degrees)
 const DOOR_TIME := 0.3
 const LAMPS := [Vector3(0.58, 0.68, 2.25), Vector3(-0.58, 0.68, 2.25)]
+## Rear lamp clusters (tail + brake in one lens, 70s style), for the night halo.
+const TAIL_LAMPS := [Vector3(0.62, 0.69, -2.22), Vector3(-0.62, 0.69, -2.22)]
+const REVERSE_LAMPS := [Vector3(0.47, 0.65, -2.22), Vector3(-0.47, 0.65, -2.22)]   # saloon only
+const LAMP_TEXTURES := {
+	"car": preload("res://models/env/car_lamps.png"),
+	"sports": preload("res://models/env/sports_lamps.png"),
+}
+const HALO_SHADER := preload("res://shaders/lamp_halo.gdshader")
+## Lens brightness (shader emission) by day and by night.
+const HEAD_GLOW := Vector2(1.0, 1.25)
+const TAIL_GLOW := Vector2(0.45, 0.55)    # running lights
+const BRAKE_GLOW := Vector2(1.6, 1.6)
+const REVERSE_GLOW := Vector2(1.0, 1.1)
 
 # --- chase camera ---------------------------------------------------------------
 const CAM_DIST := Vector2(5.6, 7.0)      # (stopped, flat out)
@@ -107,6 +120,12 @@ var _wheels: Array[Node3D] = []          # fl, fr, rl, rr (hub pivots)
 var _spin := 0.0                         # wheel roll angle (rad)
 var _steer := 0.0
 var _lights: Array[SpotLight3D] = []
+var _braking := false                    # foot on the brake: brake lamps burn
+var _reversing := false
+var _lamp_mat: ShaderMaterial            # this car's own copy, made once its lamps first light
+var _lamp_state := Vector4(-1, -1, -1, -1)
+var _halos: Array[MeshInstance3D] = []   # head l, head r, tail l, tail r, (reverse l, r)
+var _halo_mats: Array[ShaderMaterial] = []
 var _engine: AudioStreamPlayer3D
 var _skid: AudioStreamPlayer3D
 var _engine_load: AudioStreamPlayer3D
@@ -482,6 +501,9 @@ func _physics_process(delta: float) -> void:
 			accel = -BRAKE_DECEL
 		else:
 			accel = -REVERSE_ACCEL * power * clampf(1.0 + v_f / MAX_REVERSE, 0.0, 1.0)
+	_braking = engine_on and ((input.y < 0.0 and v_f > 0.5) or (input.y > 0.0 and v_f < -0.5) \
+			or (autopilot != null and handbrake and absf(v_f) < 0.5))   # traffic holds the foot brake when stopped
+	_reversing = engine_on and not _braking and (v_f < -0.3 or input.y < 0.0) and input.y <= 0.0
 	v_f += accel * delta
 	if input.y > 0.0 and v_f > top_speed:
 		v_f = maxf(top_speed, v_f - BRAKE_DECEL * 0.25 * delta)   # rev limiter (downhill or hit from behind)
@@ -533,6 +555,7 @@ func _process(delta: float) -> void:
 	if _fire:
 		_fire.light_energy = (1.2 + randf() * 0.9) * (1.6 if not exploded else 1.0)
 	_tow_check(delta)
+	_update_lamps()
 
 
 ## Bumps: lose the speed that went into the wall, shake, thud, and run over
@@ -793,6 +816,72 @@ func _set_burnt(on: bool) -> void:
 			else EnvProps.material(kit, false, paint)
 	for m in _parts:
 		m.material_override = mat
+	_lamp_mat = null                         # dead lamps; a fresh copy once repaired and lit
+	_lamp_state = Vector4(-1, -1, -1, -1)
+
+
+# --- lamps ------------------------------------------------------------------------
+## Headlights and tail lights burn whenever the engine runs; the tail lamps
+## burn brighter red under braking, and the reverse lamp lights going back.
+## The lenses glow through the car shader (models/env/<kit>_lamps.png); at
+## night each lamp also gets a soft halo.
+func _update_lamps() -> void:
+	var on := engine_on and not wrecked and not exploded
+	if not on and _lamp_mat == null:
+		return                                   # parked and dark: costs nothing
+	var n := DayNight.night
+	var head := lerpf(HEAD_GLOW.x, HEAD_GLOW.y, n) if on else 0.0
+	var tail := 0.0
+	if on:
+		tail = lerpf(BRAKE_GLOW.x, BRAKE_GLOW.y, n) if _braking else lerpf(TAIL_GLOW.x, TAIL_GLOW.y, n)
+	var rev := lerpf(REVERSE_GLOW.x, REVERSE_GLOW.y, n) if on and _reversing else 0.0
+	var state := Vector4(head, tail, rev, n)
+	if state.is_equal_approx(_lamp_state):
+		return
+	_lamp_state = state
+	if _lamp_mat == null:
+		if exploded or wrecked:
+			return
+		_lamp_mat = (_parts[0].material_override as ShaderMaterial).duplicate()
+		_lamp_mat.set_shader_parameter("lamp_texture", LAMP_TEXTURES[kit])
+		for m in _parts:
+			m.material_override = _lamp_mat
+	_lamp_mat.set_shader_parameter("head_lamps", head)
+	_lamp_mat.set_shader_parameter("tail_lamps", tail)
+	_lamp_mat.set_shader_parameter("reverse_lamps", rev)
+	_update_halos(head, tail, rev, n)
+
+
+func _update_halos(head: float, tail: float, rev: float, n: float) -> void:
+	var show := n > 0.05 and (head > 0.0 or tail > 0.0)
+	if show and _halos.is_empty():
+		var specs := [[LAMPS, Color(1.0, 0.86, 0.6), 0.75, 1.0], [TAIL_LAMPS, Color(1.0, 0.07, 0.03), 0.6, -1.0]]
+		if kit == "car":
+			specs.append([REVERSE_LAMPS, Color(0.95, 0.95, 0.9), 0.4, -1.0])
+		for spec in specs:
+			var mat := ShaderMaterial.new()
+			mat.shader = HALO_SHADER
+			mat.set_shader_parameter("color", spec[1])
+			_halo_mats.append(mat)
+			var quad := QuadMesh.new()
+			quad.size = Vector2.ONE * spec[2]
+			for p in spec[0]:
+				var h := MeshInstance3D.new()
+				h.mesh = quad
+				h.material_override = mat
+				h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				h.position = p + Vector3(0, 0, 0.12 * spec[3])     # just proud of the lens
+				h.rotation.y = 0.0 if spec[3] > 0.0 else PI          # +Z points out of the lamp
+				h.visibility_range_end = EnvProps.VIEW_DISTANCE
+				_visual.add_child(h)
+				_halos.append(h)
+	for i in _halos.size():
+		_halos[i].visible = show and (i < 4 or rev > 0.0)
+	if show:
+		_halo_mats[0].set_shader_parameter("strength", head * 0.6 * n)
+		_halo_mats[1].set_shader_parameter("strength", tail * 0.8 * n)
+		if _halo_mats.size() > 2:
+			_halo_mats[2].set_shader_parameter("strength", rev * 0.6 * n)
 
 
 ## Bonnet smoke: grey when hurt, black when limping, thick when wrecked.
