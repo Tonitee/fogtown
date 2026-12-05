@@ -191,10 +191,11 @@ func _add_buildings() -> void:
 			var pos := Vector3(gx * 16.0 - signf(gx) * 4.0, 0, gz * 16.0 - signf(gz) * 4.0)
 			var deli := gx == -1 and gz == 1  # the deli on the corner by spawn
 			var home := gx == 1 and gz == 1   # the player's apartment block, across from the deli
+			var clothes := gx == -1 and gz == -1   # the clothes store, up the street from the deli
 			if gx == GAS_LOT.x and gz == GAS_LOT.y:
 				_add_gas_station(pos, rng)
 				continue
-			if rng.randf() < 0.25 and not deli and not home:
+			if rng.randf() < 0.25 and not deli and not home and not clothes:
 				_add_vacant_lot(pos, rng)
 				continue
 			var yaw: float
@@ -211,6 +212,12 @@ func _add_buildings() -> void:
 				add_child(_home)
 			elif deli:
 				EnvProps.tenement_deli(self, pos, yaw, bricks[colour_roll % bricks.size()])
+			elif clothes:
+				var store := ClothesStore.new()
+				store.position = pos
+				store.rotation.y = yaw
+				store.brick = bricks[colour_roll % bricks.size()]
+				add_child(store)
 			elif posmod(gx * 7 + gz * 13, 3) == 0:
 				EnvProps.residential(self, pos, yaw, stuccos[colour_roll % stuccos.size()])
 			else:
@@ -497,6 +504,9 @@ func _add_map_spots() -> void:
 	var deli := get_tree().get_first_node_in_group("deli_clerk_spot") as Node3D
 	if deli:
 		CityMap.add_spot("deli", deli.global_position)
+	var store := get_tree().get_first_node_in_group("clothes_store") as ClothesStore
+	if store:
+		CityMap.add_spot("clothes", store.door())
 	var contractor := get_tree().get_first_node_in_group("contractor") as Node3D
 	if contractor:
 		CityMap.add_spot("jobs", contractor.global_position)

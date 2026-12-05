@@ -597,7 +597,10 @@ func _draw_gun_card(at: Vector2, pickup: WeaponPickup, prompt: String, _on_objec
 
 ## A shop or job board, right of centre: one line per entry, greyed out when
 ## you can't take it. A soft shade behind instead of a box. Menus may add
-## menu_title(), menu_footer() and per-entry "detail"/"status".
+## menu_title(), menu_footer(), menu_hints() ([[key, verb], ...]) and
+## per-entry "detail", "status" (+ "status_col") and "selected" (yellow).
+## The rectangles of the lines are left on the menu as meta "menu_rows" (for
+## mouse hover).
 func _draw_menu(size: Vector2) -> void:
 	var m: Node = player.menu
 	var entries: Array = m.menu_entries()
@@ -613,28 +616,34 @@ func _draw_menu(size: Vector2) -> void:
 	UIKit.hgrad(self, Rect2(x0 - 140, y - 60, size.x - x0 + 140, h + 120), 0.0, 0.55)
 	UIKit.text(self, Vector2(x0, y + 30), title, 26, UIKit.YEL, -1, 600, 5)
 	y += 88.0
+	var rects := []
 	for e in entries:
 		var ok: bool = e.affordable
+		var sel: bool = e.get("selected", false)
 		var a := 0.95 if ok else 0.4
+		rects.append(Rect2(x0 - 24, y - 44, w + 48, 50))
 		var kw := UIKit.keycap(self, Vector2(x0, y - 30), e.key, 22, Color(1, 1, 1, 0.8 * a + 0.1), 38.0)
-		UIKit.text(self, Vector2(x0 + kw + 16, y), e.name, 34, Color(1, 1, 1, a), -1, 500, 2)
+		var name_col := Color(UIKit.YEL, maxf(a, 0.7)) if sel else Color(1, 1, 1, a)
+		UIKit.text(self, Vector2(x0 + kw + 16, y), e.name, 34, name_col, -1, 500, 2)
 		var price: String = e.get("status", "")
-		var pc := Color(1, 1, 1, a)
 		if price == "":
-			price = "$%d" % e.price
-			if not ok and not e.has("status"):
-				pc = Color(UIKit.RED, 0.8)
+			# green dollar sign, white amount (red when you can't pay)
+			var pc := Color(1, 1, 1, a) if ok else Color(UIKit.RED, 0.8)
+			var nw := UIKit.text(self, Vector2(x0 + w, y), "%d" % e.price, 34, pc, 1, 600)
+			UIKit.text(self, Vector2(x0 + w - nw - 2, y), "$", 34, Color(UIKit.CASH, a), 1, 600)
 		else:
-			pc = UIKit.YEL if e.status == "ON IT" else UIKit.DIM
-		UIKit.text(self, Vector2(x0 + w, y), price, 34, pc, 1, 600)
+			var pc: Color = e.get("status_col", UIKit.YEL if e.status == "ON IT" else UIKit.DIM)
+			UIKit.text(self, Vector2(x0 + w, y), price, 34, pc, 1, 600)
 		y += 50.0
 		if e.has("detail"):
 			UIKit.text(self, Vector2(x0 + kw + 16, y - 12), _sentence(e.detail), 26, UIKit.DIM, -1, 400)
 			y += 50.0
+	m.set_meta("menu_rows", rects)
 	if footer != "":
 		UIKit.text(self, Vector2(x0, y), footer, 22, UIKit.DIM, -1, 600, 2)
 		y += 40.0
-	UIKit.hints(self, x0, y, [["E", "LEAVE"]] if not TouchControls.active else [["", "BACK TO LEAVE"]], 22)
+	var hints: Array = m.menu_hints() if m.has_method("menu_hints") else ([["E", "LEAVE"]] if not TouchControls.active else [["", "BACK TO LEAVE"]])
+	UIKit.hints(self, x0, y, hints, 22)
 
 
 # --- contractor jobs: tracker and waypoints --------------------------------------

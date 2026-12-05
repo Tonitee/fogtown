@@ -364,3 +364,32 @@ BIKE = {
     "header":    (80, 96, 48, 16),   # totem roof sign: pictogram + BIKES
     "dark":      (80, 112, 16, 16),
 }
+
+# Clothes store interior (walk-in shop on the ground floor of one tenement,
+# same shell as the deli). Displayed garments use the hero atlas instead (see
+# tools/env/build_clothes.py), so they show exactly what you'll wear.
+CLOTHES_SIZE = 128
+CLOTHES = {
+    "floor":       (0, 0, 32, 32),      # oiled oak boards
+    "wall":        (32, 0, 32, 32),     # warm grey plaster
+    "wainscot":    (64, 0, 32, 16),     # dark green painted panelling
+    "trim":        (64, 16, 32, 16),    # walnut dado rail
+    "ceiling":     (96, 0, 32, 32),     # white plaster with a cornice line
+    "counter":     (0, 32, 64, 32),     # walnut counter front, two panels
+    "counter_top": (64, 32, 32, 16),    # glass-topped counter
+    "register":    (64, 48, 32, 16),    # brass cash register front
+    "wood":        (96, 32, 32, 32),    # walnut
+    "stock":       (0, 64, 64, 32),     # shelves of folded shirts and sweaters
+    "mirror":      (64, 64, 32, 32),    # tall mirror, foggy silver
+    "curtain":     (96, 64, 32, 32),    # fitting room curtain, heavy red velvet
+    "sign":        (0, 96, 64, 16),     # CLOTHING, cream letters on bottle green
+    "chrome":      (64, 96, 16, 16),
+    "plinth":      (80, 96, 16, 16),    # mannequin stand, black
+    "lamp":        (96, 96, 16, 16),    # glowing lampshade
+    "frame":       (112, 96, 16, 16),   # bottle-green shop-front frame
+    "window_in":   (0, 112, 48, 16),    # foggy street seen through the glass
+    "shoebox":     (48, 112, 16, 16),   # stacked shoe boxes
+    "pouf":        (64, 112, 16, 16),   # tan leather fitting stool
+    "rug":         (80, 112, 32, 16),   # worn runner
+    "steel":       (112, 112, 16, 16),
+}

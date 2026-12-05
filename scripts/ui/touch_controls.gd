@@ -276,6 +276,8 @@ func _press(id: String, down: bool) -> void:
 			_tap(KEY_3, down)
 		"menu4":
 			_tap(KEY_4, down)
+		"menu5":
+			_tap(KEY_5, down)
 		"pause":
 			_tap(KEY_ESCAPE, down)
 		"map":
@@ -330,7 +332,7 @@ func _layout(size: Vector2) -> Array:
 	var interact := Vector2(w - 116, h - 94)
 	if player.menu:
 		var entries: Array = player.menu.menu_entries()
-		var count := mini(entries.size(), 4)
+		var count := mini(entries.size(), 5)
 		var y := h * 0.5 - 30 - (count - 2) * 17
 		for n in count:
 			out.append(_btn("menu%d" % (n + 1), Vector2(w - 26, y + n * 34), 14, str(entries[n].key), 2, COL_TEXT))
