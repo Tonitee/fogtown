@@ -22,6 +22,13 @@ uniform sampler2D glow_texture : filter_nearest, repeat_disable, hint_default_bl
 // ordinary windows with the light on (fewer in the small hours).
 global uniform float night_glow;
 global uniform float window_share;
+// Car lamps (tools/env/make_lamps.py): R = headlight, G = red tail/brake lamp,
+// B = reverse lamp. scripts/vehicles/car.gd sets how bright each burns
+// (0 = off; tail 1 = running light, 2.5 = brakes on).
+uniform sampler2D lamp_texture : filter_nearest, repeat_disable, hint_default_black;
+uniform float head_lamps = 0.0;
+uniform float tail_lamps = 0.0;
+uniform float reverse_lamps = 0.0;
 
 varying vec3 world_pos;
 
@@ -56,6 +63,18 @@ void fragment() {
 		c = t.rgb / 0.588 * paint;
 	}
 	ALBEDO = c * tint;
+
+	if (head_lamps + tail_lamps + reverse_lamps > 0.0) {
+		vec3 l = texture(lamp_texture, UV).rgb;
+		// Flat, unbloomed glow: the lens burns at its own colour, the way the
+		// old consoles drew a lit lamp (no halo in the surface itself).
+		vec3 e = l.r * head_lamps * vec3(1.0, 0.93, 0.74)
+				+ l.g * tail_lamps * vec3(0.95, 0.10, 0.06)
+				+ l.b * reverse_lamps * vec3(0.95, 0.95, 0.9);
+		// a burning lens shows its light, not the sunlit glass
+		ALBEDO *= 1.0 - 0.85 * clamp(l.r * head_lamps + l.g * tail_lamps + l.b * reverse_lamps, 0.0, 1.0);
+		EMISSION = e;
+	}
 
 	vec4 g = texture(glow_texture, UV);
 	if (g.r > 0.1 && night_glow > 0.001) {
