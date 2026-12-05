@@ -1099,6 +1099,86 @@ def pose_car_door(p):
     return out
 
 
+def turn_progress(t):
+    """How far round the body is (0..1) at clip time t (0..1). The game
+    turns the character by the same curve (scripts/player.gd
+    _turn_progress), so the planted feet stay put on the street."""
+    return gait._ease((t - 0.08) / 0.80)
+
+
+def pose_turn(theta, steps):
+    """Turning on the spot by theta (rad, + = left) in a few planted steps.
+    The eyes lead, then the chest, then the pelvis; the foot on the turning
+    side steps first, the other follows. A foot on the ground stays fixed on
+    the street (the game rotates the whole body), pivoting a little on its
+    ball. steps = [(foot side, start, end, angle the foot ends up facing as
+    a fraction of theta)], times as fractions of the clip."""
+    w = 0.11
+
+    def place(k, phi, a):
+        # foot k (+1 left, -1 right) set square to heading phi, seen from a
+        # body turned a; x = left, f = forward
+        x, f = k * w * math.cos(phi), -k * w * math.sin(phi)
+        return x * math.cos(a) - f * math.sin(a), x * math.sin(a) + f * math.cos(a)
+
+    def fn(p):
+        t = p / (2 * math.pi)
+        a = theta * turn_progress(t)
+        out = pose_idle(0.0)
+        ik = {}
+        lifting = None
+        for side, k in (("L", 1), ("R", -1)):
+            phi = 0.0                      # heading the foot was last set to
+            x, f, up, pitch, yaw = None, None, gait.ANKLE_H, 0.0, None
+            for s_side, t0, t1, frac in steps:
+                if s_side != side or t < t0:
+                    continue
+                if t >= t1:
+                    phi = theta * frac
+                    continue
+                u = gait._ease((t - t0) / (t1 - t0))
+                cur = phi + (theta * frac - phi) * u
+                x, f = place(k, cur, a)
+                up = gait.ANKLE_H + 0.075 * math.sin(math.pi * u)
+                pitch = -0.25 * math.sin(math.pi * u)
+                yaw = cur - a
+                lifting = k
+                break
+            if x is None:
+                # planted: fixed on the ground, heel swinging a little round the ball
+                x, f = place(k, phi, a)
+                yaw = phi + 0.3 * (a - phi) - a
+            ik[side] = {"ankle": (x, f, up), "pitch": pitch, "yaw": yaw}
+        out["_ik"] = ik
+        # eyes, chest and pelvis lead the turn by decreasing amounts
+        lead_head = theta * gait._ease(t / 0.45) - a
+        lead_chest = theta * gait._ease((t - 0.03) / 0.6) - a
+        lead_hips = theta * gait._ease((t - 0.05) / 0.7) - a
+        dip = math.sin(math.pi * min(1.0, t / 0.95))
+        side = 0.0 if lifting is None else -0.02 * lifting     # weight over the planted foot
+        out["hips"] = {"loc": (side, -0.015 * dip - 0.006, 0.0),
+                       "rot": (0.02 * dip, 0.55 * lead_hips, 0.0)}
+        out["spine"] = {"rot": (0.02, 0.25 * (lead_chest - 0.55 * lead_hips), 0.0)}
+        out["chest"] = {"rot": (0.0, 0.35 * (lead_chest - 0.55 * lead_hips), 0.0)}
+        rest = lead_head - lead_chest
+        out["neck"] = {"rot": (0.0, 0.45 * rest + 0.2 * lead_chest, 0.0)}
+        out["head"] = {"rot": (-0.02, 0.45 * rest + 0.2 * lead_chest, 0.0)}
+        # arms swing a little with the shoulders, the outside arm across
+        sw = 0.18 * math.sin(math.pi * min(1.0, t / 0.9)) * (1 if theta > 0 else -1)
+        ua_l, ua_r = out["upper_arm.L"]["rot"], out["upper_arm.R"]["rot"]
+        out["upper_arm.L"] = {"rot": (ua_l[0] - sw, ua_l[1], ua_l[2])}
+        out["upper_arm.R"] = {"rot": (ua_r[0] + sw, ua_r[1], ua_r[2])}
+        return out
+    return fn
+
+
+# quarter turn: the foot on the turning side opens out, the other closes in
+_TURN_L90 = pose_turn(math.pi / 2, [("L", 0.08, 0.48, 1.0), ("R", 0.42, 0.86, 1.0)])
+# about-turn: three steps, the first foot swinging round a long way
+_TURN_L180 = pose_turn(math.pi, [("L", 0.05, 0.38, 0.5), ("R", 0.30, 0.66, 1.0), ("L", 0.60, 0.92, 1.0)])
+TURN_90_SECS = 0.65
+TURN_180_SECS = 0.9
+
 _STRAFE_F = pose_strafe(0)
 _STRAFE_FL = pose_strafe(45, 15)
 _STRAFE_L = pose_strafe(90, 45)
@@ -1124,6 +1204,9 @@ ANIMS = [
     ("strafe_br", reverse(_STRAFE_FL), _STRAFE_SECS),
     ("strafe_r", mirrored(_STRAFE_L), _STRAFE_SECS),
     ("strafe_fr", mirrored(_STRAFE_FL), _STRAFE_SECS),
+    # turning on the spot (the game rotates the body by turn_progress)
+    ("turn_l90", _TURN_L90, TURN_90_SECS), ("turn_r90", mirrored(_TURN_L90), TURN_90_SECS),
+    ("turn_l180", _TURN_L180, TURN_180_SECS), ("turn_r180", mirrored(_TURN_L180), TURN_180_SECS),
     ("jump", pose_jump, 0.5), ("fall", pose_fall, 0.8), ("land", pose_land, 0.4),
     ("die_back", pose_die_back, 1.5), ("die_fwd", pose_die_fwd, 1.5),
     ("car_door", pose_car_door, 0.7), ("car_in", pose_car_in, 1.4), ("car_in_p", pose_car_in_p, 1.4),
