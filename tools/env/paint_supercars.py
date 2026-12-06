@@ -36,8 +36,8 @@ LOOKS = {
     "hyper": {"lower": 0.42, "intake": (0.50, 1.15, 0.44, 0.74), "handles": False,
               "leather": (52, 50, 52), "accent": (150, 28, 28), "wheel": "spokes10"},
     # black cladding, flush handles, a light strip down the shoulder
-    "aero": {"lower": 0.34, "intake": None, "handles": True,
-             "leather": (196, 190, 178), "accent": (120, 120, 120), "wheel": "turbine"},
+    "aero": {"lower": 0.36, "intake": None, "handles": True,
+             "leather": (176, 130, 84), "accent": (60, 60, 60), "wheel": "ysplit"},
     # dark sills, side vent behind the front wheel, door handles
     "gt": {"lower": 0.32, "intake": None, "handles": True,
            "leather": (40, 36, 34), "accent": (170, 60, 30), "wheel": "ysplit"},
@@ -91,9 +91,14 @@ def paint(kit):
     if kit == "gt":                                   # vent behind the front wheel
         for i in range(3):
             cv.rect(x0 + int(xpx(-0.86)) + i * 3, y0 + int(zpx(0.66)), 1, 7, BLACK)
-    if kit == "aero":                                 # light strip on the shoulder
-        for x in range(int(xpx(-L + 0.05)), int(xpx(-L + 0.4))):
-            cv.put(x0 + x, y0 + int(zpx(S["line"] + 0.3)), LED)
+    if kit == "aero":
+        # a sculpted dip low on the doors, and the tail light wrapping round
+        for x in range(int(xpx(-0.6)), int(xpx(1.0))):
+            cv.put(x0 + x, y0 + int(zpx(0.46 + 0.03 * (x - xpx(-0.6)) / (xpx(1.0) - xpx(-0.6)))), PAINT_LO, 0)
+        for x in range(int(xpx(L - 0.35)), w - 1):
+            cv.put(x0 + x, y0 + int(zpx(0.86)), TAIL)
+        for x in range(int(xpx(1.75)), int(xpx(L - 0.36))):
+            cv.put(x0 + x, y0 + int(zpx(0.86)), BLACK)
     # wheel arches
     R = S["wheel_r"]
     for ay in (-B.AXLE_Y, B.AXLE_Y):
