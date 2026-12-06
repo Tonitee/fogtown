@@ -86,6 +86,12 @@ const REGEN_RATE := 12.0     # guess: health per second once healing
 const CAM_DISTANCE := Vector2(3.2, 1.6)
 const CAM_SHOULDER := Vector2(0.55, 0.7)
 const CAM_FOV := Vector2(62.0, 42.0)
+# Indoors (any room that registers a floor with Footsteps.add_zone: the flat,
+# the deli, shops...) the camera comes in closer so walls don't swallow the
+# view. Guesses: 2.0 m back and a little nearer the shoulder, eased over ~0.7 s.
+const CAM_INDOOR_DISTANCE := 2.0
+const CAM_INDOOR_SHOULDER := 0.42
+const CAM_INDOOR_EASE := 0.7
 
 const HERO_ATLAS := preload("res://models/hero/hero_atlas.png")
 
@@ -178,6 +184,7 @@ var _air_speed := 0.0            # fastest fall speed during this airtime
 var _land_t := 0.0               # > 0 while the landing squat plays
 var _land_hard := false          # big drop: slows you down for a moment
 var _cam_h := 1.55
+var _cam_in := 0.0               # 0 = outdoor framing, 1 = indoor framing
 var _lean := Vector2.ZERO        # (pitch, roll) of the body from speed and turns
 var _prev_heading := 0.0
 var _walk_mode := false          # Z: walk instead of jog
@@ -529,10 +536,14 @@ func _enemies_engaged() -> bool:
 func _update_camera(delta: float) -> void:
 	_cam_h = lerpf(_cam_h, CAM_HEIGHT.y if crouching else CAM_HEIGHT.x, minf(1.0, delta * 10.0))
 	_pivot.global_position = global_position + Vector3(0, _cam_h, 0)
+	_cam_in = move_toward(_cam_in, 1.0 if Footsteps.indoors(global_position) else 0.0, delta / CAM_INDOOR_EASE)
+	var n := _cam_in * _cam_in * (3.0 - 2.0 * _cam_in)
+	var far := lerpf(CAM_DISTANCE.x, CAM_INDOOR_DISTANCE, n)
+	var side := lerpf(CAM_SHOULDER.x, CAM_INDOOR_SHOULDER, n)
 	var e := aim_t * aim_t * (3.0 - 2.0 * aim_t)  # smoothstep
 	var w: Dictionary = weapon().data
-	_spring.spring_length = lerpf(CAM_DISTANCE.x, w.get("aim_distance", CAM_DISTANCE.y), e)
-	_spring.position.x = lerpf(CAM_SHOULDER.x, w.get("aim_shoulder", CAM_SHOULDER.y), e)
+	_spring.spring_length = lerpf(far, w.get("aim_distance", CAM_DISTANCE.y), e)
+	_spring.position.x = lerpf(side, w.get("aim_shoulder", CAM_SHOULDER.y), e)
 	_cam.fov = lerpf(CAM_FOV.x, w.get("aim_fov", CAM_FOV.y), e)
 	# Looking down a scope: the camera goes to the eye, so hide the body
 	# (the HUD draws the scope ring instead).
@@ -1117,6 +1128,8 @@ func teleport(pos: Vector3, yaw: float) -> void:
 	_visual.rotation.y = yaw
 	_pivot.rotation.y = yaw
 	_pivot.global_position = pos + Vector3(0, _cam_h, 0)
+	# Through a door with a fade: start at the new place's framing, no zoom.
+	_cam_in = 1.0 if Footsteps.indoors(pos) else 0.0
 
 
 ## Ammo box: tops up every weapon's reserve. Returns false when already full.
