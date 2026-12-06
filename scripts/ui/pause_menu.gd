@@ -65,7 +65,7 @@ func _process(delta: float) -> void:
 				_hint = "CLICK RESUME AGAIN"
 				_open()
 		return
-	if not is_open and not TouchControls.playing() and not _player_dead():
+	if not is_open and not TouchControls.playing() and not _player_dead() and not _menu_frees_mouse():
 		_open()
 	if is_open:
 		# Leaving fullscreen with the browser's own Esc or F11 turns the setting off.
@@ -80,6 +80,13 @@ func _process(delta: float) -> void:
 
 func _player_dead() -> bool:
 	return player != null and player.get("dead") == true
+
+
+## A shop menu that works with the mouse (the clothes store) frees it on
+## purpose: that's not the browser's Esc.
+func _menu_frees_mouse() -> bool:
+	var m: Node = player.get("menu") if player != null else null
+	return m != null and m.has_method("menu_frees_mouse") and m.menu_frees_mouse()
 
 
 func _open() -> void:

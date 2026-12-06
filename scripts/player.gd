@@ -113,6 +113,13 @@ var interact_target: Node
 var interact_text := ""
 ## Open shop menu (gets key presses first), or null.
 var menu: Node
+## Held still (trying clothes on in the store): no walking, jumping or
+## shooting, and the gun is put away so you see the clothes.
+var still := false:
+	set(v):
+		still = v
+		if _guns:
+			_show_held()
 ## The car you're driving, or null.
 var vehicle: Car
 var _transition := false         # walking to / from the car door
@@ -202,6 +209,7 @@ func _ready() -> void:
 	_visual = Node3D.new()
 	add_child(_visual)
 	_body = Humanoid.build(_visual, HERO_ATLAS)
+	Wardrobe.dress(_body.material)       # the clothes you bought (scripts/life/wardrobe.gd)
 	_anim = _body.anim
 	# on a bike: the whole body by IK, after the arm modifiers, before hit flinches
 	_rider = BikeRider.new()
@@ -256,6 +264,20 @@ func camera() -> Camera3D:
 	return _cam
 
 
+## The body's material (the clothes store swaps its atlas to try things on).
+func body_material() -> ShaderMaterial:
+	return _body.material
+
+
+## Which way he faces (yaw of the body), and turning him on the spot.
+func facing() -> float:
+	return _visual.rotation.y
+
+
+func face(yaw: float) -> void:
+	_visual.rotation.y = yaw
+
+
 func weapon() -> Dictionary:
 	return weapons[current]
 
@@ -287,7 +309,7 @@ func scoped() -> bool:
 
 
 func is_aiming() -> bool:
-	return not dead and vehicle == null and bike == null and not _transition and not hands.holding() and TouchControls.playing() and (_aim_held or _aim_toggled)
+	return not dead and not still and vehicle == null and bike == null and not _transition and not hands.holding() and TouchControls.playing() and (_aim_held or _aim_toggled)
 
 
 func _notification(what: int) -> void:
@@ -303,13 +325,13 @@ func _notification(what: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if TouchControls.active and event is InputEventMouse:
 		return                   # taps turned into clicks; touch has its own controls
+	if menu and menu.menu_input(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# The first click only grabs the mouse, so it never fires a shot.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		GameSettings.start_fullscreen()   # saved fullscreen choice: needs this click in a browser
-		get_viewport().set_input_as_handled()
-		return
-	if menu and menu.menu_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if vehicle or bike or _transition:
@@ -388,14 +410,14 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	elif not dead and Input.is_action_just_pressed("jump"):
+	elif not dead and not still and Input.is_action_just_pressed("jump"):
 		velocity.y = JUMP_VELOCITY
 
 	_poll_web_mouse()
 	var aiming := is_aiming()
 	aim_t = move_toward(aim_t, 1.0 if aiming else 0.0, delta * 6.0)
 
-	var input := Vector2.ZERO if dead else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var input := Vector2.ZERO if dead or still else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := (_pivot.global_transform.basis * Vector3(input.x, 0, input.y))
 	dir.y = 0
 	dir = dir.normalized()
@@ -458,7 +480,7 @@ func _physics_process(delta: float) -> void:
 		if not dead and _fire_queued > 0.0 and TouchControls.playing():
 			hands.eat()
 		_fire_queued = 0.0
-	elif not dead and TouchControls.playing():
+	elif not dead and not still and TouchControls.playing():
 		var w: Dictionary = weapon().data
 		if WeaponWheel.open:
 			_fire_queued = 0.0
@@ -560,7 +582,7 @@ const CARRY_ANIMS := ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "
 
 ## True while a gun is out in the hand (it is carried, not swung).
 func _carrying() -> bool:
-	return not dead and vehicle == null and bike == null and slot_is_gun(current) and not hands.holding() \
+	return not dead and not still and vehicle == null and bike == null and slot_is_gun(current) and not hands.holding() \
 		and CarryArms.carries(weapon().data.get("id", ""))
 
 
@@ -633,7 +655,7 @@ func _select(index: int, instant := false) -> void:
 func _show_held() -> void:
 	var id: String = weapon().data.get("id", "")
 	for gid in _guns:
-		_guns[gid].visible = gid == id and not (hands and hands.holding())
+		_guns[gid].visible = gid == id and not (hands and hands.holding()) and not still
 
 
 ## Mouse wheel: next / previous slot that holds something.
@@ -1341,7 +1363,7 @@ func _pre_move(delta: float) -> void:
 	_coyote = COYOTE_TIME if on_floor else maxf(_coyote - delta, 0.0)
 	_jump_buffer = maxf(_jump_buffer - delta, 0.0)
 	_land_t = maxf(_land_t - delta, 0.0)
-	if not dead and Input.is_action_just_pressed("jump"):
+	if not dead and not still and Input.is_action_just_pressed("jump"):
 		_jump_buffer = JUMP_BUFFER
 
 	# Crouch while the key is held; stand back up only where there is headroom.
