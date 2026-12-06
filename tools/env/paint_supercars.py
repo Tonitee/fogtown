@@ -34,13 +34,13 @@ AMBER = (220, 150, 50)
 LOOKS = {
     # dark carbon lower body, big side intake, thin slit lamps
     "hyper": {"lower": 0.42, "intake": (0.50, 1.15, 0.44, 0.74), "handles": False,
-              "leather": (52, 50, 52), "accent": (150, 28, 28), "wheel": "spokes10"},
+              "leather": (128, 30, 30), "accent": (30, 30, 30), "wheel": "spokes10"},
     # black cladding, flush handles, a light strip down the shoulder
     "aero": {"lower": 0.36, "intake": None, "handles": True,
              "leather": (176, 130, 84), "accent": (60, 60, 60), "wheel": "ysplit"},
     # dark sills, side vent behind the front wheel, door handles
     "gt": {"lower": 0.32, "intake": None, "handles": True,
-           "leather": (40, 36, 34), "accent": (170, 60, 30), "wheel": "ysplit"},
+           "leather": (120, 70, 42), "accent": (220, 200, 170), "wheel": "ysplit"},
 }
 
 
@@ -260,19 +260,24 @@ def paint(kit):
     # --- cabin
     LE = look["leather"]
     AC = look["accent"]
-    cv.noise_rect(*T["carpet"], shade(LE, 0.45), 0.2, rnd)
+    cv.noise_rect(*T["carpet"], (34, 32, 32), 0.2, rnd)
     x0, y0, w, h = T["cabin"]
     for y in range(h):
         for x in range(w):
-            cv.put(x0 + x, y0 + y, shade(LE, 0.75 + (rnd.random() - 0.5) * 0.05))
+            cv.put(x0 + x, y0 + y, shade((44, 42, 42), 1.0 + (rnd.random() - 0.5) * 0.06))
     x0, y0, w, h = T["seat"]
     for y in range(h):
         for x in range(w):
-            c = shade(LE, 0.95 + (rnd.random() - 0.5) * 0.05)
-            if 14 <= x < w - 14:
-                c = shade(LE, 1.1 if (y // 4) % 2 else 0.85)  # quilted centre
-            if x in (13, w - 14):
+            # padded leather: rounded light, a perforated centre insert
+            # between stitched seams, piping round the edge
+            u, v = (x + 0.5) / w, (y + 0.5) / h
+            c = shade(LE, 0.78 + 0.32 * math.sin(u * math.pi) * math.sin(v * math.pi) + (rnd.random() - 0.5) * 0.03)
+            if 18 <= x < w - 18 and 6 <= y < h - 6 and x % 4 == 0 and y % 4 == 0:
+                c = shade(c, 0.9)                            # perforation
+            if x in (17, w - 18) and 5 <= y < h - 5:
                 c = AC                                       # contrast stitching
+            if y < 1 or y >= h - 1 or x < 1 or x >= w - 1:
+                c = shade(LE, 0.55)                          # piping
             cv.put(x0 + x, y0 + y, c)
     x0, y0, w, h = T["dash"]
     cv.rect(x0, y0, w, h, (26, 26, 28))

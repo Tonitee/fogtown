@@ -77,6 +77,37 @@ SPECS = {
 }
 
 
+def raked_back(p, x0, x1, z0, z1, yb, yt, tile="seat"):
+    """Seat back leaning rearward: (front, rear) y at the bottom (yb) and top (yt)."""
+    P = Vector
+    fb0, fb1 = P((x0, yb[0], z0)), P((x1, yb[0], z0))
+    ft0, ft1 = P((x0, yt[0], z1)), P((x1, yt[0], z1))
+    rb0, rb1 = P((x0, yb[1], z0)), P((x1, yb[1], z0))
+    rt0, rt1 = P((x0, yt[1], z1)), P((x1, yt[1], z1))
+    p.quad(fb0, fb1, ft1, ft0, tile)
+    p.quad(rb1, rb0, rt0, rt1, tile)
+    p.quad(ft0, ft1, rt1, rt0, tile)
+    p.quad(fb1, rb1, rt1, ft1, tile)
+    p.quad(rb0, fb0, ft0, rt0, tile)
+
+
+def bucket(p, cx, zf, zc, low):
+    """A sports bucket seat: cushion with raised side bolsters, a raked back
+    with wings, and a headrest. Hips sit over y 0.06 (Car.SEAT)."""
+    hw = 0.25
+    seat = {"-y": "seat", "+z": "seat", "+x": "seat", "-x": "seat"}
+    p.box((cx - hw, -0.32, zf), (cx + hw, 0.2, zc), seat)                      # cushion
+    for sx in (-1, 1):                                                          # side bolsters
+        x0, x1 = sorted((cx + sx * hw, cx + sx * (hw - 0.07)))
+        p.box((x0, -0.28, zc), (x1, 0.18, zc + 0.07), seat)
+    top = zc + (0.52 if low else 0.56)
+    raked_back(p, cx - hw, cx + hw, zc, top, (0.18, 0.32), (0.34, 0.46))      # back
+    for sx in (-1, 1):                                                          # back wings
+        xa, xb = sorted((cx + sx * hw, cx + sx * (hw - 0.06)))
+        raked_back(p, xa, xb, zc + 0.05, top - 0.08, (0.12, 0.2), (0.27, 0.36))
+    p.box((cx - 0.12, 0.36, top), (cx + 0.12, 0.47, top + 0.17), {k: "seat" for k in ("-y", "+y", "+z", "+x", "-x")})  # headrest
+
+
 class Car:
     def __init__(self, kit):
         self.kit = kit
@@ -162,10 +193,12 @@ class Car:
             door = y0 >= self.door_y[0] - 1e-6 and y1 <= self.door_y[1] + 1e-6
             for i in range(n):
                 j = (i + 1) % n
-                if door and i in (1, 2, 6, 7):
+                if door and i in (1, 2, 3, 5, 6, 7):
                     continue
                 if y0 >= self.trunk_y - 1e-6 and i == 4:
                     continue
+                if i == 4 and y0 >= self.cab[0][0] - 1e-6 and y1 <= self.cab[3][0] + 1e-6:
+                    continue        # under the greenhouse: open, so the seats show
                 p.projected([a[j], a[i], b[i], b[j]], self.map)
         p.projected(rings[0], self.map)
         p.projected(list(reversed(rings[-1])), self.map)
@@ -184,6 +217,16 @@ class Car:
                 pts.append(c[2][s > 0])
             pts.append(c[3][s > 0])
             pts = list(reversed(pts)) if s > 0 else pts
+            p.projected(pts, {"+x": self.glass, "-x": self.glass})
+            p.projected(list(reversed(pts)), {"+x": self.glass, "-x": self.glass})
+        # the fixed corner of side glass between the windscreen and the door
+        y0 = self.door_y[0]
+        for s in (1, -1):
+            pts = [c[0][s > 0], Vector((s * self.cabin_x(y0), y0, self.glass_z(y0))),
+                   Vector((s * self.top_x(y0), y0, self.roof_z(y0)))]
+            if self.cab[1][0] < y0:
+                pts.append(c[1][s > 0])
+            pts = pts if s > 0 else list(reversed(pts))
             p.projected(pts, {"+x": self.glass, "-x": self.glass})
             p.projected(list(reversed(pts)), {"+x": self.glass, "-x": self.glass})
         # inside of the greenhouse, seen through an open door
@@ -235,19 +278,23 @@ class Car:
             p.quad(b, a, d, c, tile)
 
         inward(P((-X, YR, ZF)), P((X, YR, ZF)), P((X, YF, ZF)), P((-X, YF, ZF)), "carpet")
-        inward(P((X, YF, ZF)), P((X, YR, ZF)), P((X, YR, ZR)), P((X, YF, ZR)), "cabin")
-        inward(P((-X, YR, ZF)), P((-X, YF, ZF)), P((-X, YF, ZR)), P((-X, YR, ZR)), "cabin")
+        # side walls only ahead of and behind the front doors: the prop shader
+        # draws both faces, so a wall across the door opening would hide the
+        # seats when the door is open
+        for ya, yb in ((YF, self.door_y[0]), (self.door_y[1], YR)):
+            if yb > ya:
+                inward(P((X, ya, ZF)), P((X, yb, ZF)), P((X, yb, ZR)), P((X, ya, ZR)), "cabin")
+                inward(P((-X, yb, ZF)), P((-X, ya, ZF)), P((-X, ya, ZR)), P((-X, yb, ZR)), "cabin")
         inward(P((X, YR, ZF)), P((-X, YR, ZF)), P((-X, YR, ZR)), P((X, YR, ZR)), "cabin")
         inward(P((-X, YF, ZF)), P((X, YF, ZF)), P((X, YF, 0.6)), P((-X, YF, 0.6)), "under")
         p.box((-X, YF, 0.6), (X, -0.5, ZR + 0.02), {"+y": "dash", "+z": "under", "+x": "under", "-x": "under"})
         p.box((-0.1, -0.5, ZF), (0.1, 0.25, 0.5), {"+z": "under", "+x": "under", "-x": "under", "+y": "under"})  # console
-        seat = {"-y": "seat", "+z": "seat", "+x": "seat", "-x": "seat", "+y": "seat"}
-        for cx in (0.38, -0.38):           # front buckets
-            p.box((cx - 0.24, -0.14, ZF), (cx + 0.24, 0.30, 0.5), seat)
-            p.box((cx - 0.24, 0.22, 0.5), (cx + 0.24, 0.36, min(ZR + 0.12, 1.05)), seat)
+        low = not self.s["rear_bench"]          # the hypercar sits lower
+        for cx in (0.38, -0.38):           # front buckets, driver's hips at y 0.06
+            bucket(p, cx, ZF, 0.40 if low else 0.46, low)
         if self.s["rear_bench"]:
-            p.box((-0.74, 0.72, ZF), (0.74, 1.08, 0.5), seat)
-            p.box((-0.74, 0.96, 0.5), (0.74, 1.1, min(ZR + 0.1, 1.0)), seat)
+            p.box((-0.72, 0.72, ZF), (0.72, 1.1, 0.48), {"-y": "seat", "+z": "seat", "+x": "seat", "-x": "seat"})
+            raked_back(p, -0.72, 0.72, 0.48, 1.0, (1.0, 1.16), (1.1, 1.24))
         cx, cy, cz, r = 0.38, -0.40, min(0.84, ZR - 0.02), 0.18
         tilt = 0.45
         pts = []
@@ -302,21 +349,21 @@ class Car:
         y0, y1 = self.door_y
         a = self.section(*self.station_at(y0))
         b = self.section(*self.station_at(y1))
-        idx = (1, 2, 3) if s > 0 else (0, 7, 6)
+        idx = (1, 2, 3, 4) if s > 0 else (0, 7, 6, 5)   # sill, flank, shoulder and the window sill strip
         fa = [a[i] for i in idx]
         fb = [b[i] for i in idx]
         DOOR_IN = 0.06
-        for k in range(2):
+        for k in range(3):
             q = [fa[k + 1], fa[k], fb[k], fb[k + 1]] if s > 0 else [fa[k], fa[k + 1], fb[k + 1], fb[k]]
             p.projected(q, self.map)
-        zb, zt = max(fa[0].z, fb[0].z), min(fa[2].z, fb[2].z)
+        zb, zt = max(fa[0].z, fb[0].z), min(fa[3].z, fb[3].z)
         xi = fa[1].x - s * DOOR_IN
         corners = [Vector((xi, y0, zb)), Vector((xi, y1, zb)), Vector((xi, y1, zt)), Vector((xi, y0, zt))]
         if s > 0:
             p.quad(corners[1], corners[0], corners[3], corners[2], "door_in", flip_u=True)
         else:
             p.quad(corners[0], corners[1], corners[2], corners[3], "door_in")
-        for e0, e1, tile in ((fa[0], fb[0], "under"), (fb[0], fb[2], "paint"), (fa[2], fa[0], "paint"), (fb[2], fa[2], "paint")):
+        for e0, e1, tile in ((fa[0], fb[0], "under"), (fb[0], fb[3], "paint"), (fa[3], fa[0], "paint"), (fb[3], fa[3], "paint")):
             i0, i1 = Vector((xi, e0.y, e0.z)), Vector((xi, e1.y, e1.z))
             q = [e0, e1, i1, i0]
             if s > 0:
@@ -325,8 +372,9 @@ class Car:
             p.face(q, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
         # door glass: windscreen base, roof front, roof over the door's rear edge, belt there
         c0, c1 = self.cab[0], self.cab[1]
-        w = [Vector((s * self.cabin_x(c0[0]), c0[0], c0[2]))]
-        if y1 > c1[0]:
+        w = [Vector((s * self.cabin_x(y0), y0, self.glass_z(y0))),
+             Vector((s * self.top_x(y0), y0, self.roof_z(y0)))]
+        if y1 > c1[0] > y0:
             w.append(Vector((s * c1[1], c1[0], c1[2])))
         w.append(Vector((s * self.top_x(y1), y1, self.roof_z(y1))))
         w.append(Vector((s * self.cabin_x(y1), y1, self.glass_z(y1))))
