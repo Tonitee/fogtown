@@ -29,6 +29,12 @@ const SPORTS_MAX_SPEED := 130.0 / 3.6  # the sports convertible: 130 km/h
 const MAX_REVERSE := 6.0
 const ENGINE_ACCEL := 9.0        # m/s^2 from standstill, fades toward top speed
 const SPORTS_ACCEL := 10.5       # the convertible pulls a little harder
+## The supercar store's cars (guesses): [top speed m/s, accel m/s^2].
+const KIT_PERF := {
+	"hyper": [230.0 / 3.6, 15.0],
+	"aero": [170.0 / 3.6, 13.0],
+	"gt": [180.0 / 3.6, 12.0],
+}
 const MAX_CORNER_G := 34.0       # m/s^2: caps the lock at high speed so it can't snap round
 const BRAKE_DECEL := 16.0
 const REVERSE_ACCEL := 5.0
@@ -77,6 +83,9 @@ const REVERSE_LAMPS := [Vector3(0.47, 0.65, -2.22), Vector3(-0.47, 0.65, -2.22)]
 const LAMP_TEXTURES := {
 	"car": preload("res://models/env/car_lamps.png"),
 	"sports": preload("res://models/env/sports_lamps.png"),
+	"hyper": preload("res://models/env/hyper_lamps.png"),
+	"aero": preload("res://models/env/aero_lamps.png"),
+	"gt": preload("res://models/env/gt_lamps.png"),
 }
 const HALO_SHADER := preload("res://shaders/lamp_halo.gdshader")
 ## Lens brightness (shader emission) by day and by night.
@@ -188,9 +197,21 @@ func _init(p_paint := Color.WHITE, p_kit := "car") -> void:
 	paint = p_paint
 	kit = p_kit
 	open_top = kit == "sports"
-	top_speed = SPORTS_MAX_SPEED if kit == "sports" else MAX_SPEED
-	_engine_accel = SPORTS_ACCEL if kit == "sports" else ENGINE_ACCEL
+	top_speed = base_top_speed(kit)
+	_engine_accel = base_accel(kit)
 	fuel = randf_range(0.3, 0.85)         # parked cars aren't full
+
+
+static func base_top_speed(k: String) -> float:
+	if KIT_PERF.has(k):
+		return KIT_PERF[k][0]
+	return SPORTS_MAX_SPEED if k == "sports" else MAX_SPEED
+
+
+static func base_accel(k: String) -> float:
+	if KIT_PERF.has(k):
+		return KIT_PERF[k][1]
+	return SPORTS_ACCEL if k == "sports" else ENGINE_ACCEL
 
 
 ## Steering lock at this speed: full lock at walking pace, less as it goes,
@@ -1038,8 +1059,8 @@ func set_rusty(on: bool) -> void:
 ## grip, brakes stopping power, suspension less body roll and a little grip.
 func apply_tune(t: Dictionary) -> void:
 	tune = t.duplicate()
-	var base_top := SPORTS_MAX_SPEED if kit == "sports" else MAX_SPEED
-	var base_acc := SPORTS_ACCEL if kit == "sports" else ENGINE_ACCEL
+	var base_top := base_top_speed(kit)
+	var base_acc := base_accel(kit)
 	var e := int(tune.get("engine", 0))
 	top_speed = base_top * (1.0 + 0.09 * e)
 	_engine_accel = base_acc * (1.0 + 0.14 * e)

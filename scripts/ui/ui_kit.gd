@@ -313,7 +313,7 @@ static func has_icon(name: String) -> bool:
 
 ## Map place kinds (CityMap.add_spot) to icons and names.
 const SPOT_ICON := {"home": "home", "deli": "deli", "jobs": "jobs", "gas": "gas", "clothes": "clothes", "police": "police", "market": "market",
-	"ferry": "ferry", "ship": "ship", "power": "power", "bar": "bar", "race": "race", "mark": "mark", "garage": "garage"}
+	"ferry": "ferry", "ship": "ship", "power": "power", "bar": "bar", "race": "race", "mark": "mark", "garage": "garage", "showroom": "car"}
 
 
 ## A place on a map: dark disc with its icon. Selected: yellow ring and icon.

@@ -188,8 +188,27 @@ func ready_cars() -> Array:
 ## A touring class number from the parts: stock saloon 100.
 func rating(c: Dictionary) -> int:
 	var t: Dictionary = c.tune
-	var base := 120 if c.kit == "sports" else 100
+	var base: int = {"sports": 120, "hyper": 190, "aero": 150, "gt": 160}.get(c.kit, 100)
 	return base + int(t.engine) * 12 + int(t.tyres) * 9 + int(t.brakes) * 5 + int(t.suspension) * 6
+
+
+## A car bought at the supercar store (scripts/world/supercar_store.gd): it's
+## yours from now on, parked where the store left it.
+func add_bought_car(kit: String, car_name: String, paint: Color, xf: Transform3D) -> void:
+	var n := 1
+	while cars.has("buy_%s_%d" % [kit, n]):
+		n += 1
+	var c := {"id": "buy_%s_%d" % [kit, n], "name": car_name, "kit": kit, "paint": paint, "state": "ready",
+		"tune": {"engine": 0, "tyres": 0, "brakes": 0, "suspension": 0}, "bay": -1, "bought": true,
+		"xform": xf, "fuel": 1.0, "health": Car.MAX_HEALTH}
+	cars[c.id] = c
+	_spawn(c)
+
+
+## Cars that may enter the Touring Cup: the restored street cars and the
+## cup's own prize, not showroom supercars.
+func touring_cars() -> Array:
+	return ready_cars().filter(func(c): return not c.get("bought", false))
 
 
 func _spawn_all() -> void:

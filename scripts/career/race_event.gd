@@ -163,7 +163,7 @@ func menu_title() -> String:
 
 func menu_entries() -> Array:
 	var out := []
-	var cars: Array = career.ready_cars()
+	var cars: Array = career.touring_cars()
 	for i in cars.size():
 		var c: Dictionary = cars[i]
 		out.append({"key": str(i + 1), "name": "RACE THE " + str(c.name), "detail": "rating %d · entry $%d · prizes $300 / $150 / $75" % [career.rating(c), ENTRY],
@@ -186,7 +186,7 @@ func menu_input(event: InputEvent) -> bool:
 		close_menu()
 		return true
 	if k >= KEY_1 and k <= KEY_9:
-		var cars: Array = career.ready_cars()
+		var cars: Array = career.touring_cars()
 		var i: int = k - KEY_1
 		if i < cars.size():
 			if player.cash < ENTRY:

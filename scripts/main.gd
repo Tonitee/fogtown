@@ -43,6 +43,7 @@ func _ready() -> void:
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
 	add_child(EastDistrict.new())     # the 4th district: east of downtown, along the river
 	add_child(CarCareer.new())        # Max's garage, his tips, restoring, tuning, the Touring Cup
+	add_child(SupercarStore.new())    # the supercar showroom on the ring road
 	_add_street_life()
 	_add_cover()
 	add_child(Traffic.new())          # a few cars driving round the streets
