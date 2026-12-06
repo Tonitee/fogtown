@@ -38,6 +38,7 @@ func _ready() -> void:
 	add_child(WorldClock.new())       # before the harbor: its neighbours keep hours
 	SaveGame.apply_clock()
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
+	add_child(EastDistrict.new())     # the 4th district: east of downtown, along the river
 	_add_street_life()
 	_add_cover()
 	add_child(Traffic.new())          # a few cars driving round the streets
@@ -111,29 +112,50 @@ func _psx_material(color: Color) -> ShaderMaterial:
 	return mat
 
 
-## Ground, streets and the crossing. Collision stays as simple slabs; the
+## Downtown's street grid (Antonio's map drawing, 2026-12-06): the two old
+## crossing streets, a street each way 44 m out, and a ring road round the
+## edge (centre 89 m out). Lines are road centre lines, the same both ways.
+const LINES := [-89.0, -44.0, 0.0, 44.0, 89.0]
+const RING := 89.0
+const RING_EDGE := 93.0       # outer edge of the ring road
+const LANE_C := 94.5          # the bike lane round downtown (centre line)
+
+
+## Ground, streets and the crossings. Collision stays as simple slabs; the
 ## visuals are textured surfaces (see tools/env/make_ground.py) tiled in world
-## space: dirt lots, two-lane asphalt, zebra crossings and a plain crossing.
+## space: dirt lots, two-lane asphalt, zebra crossings and plain crossings.
 func _add_ground() -> void:
 	_add_collision_box(Vector3(GROUND_SIZE, 1.0, GROUND_SIZE), Vector3(0, -0.5, 0))
-	_add_collision_box(Vector3(GROUND_SIZE, 0.05, 8.0), Vector3(0, 0.02, 0))
-	_add_collision_box(Vector3(8.0, 0.05, GROUND_SIZE), Vector3(0, 0.02, 0))
+	for l in LINES:
+		_add_collision_box(Vector3(2.0 * RING_EDGE, 0.05, 8.0), Vector3(0, 0.02, l))
+		_add_collision_box(Vector3(8.0, 0.05, 2.0 * RING_EDGE), Vector3(l, 0.02, 0))
+	# the old street carries on west past the ring, into Harbor Avenue
+	_add_collision_box(Vector3(GROUND_SIZE * 0.5 - RING_EDGE, 0.05, 8.0), Vector3(-(GROUND_SIZE * 0.5 + RING_EDGE) * 0.5, 0.02, 0))
 	_add_surface(Vector3(GROUND_SIZE, 1.0, GROUND_SIZE), Vector3(0, -0.5, 0), _ground_mat("lot", Vector2(4, 4)))
-	var run := GROUND_SIZE * 0.5 - 7.0
-	var mid := 7.0 + run * 0.5
-	for e in [-1.0, 1.0]:
-		# road from the crossing out to the edge of the map
-		_add_surface(Vector3(8.0, 0.05, run), Vector3(0, 0.02, e * mid),
-				_ground_mat("road", Vector2(8, 4), Vector2(0.5, 0)))
-		_add_surface(Vector3(run, 0.05, 8.0), Vector3(e * mid, 0.02, 0),
-				_ground_mat("road", Vector2(8, 4), Vector2(0.5, 0), true))
-		# zebra crossings in line with the sidewalks (3 m, from 4 to 7 m out)
-		var near := 4.0 if e > 0 else -7.0
-		_add_surface(Vector3(8.0, 0.05, 3.0), Vector3(0, 0.02, e * 5.5),
-				_ground_mat("crosswalk", Vector2(8, 3), Vector2(0.5, -near / 3.0)))
-		_add_surface(Vector3(3.0, 0.05, 8.0), Vector3(e * 5.5, 0.02, 0),
-				_ground_mat("crosswalk", Vector2(8, 3), Vector2(0.5, -near / 3.0), true))
-	_add_surface(Vector3(8.0, 0.05, 8.0), Vector3(0, 0.02, 0), _ground_mat("asphalt", Vector2(4, 4)))
+	for l in LINES:
+		for ns in [true, false]:
+			for i in LINES.size() - 1:
+				var a: float = LINES[i] + 4.0
+				var b: float = LINES[i + 1] - 4.0
+				# zebra crossings in line with the sidewalks (3 m, from 4 to 7 m out)
+				_street_piece(ns, l, a, a + 3.0, "crosswalk")
+				_street_piece(ns, l, a + 3.0, b - 3.0, "road")
+				_street_piece(ns, l, b - 3.0, b, "crosswalk")
+		for c in LINES:
+			_add_surface(Vector3(8.0, 0.05, 8.0), Vector3(l, 0.02, c), _ground_mat("asphalt", Vector2(4, 4)))
+	_street_piece(false, 0.0, -GROUND_SIZE * 0.5, -RING_EDGE, "road")
+
+
+## One piece of a street: along z (ns, the street's centre at x = line) or
+## along x, from a to b.
+func _street_piece(ns: bool, line: float, a: float, b: float, tex: String) -> void:
+	var tile := Vector2(8, 4) if tex == "road" else Vector2(8, 3)
+	var off := Vector2(0.5 - line / 8.0, 0.0 if tex == "road" else -a / 3.0)
+	var m := _ground_mat(tex, tile, off, not ns)
+	if ns:
+		_add_surface(Vector3(8.0, 0.05, b - a), Vector3(line, 0.02, (a + b) * 0.5), m)
+	else:
+		_add_surface(Vector3(b - a, 0.05, 8.0), Vector3((a + b) * 0.5, 0.02, line), m)
 
 
 var _ground_mats := {}
@@ -200,15 +222,23 @@ func _add_buildings() -> void:
 			if gx == GAS_LOT.x and gz == GAS_LOT.y:
 				_add_gas_station(pos, rng)
 				continue
+			# Lots under the newer streets (44 m out) still draw their random
+			# numbers, into a scratch node, so the rest of the city doesn't move.
+			var parent: Node3D = self
+			if absi(gx) == 3 or absi(gz) == 3:
+				parent = Node3D.new()
 			if rng.randf() < 0.25 and not deli and not home and not clothes:
-				_add_vacant_lot(pos, rng)
+				_add_vacant_lot(pos, rng, parent)
+				if parent != self:
+					parent.free()
 				continue
-			var yaw: float
-			if absi(gx) <= absi(gz):
-				yaw = -signf(gx) * PI / 2  # face the north-south street
-			else:
-				yaw = PI if gz > 0 else 0.0  # face the east-west street
+			var yaw := _lot_yaw(gx, gz, pos)
 			var colour_roll := rng.randi()
+			if parent != self:
+				rng.randf()
+				rng.randf()
+				parent.free()
+				continue
 			if home:
 				_home = Apartment.new()
 				_home.position = pos
@@ -232,6 +262,24 @@ func _add_buildings() -> void:
 			var side := Vector3(cos(yaw), 0, -sin(yaw))
 			for k in [-1.75, 1.75]:
 				EnvProps.add(self, "plants", "pot_plant", pos + front * 5.4 + side * k, rng.randf() * TAU)
+
+
+## Which way a lot's building faces: the nearer street, the north-south one
+## on a tie (as before the grid grew).
+func _lot_yaw(gx: int, gz: int, pos: Vector3) -> float:
+	var nx := _nearest_line(pos.x)
+	var nz := _nearest_line(pos.z)
+	if absf(pos.x - nx) <= absf(pos.z - nz):
+		return PI / 2 * signf(nx - pos.x)    # face the north-south street
+	return PI if nz < pos.z else 0.0          # face the east-west street
+
+
+func _nearest_line(v: float) -> float:
+	var best: float = LINES[0]
+	for l in LINES:
+		if absf(v - l) < absf(v - best):
+			best = l
+	return best
 
 
 ## The gas station, across the avenue from your block. It still draws the
@@ -267,22 +315,54 @@ func _add_vacant_lot(pos: Vector3, rng: RandomNumberGenerator, parent: Node3D = 
 		EnvProps.add(parent, "plants", "weeds", p, rng.randf() * TAU, null, rng.randf_range(0.8, 1.5))
 
 
-## Sidewalks along both streets, lined with street trees in iron grates,
-## the odd dead tree, concrete planters and weeds along the kerb.
+## Sidewalks along every street, lined with street trees in iron grates,
+## the odd dead tree, concrete planters and weeds along the kerb. The ring
+## road only has a sidewalk on its inner side; outside it runs the red bike
+## lane, then a verge (trees along the river side).
 func _add_street_life() -> void:
-	var half := GROUND_SIZE * 0.5
-	var run := half - 4.0          # each sidewalk stops at the crossing street
-	var mid := 4.0 + run * 0.5
+	var kerb_ns := _ground_mat("kerb", Vector2(1, 1), Vector2.ZERO, true)
+	var kerb_ew := _ground_mat("kerb", Vector2(1, 1))
+	for l in LINES:
+		for s in [-1.0, 1.0]:
+			var outer: bool = absf(l) == RING and signf(l) == s
+			# slab joints line up with the kerb edge (4 m from the street's middle)
+			var lower: float = l + (4.0 if s > 0 else -7.0)
+			var walk_mat := _ground_mat("sidewalk", Vector2(3, 3), Vector2(-lower / 3.0, 0))
+			var walk_mat_ew := _ground_mat("sidewalk", Vector2(3, 3), Vector2(-lower / 3.0, 0), true)
+			for i in LINES.size() - 1:
+				var a: float = LINES[i]
+				var b: float = LINES[i + 1]
+				var run := b - a - 8.0
+				var mid := (a + b) * 0.5
+				_add_surface(Vector3(0.25, 0.08, run), Vector3(l + s * 4.1, 0.04, mid), kerb_ns)
+				_add_surface(Vector3(run, 0.08, 0.25), Vector3(mid, 0.04, l + s * 4.1), kerb_ew)
+				if outer:
+					continue
+				_add_surface(Vector3(3.0, 0.06, run), Vector3(l + s * 5.5, 0.03, mid), walk_mat)
+				# east-west sidewalks stop short so they don't overlap the corner squares
+				_add_surface(Vector3(run - 6.0, 0.06, 3.0), Vector3(mid, 0.03, l + s * 5.5), walk_mat_ew)
+	# the ring's outer side across each crossing square: no street carries on
+	# out there, except the old street west (Harbor Avenue) and the north ring
+	# road east (into the 4th district)
+	for r in [-RING, RING]:
+		for c in LINES:
+			var e: float = signf(r) * (RING_EDGE + 0.1)
+			if not (r < 0.0 and c == 0.0) and not (r > 0.0 and c == -RING):
+				_add_surface(Vector3(0.25, 0.08, 8.0), Vector3(e, 0.04, c), kerb_ns)
+			_add_surface(Vector3(8.0, 0.08, 0.25), Vector3(c, 0.04, e), kerb_ew)
+	var stub := GROUND_SIZE * 0.5 - RING_EDGE
 	for s in [-1.0, 1.0]:
-		# slab joints line up with the kerb edge (4 m from the street's middle)
-		var walk_mat := _ground_mat("sidewalk", Vector2(3, 3), Vector2(-(4.0 if s > 0 else -7.0) / 3.0, 0))
-		var walk_mat_ew := _ground_mat("sidewalk", Vector2(3, 3), Vector2(-(4.0 if s > 0 else -7.0) / 3.0, 0), true)
-		for e in [-1.0, 1.0]:
-			_add_surface(Vector3(3.0, 0.06, run), Vector3(s * 5.5, 0.03, e * mid), walk_mat)
-			# east-west sidewalks start at 7 m so they don't overlap the corner squares
-			_add_surface(Vector3(run - 3.0, 0.06, 3.0), Vector3(e * (mid + 1.5), 0.03, s * 5.5), walk_mat_ew)
-			_add_surface(Vector3(0.25, 0.08, run), Vector3(s * 4.1, 0.04, e * mid), _ground_mat("kerb", Vector2(1, 1), Vector2.ZERO, true))
-			_add_surface(Vector3(run, 0.08, 0.25), Vector3(e * mid, 0.04, s * 4.1), _ground_mat("kerb", Vector2(1, 1)))
+		_add_surface(Vector3(stub, 0.08, 0.25), Vector3(-(GROUND_SIZE * 0.5 + RING_EDGE) * 0.5, 0.04, s * 4.1), kerb_ew)
+	_add_old_street_trees()
+	_add_new_street_trees()
+	_add_bike_lane()
+	_add_street_lamps()
+
+
+## The original two streets' trees, planters and weeds. They keep drawing
+## the same random numbers as before the grid grew; whatever would now stand
+## in a new crossing goes into a scratch node.
+func _add_old_street_trees() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
 	var scratch := Node3D.new()
@@ -294,35 +374,97 @@ func _add_street_life() -> void:
 				var p := Vector3(s * 5.6, 0, along + 3.0) if axis == 0 else Vector3(along + 3.0, 0, s * 5.6)
 				# Keep the gas station's driveway clear: same random draws, but
 				# whatever would stand in front of it goes into a scratch node.
-				var into: Node3D = scratch if _blocks_gas_station(p) else self
-				var r := rng.randf()
-				if r < 0.08:
-					continue
-				if r < 0.15:
-					EnvProps.tree(into, "tree_dead", p, rng.randf() * TAU, rng.randf_range(0.8, 1.0))
-				else:
-					# tall street trees, crowns leaning out over the road
-					var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
-					var yaw := atan2(to_road.x, to_road.z) + rng.randf_range(-0.5, 0.5)
-					var kind: String = TALL_TREES[rng.randi() % TALL_TREES.size()]
-					var tint := Color(1, 1, 1).lerp(Color(0.82, 0.95, 0.72), rng.randf())
-					EnvProps.tree(into, kind, p, yaw, rng.randf_range(0.85, 1.15), tint)
-				EnvProps.add(into, "plants", "tree_pit", p + Vector3(0, 0.065, 0))
-				# a planter halfway to the next tree, now and then
-				var q := p + (Vector3(0, 0, 6) if axis == 0 else Vector3(6, 0, 0))
-				# (not out in the crossing: one used to sit on the zebra stripes)
-				if rng.randf() < 0.25 and absf(q.x if axis == 1 else q.z) > 8.0:
-					var at: Node3D = scratch if _blocks_gas_station(q) else self
-					EnvProps.add(at, "plants", "planter", q, 0.0 if axis == 1 else PI / 2)
-					EnvProps.add_collider(at, q, 0.0 if axis == 1 else PI / 2,
-							[[Vector3(1.4, 0.5, 0.6), Vector3(0, 0.25, 0)]])
-				# weeds in the gutter
-				for i in rng.randi_range(0, 2):
-					var w := Vector3(s * 4.0, 0, along + rng.randf_range(0, 12)) if axis == 0 \
-							else Vector3(along + rng.randf_range(0, 12), 0, s * 4.0)
-					EnvProps.add(into, "plants", "weeds", w, rng.randf() * TAU, null, rng.randf_range(0.6, 1.0))
+				var into: Node3D = scratch if _blocks_gas_station(p) or not _sidewalk_free(along + 3.0) else self
+				_street_tree(into, rng, p, axis, s, scratch)
 	scratch.free()
-	_add_street_lamps()
+
+
+## Trees along the newer streets 44 m out (their own random numbers).
+func _add_new_street_trees() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7744
+	var scratch := Node3D.new()
+	for l in [-44.0, 44.0]:
+		for along in range(-84, 85, 12):
+			var t := along + 3.0
+			if not _sidewalk_free(t) or absf(t) < 9.0:
+				continue
+			for s in [-1.0, 1.0]:
+				for axis in 2:
+					var p := Vector3(l + s * 5.6, 0, t) if axis == 0 else Vector3(t, 0, l + s * 5.6)
+					var into: Node3D = scratch if _blocks_gas_station(p) else self
+					_street_tree(into, rng, p, axis, s, scratch)
+	scratch.free()
+
+
+## True when a spot this far along a street is on plain sidewalk: not in a
+## crossing (or its zebra stripes) and not past the ring road.
+func _sidewalk_free(t: float) -> bool:
+	if absf(t) > RING - 7.5:
+		return false
+	return absf(absf(t) - 44.0) > 8.0
+
+
+func _street_tree(into: Node3D, rng: RandomNumberGenerator, p: Vector3, axis: int, s: float, scratch: Node3D) -> void:
+	var line := p.x - s * 5.6 if axis == 0 else p.z - s * 5.6
+	var along := p.z if axis == 0 else p.x
+	var r := rng.randf()
+	if r < 0.08:
+		return
+	if r < 0.15:
+		EnvProps.tree(into, "tree_dead", p, rng.randf() * TAU, rng.randf_range(0.8, 1.0))
+	else:
+		# tall street trees, crowns leaning out over the road
+		var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
+		var yaw := atan2(to_road.x, to_road.z) + rng.randf_range(-0.5, 0.5)
+		var kind: String = TALL_TREES[rng.randi() % TALL_TREES.size()]
+		var tint := Color(1, 1, 1).lerp(Color(0.82, 0.95, 0.72), rng.randf())
+		EnvProps.tree(into, kind, p, yaw, rng.randf_range(0.85, 1.15), tint)
+	EnvProps.add(into, "plants", "tree_pit", p + Vector3(0, 0.065, 0))
+	# a planter halfway to the next tree, now and then
+	var q := p + (Vector3(0, 0, 6) if axis == 0 else Vector3(6, 0, 0))
+	# (not out in a crossing: one used to sit on the zebra stripes)
+	if rng.randf() < 0.25 and absf(q.x if axis == 1 else q.z) > 8.0:
+		var at: Node3D = scratch if _blocks_gas_station(q) or not _sidewalk_free(along + 6.0) or into == scratch else self
+		EnvProps.add(at, "plants", "planter", q, 0.0 if axis == 1 else PI / 2)
+		EnvProps.add_collider(at, q, 0.0 if axis == 1 else PI / 2,
+				[[Vector3(1.4, 0.5, 0.6), Vector3(0, 0.25, 0)]])
+	# weeds in the gutter
+	for i in rng.randi_range(0, 2):
+		var g := along - 3.0 + rng.randf_range(0, 12)
+		var w := Vector3(line + s * 4.0, 0, g) if axis == 0 else Vector3(g, 0, line + s * 4.0)
+		EnvProps.add(scratch if not _sidewalk_free(g) else into, "plants", "weeds", w, rng.randf() * TAU, null, rng.randf_range(0.6, 1.0))
+
+
+## The red bike lane all round downtown, outside the ring road (Antonio's
+## drawing), joining the harbor's lanes in the west and carrying on east
+## along the river into the 4th district. Gaps where roads cross it.
+func _add_bike_lane() -> void:
+	var y := 0.045
+	GroundKit.lane(self, false, -LANE_C, -GROUND_SIZE * 0.5, GROUND_SIZE * 0.5, y)     # north, by the river
+	GroundKit.lane(self, false, LANE_C, -GROUND_SIZE * 0.5, LANE_C + 1.0, y)           # south
+	GroundKit.lane(self, true, -LANE_C, -LANE_C + 1.0, -4.0, y)                        # west, to the avenue
+	GroundKit.lane(self, true, -LANE_C, 4.0, LANE_C - 1.0, y)
+	GroundKit.lane(self, true, LANE_C, -RING + 4.0, LANE_C - 1.0, y)                   # east (the ring carries on east above)
+	# the harbor's avenue lane runs in along the flood-wall side of the avenue
+	GroundKit.lane(self, false, -6.0, -GROUND_SIZE * 0.5, -LANE_C - 1.0, y)
+	# trees along the river side: the north verge, and the west one up to the quay
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9494
+	var x := -95.0
+	while x < 99.0:
+		_verge_tree(rng, Vector3(x, 0, -98.2))
+		x += 9.0
+	var z := -86.0
+	while z < -46.0:
+		_verge_tree(rng, Vector3(-98.0, 0, z))
+		z += 9.0
+
+
+func _verge_tree(rng: RandomNumberGenerator, p: Vector3) -> void:
+	var kind: String = TALL_TREES[rng.randi() % TALL_TREES.size()]
+	var tint := Color(1, 1, 1).lerp(Color(0.82, 0.95, 0.72), rng.randf())
+	EnvProps.tree(self, kind, p, rng.randf() * TAU, rng.randf_range(0.85, 1.1), tint)
 
 
 ## The quay's street lamp (approved with the Cais rework) along downtown's
@@ -339,15 +481,36 @@ func _add_street_lamps() -> void:
 			continue
 		for axis in 2:
 			var s := 1.0 if (i / 2 + axis) % 2 == 0 else -1.0
-			var p := Vector3(s * 4.6, 0, z) if axis == 0 else Vector3(z, 0, s * 4.6)
-			if _blocks_gas_station(p):
-				continue
-			# the lamp's arm reaches along its +Z: turn it out over the road
-			var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
-			var yaw := atan2(to_road.x, to_road.z)
-			EnvProps.add(self, "harbor", "quay_lamp", p, yaw)
-			EnvProps.add_collider(self, p, yaw, [[Vector3(0.36, 8.0, 0.36), Vector3(0, 4.0, 0)]])
-			StreetLights.add_lamp(self, p + to_road * 1.7 + Vector3(0, 7.95, 0))
+			_lamp(Vector3(s * 4.6, 0, z) if axis == 0 else Vector3(z, 0, s * 4.6), axis, s)
+	# the newer streets, and the ring road's inner side
+	i = 0
+	for along in range(-84, 85, 12):
+		var z := along + 9.0
+		if absf(z) < 10.0:
+			continue
+		i += 1
+		if i % 2 == 1:
+			continue
+		for l in [-44.0, 44.0]:
+			for axis in 2:
+				var s := 1.0 if (i / 2 + axis) % 2 == 0 else -1.0
+				_lamp(Vector3(l + s * 4.6, 0, z) if axis == 0 else Vector3(z, 0, l + s * 4.6), axis, s)
+		for r in [-RING, RING]:
+			var s := -signf(r)
+			_lamp(Vector3(r + s * 4.6, 0, z), 0, s)
+			_lamp(Vector3(z, 0, r + s * 4.6), 1, s)
+
+
+func _lamp(p: Vector3, axis: int, s: float) -> void:
+	var along := p.z if axis == 0 else p.x
+	if _blocks_gas_station(p) or not _sidewalk_free(along):
+		return
+	# the lamp's arm reaches along its +Z: turn it out over the road
+	var to_road := Vector3(-s, 0, 0) if axis == 0 else Vector3(0, 0, -s)
+	var yaw := atan2(to_road.x, to_road.z)
+	EnvProps.add(self, "harbor", "quay_lamp", p, yaw)
+	EnvProps.add_collider(self, p, yaw, [[Vector3(0.36, 8.0, 0.36), Vector3(0, 4.0, 0)]])
+	StreetLights.add_lamp(self, p + to_road * 1.7 + Vector3(0, 7.95, 0))
 
 
 ## True for sidewalk spots in front of the gas station's forecourt.

@@ -30,9 +30,9 @@ const CREW_SPOTS := [
 ## Doorsteps on the sidewalks, between the street trees: [name, position].
 const DROP_SPOTS := [
 	["NORTH 36", Vector3(5.6, 0.0, -36.0)],
-	["SOUTH 48", Vector3(-5.6, 0.0, 48.0)],
+	["SOUTH 54", Vector3(-5.6, 0.0, 54.0)],
 	["EAST 36", Vector3(36.0, 0.0, 5.6)],
-	["WEST 48", Vector3(-48.0, 0.0, -5.6)],
+	["WEST 56", Vector3(-56.0, 0.0, -5.6)],
 	["SOUTH 72", Vector3(5.6, 0.0, 72.0)],
 	["EAST 60", Vector3(60.0, 0.0, -5.6)],
 ]

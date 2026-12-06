@@ -45,31 +45,53 @@ static func _h(x: float, z: float) -> Vector3:
 	return Vector3(x - 260.0, 0.0, z - 63.5)
 
 
+## Downtown's street grid (main.gd LINES): node "g<i><j>" sits where the
+## i-th north-south line crosses the j-th east-west one.
+const GRID := [-89.0, -44.0, 0.0, 44.0, 89.0]
+
 ## Road centre-line junctions and dead ends (world metres).
-static var NODES := {
-	# downtown: the two crossing streets
-	"c": Vector3(0, 0, 0),
-	"n": Vector3(0, 0, -95),
-	"s": Vector3(0, 0, 95),
-	"e": Vector3(95, 0, 0),
-	# Harbor Avenue (downtown's east-west street carried on west)
-	"av141": _h(141, 63.5),
-	"av65": _h(65, 63.5),
-	"avw": _h(50, 63.5),
-	# old town: two cross streets, the south street, the shore road
-	"s141": _h(141, 153),
-	"s65": _h(65, 153),
-	"s33": _h(33, 153),
-	"n33": _h(33, 76),
-}
+static var NODES := _make_nodes()
 ## [from, to, width]: two-way streets, one lane each way.
-const ROADS := [
-	["c", "n", 8.0], ["c", "s", 8.0], ["c", "e", 8.0],
-	["c", "av141", 8.0], ["av141", "av65", 8.0], ["av65", "avw", 8.0],
-	["av141", "s141", 6.0], ["av65", "s65", 6.0],
-	["s141", "s65", 6.0], ["s65", "s33", 6.0], ["s33", "n33", 6.0],
-	["n33", "avw", 6.0],              # across the power station yard's lot
-]
+static var ROADS := _make_roads()
+
+
+static func _make_nodes() -> Dictionary:
+	var n := {
+		# Harbor Avenue (downtown's east-west street carried on west)
+		"av141": _h(141, 63.5),
+		"av65": _h(65, 63.5),
+		"avw": _h(50, 63.5),
+		# old town: two cross streets, the south street, the shore road
+		"s141": _h(141, 153),
+		"s65": _h(65, 153),
+		"s33": _h(33, 153),
+		"n33": _h(33, 76),
+		# the 4th district: the ring road along the river, then south to the circuit
+		"d4ne": Vector3(362, 0, -89),
+		"d4s": Vector3(362, 0, 318),
+	}
+	for i in GRID.size():
+		for j in GRID.size():
+			n["g%d%d" % [i, j]] = Vector3(GRID[i], 0, GRID[j])
+	return n
+
+
+static func _make_roads() -> Array:
+	var r := [
+		["g02", "av141", 8.0], ["av141", "av65", 8.0], ["av65", "avw", 8.0],
+		["av141", "s141", 6.0], ["av65", "s65", 6.0],
+		["s141", "s65", 6.0], ["s65", "s33", 6.0], ["s33", "n33", 6.0],
+		["n33", "avw", 6.0],              # across the power station yard's lot
+		["g40", "d4ne", 8.0], ["d4ne", "d4s", 8.0],
+	]
+	for i in GRID.size():
+		for j in GRID.size():
+			if i + 1 < GRID.size():
+				r.append(["g%d%d" % [i, j], "g%d%d" % [i + 1, j], 8.0])
+			if j + 1 < GRID.size():
+				r.append(["g%d%d" % [i, j], "g%d%d" % [i, j + 1], 8.0])
+	return r
+
 
 var _links := {}                 # node -> [[other, width], ...]
 var _junction_owner := {}        # node -> TrafficDriver holding it
@@ -169,7 +191,7 @@ func release_junction(node: String, who: Object) -> void:
 func _try_spawn() -> void:
 	var cam := get_viewport().get_camera_3d()
 	var p := _player.global_position
-	for attempt in 8:
+	for attempt in 16:
 		var r: Array = ROADS[_rng.randi() % ROADS.size()]
 		var a: String = r[0]
 		var b: String = r[1]

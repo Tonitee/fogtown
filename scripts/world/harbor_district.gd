@@ -30,7 +30,7 @@ const QUAY_RAIL_Z := 26.0           # big buildings stay drawn a bit further tha
 const LANE_X0 := 27.8
 const LANE_X1 := 29.8
 const LANE_Z0 := 70.0
-const LANE_Z1 := 158.0
+const LANE_Z1 := 159.0           # meets the lane along the south edge (2026-12-06)
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
 const WH_COLORS := [Color8(222, 206, 170), Color8(214, 178, 116), Color8(206, 162, 142), Color8(170, 178, 180)]
@@ -190,9 +190,13 @@ func _add_streets() -> void:
 	_kerb_ew(36, 160, 149.9)
 	_kerb_ew(36, 160, 156.1)
 	# power station yard and coal heap ground, the riverside promenade
-	_slab(18, 22, 48, 70, lot, SURFACE_Y)
+	# (cut round the bike lanes that cross the yard, so no two slabs overlap)
+	_slab(18, 22, 48, 56.5, lot, SURFACE_Y)
+	_slab(18, 56.5, 46, 59.5, lot, SURFACE_Y)
+	_slab(18, 59.5, LANE_X0, 70, lot, SURFACE_Y)
+	_slab(LANE_X1, 61.5, 48, 70, lot, SURFACE_Y)
 	_slab(18, 70, LANE_X0, 160, lot, SURFACE_Y)
-	_slab(LANE_X1, 70, 30, 160, lot, SURFACE_Y)
+	_slab(LANE_X1, 70, 30, 157, lot, SURFACE_Y)
 	_slab(LANE_X0, LANE_Z1, LANE_X1, 160, lot, SURFACE_Y)
 	var path := _ground_mat("sidewalk", Vector2(3, 3))
 	_slab(20, 70, 23, 160, path, SURFACE_Y + 0.045)
@@ -216,6 +220,15 @@ func _add_bike_lane() -> void:
 		_slab(LANE_X0, z, LANE_X1, minf(z + 4.0, LANE_Z1), mark if i % 6 == 1 else plain, SURFACE_Y)
 		z += 4.0
 		i += 1
+	# Antonio's map drawing (2026-12-06): the lane goes on round the old
+	# town, along the flood-wall side of the avenue and along the south edge,
+	# into the lane round downtown. North end: across the power station yard
+	# (round the plant's south wall), then east between flood wall and avenue.
+	GroundKit.lane(self, true, LANE_X0 + w * 0.5, 59.5, LANE_Z0, SURFACE_Y, ORIGIN)
+	GroundKit.lane(self, false, 60.5, LANE_X1, 46.0, SURFACE_Y, ORIGIN)
+	GroundKit.lane(self, true, 47.0, 56.5, 61.5, SURFACE_Y, ORIGIN)
+	GroundKit.lane(self, false, 57.5, 48.0, 160.0, 0.06, ORIGIN)       # on the avenue's sidewalk
+	GroundKit.lane(self, false, 158.0, LANE_X1, 160.0, SURFACE_Y, ORIGIN)
 	# bike-share docks on the park side, in gaps between the trees, posts on
 	# the park side and the bikes nosed out toward the lane
 	for dz in [84.5, 140.5]:
@@ -272,7 +285,7 @@ func _add_docks() -> void:
 	var gaps := [[72.0, 76.0], [104.0, 112.0], [140.0, 144.0]]
 	var x := 48.0
 	var k := 0
-	while x < 166.0:
+	while x < 162.0:      # stops 4 m short of downtown's ring road (was 168 before the ring)
 		var blocked := false
 		for gp in gaps:
 			if x + 4.0 > gp[0] and x < gp[1]:
@@ -288,7 +301,7 @@ func _add_docks() -> void:
 	_col_rect(48, 54.6, 72, 55.4, 0, 3)
 	_col_rect(76, 54.6, 104, 55.4, 0, 3)
 	_col_rect(112, 54.6, 140, 55.4, 0, 3)
-	_col_rect(144, 54.6, 168, 55.4, 0, 3)    # the last panel ends at 168
+	_col_rect(144, 54.6, 164, 55.4, 0, 3)    # the last panel ends at 164
 	for gp in gaps:
 		for gx in [gp[0] - 0.45, gp[1] + 0.45]:
 			_put("floodwall_post", Vector3(gx, 0, 55))
@@ -403,7 +416,9 @@ func _house(kind: String, pos: Vector3, yaw: float) -> void:
 func _add_old_town() -> void:
 	var paving := _ground_mat("sidewalk", Vector2(3, 3))
 	# avenue sidewalks, market square, the boulevard from the main gate
-	_slab(48, 55.4, 160, 59.4, paving, 0.06)
+	# (the north one now carries the bike lane down its middle, z 56.5..58.5)
+	_slab(48, 55.4, 160, 56.5, paving, 0.06)
+	_slab(48, 58.5, 160, 59.4, paving, 0.06)
 	_slab(36, 67.6, 160, 71, paving, 0.06)
 	# old market, its entrance facing the gate
 	_put("market", Vector3(108, 0, 94.5), PI, MK_COLOR)
@@ -480,4 +495,4 @@ func _add_bounds() -> void:
 	_col_rect(2, 102.5, 18, 102.9, 0, 1.2)
 	_col_rect(1.6, 97.5, 2, 102.5, 0, 1.2)
 	# south edge of the district (the hill comes later)
-	_col_rect(18, 158, 160, 158.4, 0, 6)
+	_col_rect(18, 159.6, 160, 160, 0, 6)

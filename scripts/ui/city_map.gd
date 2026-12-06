@@ -16,10 +16,11 @@ const WATER_SHADER := "res://shaders/psx_water.gdshader"
 const MARGIN := 18.0             # metres of surroundings kept round the land
 
 ## Kinds, stored in the image's red channel (the shader has the palette).
-enum { VOID, WATER, DECK, LOT, PAVING, ROAD, TREE, BUILDING }
+enum { VOID, WATER, DECK, LOT, PAVING, ROAD, TREE, BUILDING, GRASS, BIKE }
 
 const TEX_KIND := {
 	"lot": LOT, "sidewalk": PAVING, "cobble": PAVING, "road": ROAD, "crosswalk": ROAD, "asphalt": ROAD,
+	"grass": GRASS, "bike_lane": BIKE, "bike_lane_mark": BIKE,
 }
 
 ## Map icons: 5x5 glyphs on a coloured tag. [glyph rows, colour, legend name]
@@ -35,6 +36,7 @@ const ICONS := {
 	"ship": ["00100", "00110", "00100", "11111", "01110", Color8(150, 160, 170), "FREIGHTER"],
 	"power": ["00110", "01100", "11110", "00110", "01100", Color8(200, 70, 60), "POWER STATION"],
 	"bar": ["11111", "10001", "01010", "00100", "01110", Color8(200, 90, 80), "RITA'S BAR"],
+	"race": ["10101", "01010", "10101", "01010", "10000", Color8(225, 225, 220), "RACEWAY"],
 	"mark": ["11110", "11111", "11110", "10000", "10000", Color8(236, 110, 190), "YOUR MARKER"],
 }
 
@@ -49,7 +51,7 @@ static var labels: Array = []         # [{text, pos: Vector2}]
 const COL_MARK := Color8(242, 193, 78)       # your marker: the UI's one accent
 const ARRIVE := 6.0                   # metres: close enough, marker goes away
 ## Path cost per kind: roads first, then pavements, then dirt lots.
-const STEP_COST := {DECK: 1.6, LOT: 2.6, PAVING: 1.6, ROAD: 1.0, TREE: 2.0}
+const STEP_COST := {DECK: 1.6, LOT: 2.6, PAVING: 1.6, ROAD: 1.0, TREE: 2.0, GRASS: 2.4, BIKE: 1.4}
 static var waypoint := Vector2.INF
 static var route := PackedVector2Array()
 static var _kinds := PackedByteArray()
@@ -167,6 +169,9 @@ static func _from_mesh(mi: MeshInstance3D, grounds: Array, waters: Array) -> voi
 	elif mesh is PlaneMesh:
 		half = mesh.size * 0.5
 		top = mi.global_position.y
+	elif mesh is ArrayMesh and path == GROUND_SHADER:
+		_from_triangles(mi, mat, grounds)      # curved ground (the race track)
+		return
 	else:
 		return
 	var corners := _corners(mi.global_transform, half, Vector3.ZERO)
@@ -179,6 +184,29 @@ static func _from_mesh(mi: MeshInstance3D, grounds: Array, waters: Array) -> voi
 		var kind: int = TEX_KIND.get(tex.resource_path.get_file().get_basename(), -1)
 		if kind >= 0:
 			grounds.append({"kind": kind, "top": top, "corners": corners})
+
+
+## Each triangle of a flat ArrayMesh with a ground texture (the race track)
+## becomes its own little footprint. Neighbouring triangles are merged into
+## strips of about 8 m first, so the map build stays quick.
+static func _from_triangles(mi: MeshInstance3D, mat: ShaderMaterial, grounds: Array) -> void:
+	var tex: Texture2D = mat.get_shader_parameter("albedo_texture")
+	if tex == null:
+		return
+	var kind: int = TEX_KIND.get(tex.resource_path.get_file().get_basename(), -1)
+	if kind < 0:
+		return
+	var xf := mi.global_transform
+	for s in mi.mesh.get_surface_count():
+		var verts: PackedVector3Array = mi.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		for i in range(0, verts.size() - 2, 3):
+			var tri := PackedVector2Array()
+			var top := -INF
+			for k in 3:
+				var w: Vector3 = xf * verts[i + k]
+				tri.append(Vector2(w.x, w.z))
+				top = maxf(top, w.y)
+			grounds.append({"kind": kind, "top": top, "corners": tri})
 
 
 ## Collision boxes taller than a person are buildings and walls; ones lying
@@ -222,7 +250,7 @@ static func _fill(img: Image, corners: PackedVector2Array, col: Color) -> void:
 		lo = lo.min(c - origin)
 		hi = hi.max(c - origin)
 	var e := corners[1] - corners[0]
-	var straight := absf(e.x) < 0.01 or absf(e.y) < 0.01
+	var straight := corners.size() == 4 and (absf(e.x) < 0.01 or absf(e.y) < 0.01)
 	var x0 := clampi(roundi(lo.x), 0, int(size.x))
 	var y0 := clampi(roundi(lo.y), 0, int(size.y))
 	var x1 := clampi(roundi(hi.x), 0, int(size.x))
