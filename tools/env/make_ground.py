@@ -17,6 +17,8 @@ shader can repeat it in world space:
                          lines, dashed white centre line (runs along v)
   bike_lane_mark.png 64x128  the same 4 m (at 32 px/m) with a white bike symbol and an
                          arrow each way (one every 24 m along the lane)
+  grass.png      64x64  4 m of rough, muted park grass with dry straw patches and
+                         a few clover/dirt specks (the 4th district's parkland)
   water.png     128x128  8 m of murky river: olive-brown water, ripple crests
                          stretched along the flow (x), sky glints, foam flecks
 """
@@ -218,6 +220,33 @@ def lot():
     return t
 
 
+def grass():
+    """Rough municipal grass, not lawn-green: muted olive with dry straw
+    patches, darker clumps and the odd bare speck. Tiles every 4 m."""
+    t = Tex(64, 64)
+    rnd = random.Random(71)
+    big = tile_noise(64, 64, 16, 72)
+    mid = tile_noise(64, 64, 8, 73)
+    green, olive, straw = (66, 80, 46), (84, 90, 56), (112, 104, 70)
+    for y in range(64):
+        for x in range(64):
+            c = mix(green, olive, mid(x, y))
+            g = big(x, y)
+            if g > 0.66:
+                c = mix(c, straw, min(1, (g - 0.66) * 2.5))
+            c = shade(c, 0.88 + rnd.random() * 0.2)
+            if rnd.random() < 0.012:
+                c = (92, 80, 62)                    # bare earth speck
+            t.put(x, y, c)
+    for _ in range(90):                             # blades: short vertical strokes
+        x, y = rnd.randrange(64), rnd.randrange(64)
+        base = t.get(x, y)
+        for i in range(rnd.randint(2, 3)):
+            t.put(x, y - i, shade(base, 1.12 + i * 0.06))
+        t.put(x, y + 1, shade(base, 0.75))
+    return t
+
+
 def cobble():
     """Grey-brown granite setts in staggered rows, grass growing in the
     joints, thicker where the big noise says nobody walks."""
@@ -368,7 +397,7 @@ def water():
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, fn in (("road", road), ("asphalt", asphalt), ("crosswalk", crosswalk),
-                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot), ("cobble", cobble), ("water", water),
+                     ("sidewalk", sidewalk), ("kerb", kerb), ("lot", lot), ("cobble", cobble), ("water", water), ("grass", grass),
                      ("bike_lane", bike_lane), ("bike_lane_mark", lambda: bike_lane(True))):
         fn().img.save(os.path.join(OUT, f"{name}.png"))
     print("ground textures written to", OUT)

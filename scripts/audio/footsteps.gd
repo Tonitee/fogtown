@@ -13,7 +13,7 @@ const GROUND_SHADER := "res://shaders/psx_ground.gdshader"
 const TEX_SURFACE := {
 	"cobble": "stone", "sidewalk": "concrete", "kerb": "concrete", "lot": "gravel",
 	"road": "asphalt", "asphalt": "asphalt", "crosswalk": "asphalt",
-	"bike_lane": "asphalt", "bike_lane_mark": "asphalt",
+	"bike_lane": "asphalt", "bike_lane_mark": "asphalt", "grass": "gravel",
 }
 const DEFAULT := "concrete"
 

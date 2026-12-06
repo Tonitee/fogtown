@@ -13,7 +13,7 @@ extends Control
 ## (scripts/life/stats.gd) and a record of what you've done.
 
 const MAP_SHADER := preload("res://shaders/psx_map.gdshader")
-const ZOOMS := [1.0, 2.0, 3.0]
+const ZOOMS := [0.5, 1.0, 2.0, 3.0]    # 0.5: the whole city (it outgrew one screen with the 4th district)
 const PAN_SPEED := 140.0          # HUD pixels per second
 const LEGEND_W := 98.0
 const COL_TEXT := Color(0.92, 0.89, 0.8)
@@ -471,7 +471,7 @@ func _draw_frame(size: Vector2) -> void:
 	var clock := "DAY %d   %s" % [WorldClock.day, WorldClock.text()]
 	right -= UIKit.text(o, Vector2(right, 110), clock, 28, UIKit.TEXT, 1, 500, 2) + 40.0
 	if tab == 0:
-		UIKit.text(o, Vector2(right, 110), "ZOOM %dX" % int(_zoom()), 28, UIKit.DIM, 1, 500, 2)
+		UIKit.text(o, Vector2(right, 110), ("ZOOM %sX" % str(_zoom())).replace(".0X", "X"), 28, UIKit.DIM, 1, 500, 2)
 	var y := size.y - 100.0
 	if TouchControls.active:
 		var help := "DRAG TO TURN HIM" if tab == 1 else "DRAG TO MOVE     TAP TO SET A MARKER, TAP IT AGAIN TO CLEAR"

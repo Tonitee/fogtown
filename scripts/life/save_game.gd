@@ -140,6 +140,9 @@ func save_now() -> void:
 	_write_cars(cfg)
 	_write_ground_guns(cfg)
 	_write_neighbours(cfg)
+	# anything else that keeps its own state (the race circuit's best lap)
+	for n in get_tree().get_nodes_in_group("save_state"):
+		n.save_state(cfg)
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud and "_kills" in hud:
 		cfg.set_value("hud", "kills", hud._kills)
@@ -238,6 +241,8 @@ func _apply_world() -> void:
 	_read_jobs()
 	_read_ground_guns()
 	_read_neighbours()
+	for n in get_tree().get_nodes_in_group("save_state"):
+		n.load_state(_cfg)
 	_read_player()
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud and "_kills" in hud:

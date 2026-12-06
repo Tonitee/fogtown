@@ -22,6 +22,8 @@ const vec3 C_LOT = vec3(0.118, 0.125, 0.133);
 const vec3 C_PAVING = vec3(0.172, 0.18, 0.192);
 const vec3 C_ROAD = vec3(0.243, 0.251, 0.267);
 const vec3 C_TREE = vec3(0.133, 0.172, 0.141);
+const vec3 C_GRASS = vec3(0.118, 0.145, 0.122);
+const vec3 C_BIKE = vec3(0.42, 0.17, 0.15);
 const vec3 C_ROOF = vec3(0.29, 0.298, 0.314);
 const vec3 C_ROOF_HI = vec3(0.42, 0.43, 0.45);
 
@@ -47,7 +49,13 @@ vec3 palette(float k) {
 	if (k < 4.5) return C_PAVING;
 	if (k < 5.5) return C_ROAD;
 	if (k < 6.5) return C_TREE;
+	if (k > 7.5 && k < 8.5) return C_GRASS;
+	if (k > 8.5 && k < 9.5) return C_BIKE;
 	return C_ROOF;
+}
+
+bool is_roof(float k) {
+	return k > 6.5 && k < 7.5;
 }
 
 float bayer4(vec2 p) {
@@ -80,18 +88,18 @@ void fragment() {
 		a *= circle ? 0.6 : 0.0;                 // outside the city: see-through
 	}
 
-	if (k > 6.5) {
+	if (is_roof(k)) {
 		// roof: brighter for taller buildings, a faint light edge on the north-west
 		float h = height_at(m);
 		col = mix(C_ROOF, C_ROOF_HI, clamp(h / 30.0, 0.0, 1.0));
-		if (kind_at(cell + vec2(-1.0, 0.0) + 0.5) < 6.5 || kind_at(cell + vec2(0.0, -1.0) + 0.5) < 6.5) {
+		if (!is_roof(kind_at(cell + vec2(-1.0, 0.0) + 0.5)) || !is_roof(kind_at(cell + vec2(0.0, -1.0) + 0.5))) {
 			col = mix(col, vec3(0.75), 0.12);
 		}
 	} else {
 		// soft drop shadow from buildings to the north-west (taller casts further)
 		for (int i = 1; i <= 3; i++) {
 			vec2 c = cell - vec2(float(i)) + 0.5;
-			if (kind_at(c) > 6.5 && height_at(c) > float(i - 1) * 7.0) {
+			if (is_roof(kind_at(c)) && height_at(c) > float(i - 1) * 7.0) {
 				col *= 0.55 + 0.1 * float(i);
 				break;
 			}
