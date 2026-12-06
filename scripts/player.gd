@@ -989,6 +989,27 @@ func drop_gun() -> void:
 	_show_held()
 
 
+## Takes a gun out of a slot (into a car trunk) and switches to what's left.
+func stow_gun(slot: int) -> void:
+	if not slot_is_gun(slot):
+		return
+	if slot == current:
+		_cancel_reload()
+	weapons[slot] = {"data": {}}
+	if slot == current:
+		_select(_first_gun() if _first_gun() != current else Weapons.SLOT_FISTS)
+	_show_held()
+
+
+## Puts a gun (out of a car trunk) in a gun slot and draws it.
+func give_gun(slot: int, id: String, mag: int, reserve: int) -> void:
+	weapons[slot] = _gun_slot(Weapons.BY_ID[id], mag, reserve)
+	picked_up.emit(id)
+	if current == slot:
+		current = -1
+	_select(slot)
+
+
 ## E on a gun lying on the ground. Same gun as one you carry: take its
 ## ammo. A free gun slot: it goes there. Both full: it replaces the gun
 ## in your hand (or the last one you held), which drops where you stand.

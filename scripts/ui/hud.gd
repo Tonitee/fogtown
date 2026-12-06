@@ -471,6 +471,11 @@ func _draw_life(size: Vector2) -> void:
 		var name: String = Food.MENU[hands.held_id].name
 		if hands.state == FoodHands.State.HOLD:
 			var items := [["CLICK", "EAT"], ["RIGHT CLICK", "DROP"]] if not TouchControls.active else []
+			if Food.is_item(hands.held_id):
+				items = [["RIGHT CLICK", "DROP"]] if not TouchControls.active else []
+				if player.interact_text != "":
+					# the can is also what E uses (pour it, put it in a trunk)
+					items.push_front(split_prompt(player.interact_text))
 			_prompt_row(cx, prompt_y, name, items)
 		else:
 			UIKit.text(self, Vector2(cx, UIKit.mid(prompt_y, 28)), name, 28, UIKit.TEXT, 0, 600, 2)

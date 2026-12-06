@@ -3,6 +3,8 @@ extends Node3D
 ## One gas pump. Park a car next to it, get out, walk up and press E:
 ##   1  FILL UP   tops up the tank (or as much as your cash covers)
 ##   2  REPAIR    the station fixes the car back to new (REPAIRS sign on the booth)
+##   3  GAS CAN   a 1-gallon can, full, to carry to a car that ran dry
+##   (holding an empty can: E fills it for CAN_FILL_PRICE)
 ## Prices are first guesses: a full tank from empty costs FULL_TANK_PRICE,
 ## a repair from a wreck REPAIR_PRICE, both scaled by how much is needed.
 
@@ -11,6 +13,8 @@ const REPAIR_PRICE := 30
 const REACH := 1.7          # player to pump (m, on the ground)
 const CAR_REACH := 3.4      # car's outline to pump
 const FILL_TIME := 1.4
+const CAN_PRICE := 6
+const CAN_FILL_PRICE := 2
 
 var player: Node3D
 var menu_open := false
@@ -49,18 +53,23 @@ func _nearby_car() -> Car:
 
 # --- interactable --------------------------------------------------------------
 func interact_prompt(p: Node3D) -> String:
-	if menu_open or _busy or p.vehicle != null or p.hands.holding() or not _in_reach(p):
+	if menu_open or _busy or p.vehicle != null or not _in_reach(p):
 		return ""
 	player = p
+	if p.hands.holding():
+		var h: FoodHands = p.hands
+		if h.state == FoodHands.State.HOLD and h.held_id == "gas_can_empty":
+			return "E  FILL THE CAN  $%d" % CAN_FILL_PRICE
+		return ""
 	return "E  GAS PUMP"
 
 
 func interact(p: Node3D) -> void:
 	player = p
-	_car = _nearby_car()
-	if _car == null:
-		_hud_message("PARK A CAR BY THE PUMP")
+	if p.hands.holding():
+		_fill_can()
 		return
+	_car = _nearby_car()
 	menu_open = true
 	p.menu = self
 	Sfx.play(self, "swap", null, -10.0)
@@ -97,13 +106,19 @@ func menu_entries() -> Array:
 	var fix := repair_price()
 	var out := []
 	var e1 := {"key": "1", "name": "FILL UP", "price": fill, "affordable": fill > 0 and cash > 0}
-	if fill <= 0:
+	if _car == null:
+		e1["status"] = "NO CAR"
+	elif fill <= 0:
 		e1["status"] = "FULL"
 	out.append(e1)
 	var e2 := {"key": "2", "name": "REPAIR", "price": fix, "affordable": fix > 0 and cash >= fix}
-	if fix <= 0:
+	if _car == null:
+		e2["status"] = "NO CAR"
+	elif fix <= 0:
 		e2["status"] = "OK"
 	out.append(e2)
+	out.append({"key": "3", "name": "GAS CAN (1 GALLON)", "detail": "carry it to a car that ran dry",
+		"price": CAN_PRICE, "affordable": cash >= CAN_PRICE})
 	return out
 
 
@@ -116,6 +131,8 @@ func menu_input(event: InputEvent) -> bool:
 			_fill()
 		KEY_2:
 			_repair()
+		KEY_3:
+			_buy_can()
 		KEY_E, KEY_BACKSPACE:
 			close_menu()
 		_:
@@ -123,8 +140,39 @@ func menu_input(event: InputEvent) -> bool:
 	return true
 
 
+func _buy_can() -> void:
+	if player.cash < CAN_PRICE:
+		_hud_message("A CAN IS $%d" % CAN_PRICE)
+		return
+	if player.hands.holding():
+		_hud_message("HANDS FULL")
+		return
+	player.add_cash(-CAN_PRICE)
+	close_menu()
+	player.hands.hold("gas_can")
+	Sfx.play(self, "fuel", global_position, -8.0, 0.0)
+	_hud_message("GAS CAN · 1 GALLON")
+
+
+## Holding an empty can at the pump: fill it back up.
+func _fill_can() -> void:
+	var h: FoodHands = player.hands
+	if h.held_id != "gas_can_empty":
+		return
+	if player.cash < CAN_FILL_PRICE:
+		_hud_message("NO CASH")
+		return
+	player.add_cash(-CAN_FILL_PRICE)
+	h.swap_item("gas_can")
+	Sfx.play(self, "fuel", global_position, -6.0, 0.0)
+	_hud_message("CAN FILLED")
+
+
 ## Fills the tank, or buys as much gas as the cash in your pocket covers.
 func _fill() -> void:
+	if _car == null:
+		_hud_message("PARK A CAR BY THE PUMP")
+		return
 	var cost := fill_price()
 	if cost <= 0:
 		_hud_message("TANK'S FULL")
@@ -148,6 +196,9 @@ func _fill() -> void:
 
 
 func _repair() -> void:
+	if _car == null:
+		_hud_message("PARK A CAR BY THE PUMP")
+		return
 	var cost := repair_price()
 	if cost <= 0:
 		_hud_message("NOTHING TO FIX")

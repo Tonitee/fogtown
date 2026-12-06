@@ -152,3 +152,52 @@ static func paper() -> Node3D:
 	var st := _begin()
 	_box(st, Vector3(0.16, 0.003, 0.16), Vector3.ZERO, {"side": "paper", "top": "paper"})
 	return _finish(st, "Paper")
+
+
+## A one-gallon gas can: red moulded plastic, a carry handle along the top,
+## a yellow flexible spout at the front and a vent cap at the back. About
+## 26 x 13 x 24 cm. Origin at the middle of the handle grip (where the hand
+## closes), so it hangs below the hand. Flat PS1 colours, no texture.
+## `full` only changes the sound and name in game; it looks the same.
+static func gas_can(_full := true) -> Node3D:
+	var root := Node3D.new()
+	root.name = "GasCan"
+	var red := _flat(Color(0.62, 0.1, 0.07))
+	var dark := _flat(Color(0.4, 0.06, 0.05))
+	var yellow := _flat(Color(0.78, 0.62, 0.12))
+	var black := _flat(Color(0.1, 0.1, 0.1))
+	_flat_box(root, Vector3(0.13, 0.22, 0.26), Vector3(0, -0.165, 0), red)          # body
+	_flat_box(root, Vector3(0.135, 0.02, 0.265), Vector3(0, -0.2, 0), dark)          # moulded rib
+	_flat_box(root, Vector3(0.11, 0.025, 0.24), Vector3(0, -0.04, 0), red)           # shoulder
+	_flat_box(root, Vector3(0.03, 0.03, 0.16), Vector3(0, 0.0, 0), red)              # handle grip
+	for z in [-0.07, 0.07]:
+		_flat_box(root, Vector3(0.03, 0.04, 0.03), Vector3(0, -0.02, z), red)       # handle posts
+	_flat_box(root, Vector3(0.045, 0.03, 0.045), Vector3(0, -0.035, 0.115), black)   # spout collar
+	var spout := _flat_box(root, Vector3(0.026, 0.026, 0.14), Vector3(0, 0.0, 0.16), yellow)
+	spout.rotation.x = -0.7                                                           # angled up and out
+	_flat_box(root, Vector3(0.03, 0.02, 0.03), Vector3(0, -0.03, -0.11), yellow)     # vent cap
+	return root
+
+
+static var _flat_mats := {}
+
+
+static func _flat(col: Color) -> ShaderMaterial:
+	var key := col.to_html()
+	if not _flat_mats.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/psx.gdshader")
+		m.set_shader_parameter("albedo", col)
+		_flat_mats[key] = m
+	return _flat_mats[key]
+
+
+static func _flat_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi

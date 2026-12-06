@@ -15,6 +15,7 @@ Objects (the game animates the moving ones about their origins):
   car                 body, open cockpit (seats, dash, wheel), windscreen,
                       folded top, bumpers
   door_l / door_r     doors, origin on the front hinge line (+X / -X)
+  trunk               boot lid behind the folded top, origin on its hinge
   wheel_fl, wheel_fr,
   wheel_rl, wheel_rr  wire wheels, origin at the hub (l = +X, f = front)
 """
@@ -99,6 +100,8 @@ def build_body():
                 continue                    # the doors fill these
             if open_top and i == 4:
                 continue                    # the cockpit
+            if y0 >= TRUNK_Y - 1e-6 and i == 4:
+                continue                    # the boot lid fills these
             p.projected([a[j], a[i], b[i], b[j]], BODY_MAP)
     p.projected(rings[0], BODY_MAP)                    # nose
     p.projected(list(reversed(rings[-1])), BODY_MAP)   # tail
@@ -113,6 +116,7 @@ def build_body():
     windscreen(p)
     cockpit(p)
     folded_top(p)
+    trunk_well(p, TRUNK_Y + 0.04, L - 0.18, 0.7, 0.42, 0.8)
     return p
 
 
@@ -204,6 +208,57 @@ def folded_top(p):
     p.box((-0.6, y0 + 0.05, zt + 0.12), (0.6, y1 - 0.05, zt + 0.17), {k: "hood" for k in ("+z", "-y", "+y", "+x", "-x")})
 
 
+TRUNK_Y = 1.31           # the boot lid's hinge, just behind the folded top
+
+
+def trunk_well(p, y0, y1, hw, zb, ztop):
+    """The boot well: floor, walls and the back of the rear seat, facing
+    in. Only seen with the lid up."""
+    P = Vector
+
+    def inward(a, b, c, d, tile):
+        p.quad(b, a, d, c, tile)
+
+    inward(P((-hw, y1, zb)), P((hw, y1, zb)), P((hw, y0, zb)), P((-hw, y0, zb)), "carpet")       # floor
+    inward(P((hw, y0, zb)), P((hw, y1, zb)), P((hw, y1, ztop)), P((hw, y0, ztop)), "under")      # sides
+    inward(P((-hw, y1, zb)), P((-hw, y0, zb)), P((-hw, y0, ztop)), P((-hw, y1, ztop)), "under")
+    inward(P((-hw, y0, zb)), P((hw, y0, zb)), P((hw, y0, ztop)), P((-hw, y0, ztop)), "carpet")   # front (seat back)
+    inward(P((hw, y1, zb)), P((-hw, y1, zb)), P((-hw, y1, ztop)), P((hw, y1, ztop)), "under")    # back (tail panel)
+
+
+def trunk_lid(name, rings, ys, body_map, hinge_z, size):
+    """The top panels of the tail behind `ys[0]` as their own part, with an
+    underside, pivoting on the hinge line at y = ys[0]."""
+    from meshkit import Part as _Part
+    p = _Part(name, *size)
+    under = {k: ("under", (0, -0.9, 0.9), (1, -3, 3)) for k in ("-z", "+z", "-y", "+y", "+x", "-x")}
+    for a, b in zip(rings, rings[1:]):
+        top = [a[5], a[4], b[4], b[5]]
+        p.projected(top, body_map)
+        drop = Vector((0, 0, -0.03))
+        p.projected([q + drop for q in reversed(top)], under)
+        # side edges of the lid, down to its inner skin (both windings: thin)
+        for i in (4, 5):
+            e = [a[i], b[i], b[i] + drop, a[i] + drop]
+            p.projected(e, under)
+            p.projected(list(reversed(e)), under)
+    last = rings[-1]
+    drop = Vector((0, 0, -0.03))
+    e = [last[5], last[4], last[4] + drop, last[5] + drop]
+    p.projected(e, under)
+    p.projected(list(reversed(e)), under)
+    hinge = Vector((0, ys[0], hinge_z))
+    p.verts = [v - hinge for v in p.verts]
+    p.origin = hinge
+    return p
+
+
+def build_trunk():
+    st = [s_ for s_ in STATIONS if s_[0] >= TRUNK_Y - 1e-6]
+    rings = [section(*s_) for s_ in st]
+    return trunk_lid("trunk", rings, [s_[0] for s_ in st], BODY_MAP, st[0][2], (SPORTS, SPORTS_SIZE))
+
+
 def build_door(s):
     """Door on side s (+1 = driver, +X): outer skin from the body's side
     projection, the leather sill roll on top, the door card inside."""
@@ -280,7 +335,7 @@ def build_wheel(front, s):
 
 
 def build():
-    parts = [build_body(), build_door(1), build_door(-1)]
+    parts = [build_body(), build_door(1), build_door(-1), build_trunk()]
     parts += [build_wheel(f, s) for f in (True, False) for s in (1, -1)]
     return parts
 

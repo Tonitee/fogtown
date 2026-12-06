@@ -8,13 +8,21 @@ extends Node
 
 signal ate(id: String)
 signal changed
+signal poured                   # a gas can emptied into a car
 
-enum State { EMPTY, HOLD, EAT, DROP }
+enum State { EMPTY, HOLD, EAT, DROP, POUR }
 
 const HOLD_POS := Vector3(0.13, 1.06, 0.3)
 const MOUTH_POS := Vector3(0.05, 1.45, 0.2)
 const DROP_POS := Vector3(0.16, 0.92, 0.45)
 const DROP_TIME := 0.3
+## Things that aren't food (the gas can) hang at his side by the handle,
+## arm down, like a real can is carried.
+const ITEM_POS := Vector3(0.25, 0.86, 0.03)
+## Pouring: both feet planted at the car, the can lifted to the filler in
+## front of him and tipped spout-down.
+const POUR_POS := Vector3(0.1, 1.02, 0.42)
+const POUR_TIME := 3.2
 const DroppedFoodScript := preload("res://scripts/life/dropped_food.gd")
 
 var state := State.EMPTY
@@ -66,15 +74,44 @@ func hold(id: String) -> bool:
 
 
 func eat() -> void:
-	if state == State.HOLD:
+	if state == State.HOLD and not Food.is_item(held_id):
 		state = State.EAT
 		_t = 0.0
+
+
+## Tips the held gas can into a car's filler in front of him (Car.pour_gas).
+func pour() -> void:
+	if state == State.HOLD and held_id == "gas_can":
+		state = State.POUR
+		_t = 0.0
+
+
+func _hold_pos() -> Vector3:
+	return ITEM_POS if Food.is_item(held_id) else HOLD_POS
 
 
 func drop() -> void:
 	if state == State.HOLD:
 		state = State.DROP
 		_t = 0.0
+
+
+## Puts the held thing away (into a car trunk): it leaves the hand at once.
+func stow() -> void:
+	if state == State.EMPTY:
+		return
+	if _item:
+		_item.queue_free()
+	_reset()
+
+
+## The same thing, changed (an empty can filled at the pump).
+func swap_item(id: String) -> void:
+	if state != State.HOLD:
+		return
+	held_id = id
+	bites_left = Food.MENU[id].bites
+	changed.emit()
 
 
 ## Lets go at once (death, respawn): the item falls where it is.
@@ -99,14 +136,16 @@ func _process(delta: float) -> void:
 	_arms.influence = move_toward(_arms.influence, 1.0 if holding() else 0.0, delta * 6.0)
 	match state:
 		State.HOLD:
-			_arms.right_target = _arms.right_target.lerp(HOLD_POS, minf(1.0, delta * 8.0))
+			_arms.right_target = _arms.right_target.lerp(_hold_pos(), minf(1.0, delta * 8.0))
 			_tilt = move_toward(_tilt, 0.0, delta * 3.0)
+		State.POUR:
+			_pour_step(delta)
 		State.EAT:
 			_eat_step(delta)
 		State.DROP:
 			_t += delta
 			var u := smoothstep(0.0, 1.0, _t / DROP_TIME)
-			_arms.right_target = HOLD_POS.lerp(DROP_POS, u)
+			_arms.right_target = _hold_pos().lerp(DROP_POS, u)
 			if _t >= DROP_TIME:
 				var fwd := -_visual.global_basis.z
 				_release_item(fwd * 1.2 + Vector3(0, 0.6, 0), true)
@@ -144,10 +183,33 @@ func _eat_step(delta: float) -> void:
 			ate.emit(id)
 
 
-## Food rides in the palm, upright, facing the same way as the character.
+## Lift to the filler, tip it, hold while it glugs out, lower it; the can
+## is empty after (it stays in the hand).
+func _pour_step(delta: float) -> void:
+	_t += delta
+	var up := smoothstep(0.0, 0.6, _t) * (1.0 - smoothstep(POUR_TIME - 0.5, POUR_TIME, _t))
+	_arms.right_target = ITEM_POS.lerp(POUR_POS, up)
+	_tilt = smoothstep(0.4, 0.9, _t) * (1.0 - smoothstep(POUR_TIME - 0.8, POUR_TIME - 0.4, _t)) * 1.15
+	if _t - delta < 0.8 and _t >= 0.8:
+		Sfx.play(_owner3d, "fuel", null, -6.0)
+	if _t >= POUR_TIME:
+		held_id = "gas_can_empty"
+		state = State.HOLD
+		_tilt = 0.0
+		poured.emit()
+		changed.emit()
+
+
+## Food rides in the palm, upright, facing the same way as the character;
+## a can hangs from the hand by its handle, spout forward (tipped to pour).
 func _place_item() -> void:
 	var hand: Node3D = _body.hand_r
 	var palm := hand.global_position + hand.global_basis.y.normalized() * 0.07
+	if Food.is_item(held_id):
+		var b := Basis(Vector3.UP, _visual.global_rotation.y + PI)
+		b = Basis(b.x, _tilt) * b
+		_item.global_transform = Transform3D(b, palm)
+		return
 	var basis := Basis(Vector3.UP, _visual.global_rotation.y)
 	basis = Basis(basis.x, -_tilt) * basis
 	_item.global_transform = Transform3D(basis, palm - Vector3(0, 0.04, 0))

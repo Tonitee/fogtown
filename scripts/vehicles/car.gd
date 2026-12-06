@@ -159,6 +159,16 @@ var hold := false
 ## Scales what crashes do to it (touring races: 0.3, so rubbing doesn't end the day).
 var crash_k := 1.0
 var _grip_k := 1.0
+## --- trunk: every car's boot opens; things put in stay in this car ---
+const TRUNK_SLOTS := 6
+const TRUNK_OPEN := 1.2                   # lid swing (rad)
+const TRUNK_STAND := Vector3(0, 0, -2.85) # where you stand to reach in (local)
+const FILLER_STAND := Vector3(-1.3, 0, -1.75)  # beside the fuel flap, rear left quarter
+## Entries {"kind": "item", "id": "gas_can"} or {"kind": "gun", "id", "mag", "reserve"}.
+var trunk: Array = []
+var menu_open := false
+var _trunk_lid: Node3D
+var _menu_player: Node3D
 var _brake_k := 1.0
 var _roll_k := 1.0
 var _tow_t := 0.0
@@ -213,6 +223,7 @@ func _ready() -> void:
 		_doors[d[0]] = _pivot_part(d[1], mat)
 	for w in ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]:
 		_wheels.append(_pivot_part(w, mat))
+	_trunk_lid = _pivot_part("trunk", mat)
 
 	# Body + cabin, the same footprint the parked props always had. The body
 	# box starts 0.3 m up so the car rolls over kerbs and road edges.
@@ -298,28 +309,204 @@ func clear_seated_driver() -> void:
 
 # --- E prompt (the player picks the closest interactable that has one) ------
 func interact_prompt(p: Node3D) -> String:
-	if driver or p.get("vehicle") != null or p.hands.holding():
+	if driver or p.get("vehicle") != null or menu_open:
 		return ""
-	if rusty:
-		if _footprint_distance(p.global_position) >= 1.1:
-			return ""
-		var career := get_tree().get_first_node_in_group("car_career")
-		return career.wreck_prompt(self) if career else ""
 	if autopilot and absf(speed) > 2.5:
 		return ""
+	var hands: FoodHands = p.hands
+	if hands.holding():
+		if hands.state != FoodHands.State.HOLD or autopilot:
+			return ""
+		if hands.held_id == "gas_can" and _near(p, FILLER_STAND, 1.1):
+			return "E  POUR IN THE GAS"
+		if _near(p, TRUNK_STAND, 1.3):
+			return "E  PUT IN TRUNK" if trunk.size() < TRUNK_SLOTS else "TRUNK FULL"
+		return ""
+	if not autopilot and _near(p, TRUNK_STAND, 1.3):
+		return "E  OPEN TRUNK"
 	return "E  GET IN" if _footprint_distance(p.global_position) < 1.1 else ""
 
 
 func interact(p: Node3D) -> void:
-	if rusty:
-		var career := get_tree().get_first_node_in_group("car_career")
-		if career:
-			career.wreck_interact(self, p)
+	if driver != null or menu_open:
 		return
-	if driver == null:
-		if autopilot:
-			autopilot.bail(p)            # the driver jumps out and legs it
-		p.enter_vehicle(self)
+	var hands: FoodHands = p.hands
+	if hands.holding():
+		if hands.state != FoodHands.State.HOLD or autopilot:
+			return
+		if hands.held_id == "gas_can" and _near(p, FILLER_STAND, 1.1):
+			_pour_from_can(p)
+		elif _near(p, TRUNK_STAND, 1.3) and trunk.size() < TRUNK_SLOTS:
+			_face(p, Vector3(0, 0, -SIZE.z * 0.5))
+			_swing_trunk(true)
+			trunk.append({"kind": "item", "id": hands.held_id})
+			hands.stow()
+			Sfx.play(self, "drop", null, -6.0)
+			get_tree().create_timer(0.8).timeout.connect(func():
+				if not menu_open:
+					_swing_trunk(false))
+		return
+	if not autopilot and _near(p, TRUNK_STAND, 1.3):
+		open_trunk(p)
+		return
+	if autopilot:
+		autopilot.bail(p)            # the driver jumps out and legs it
+	p.enter_vehicle(self)
+
+
+## True when the player stands within r of a spot beside the car (car space).
+func _near(p: Node3D, local_spot: Vector3, r: float) -> bool:
+	var l := to_local(p.global_position)
+	return Vector2(l.x - local_spot.x, l.z - local_spot.z).length() < r
+
+
+## Turns him to face a point on the car.
+func _face(p: Node3D, local_point: Vector3) -> void:
+	var to := to_global(local_point) - p.global_position
+	if p.has_method("face"):
+		p.face(atan2(-to.x, -to.z))
+
+
+# --- gas can into the tank ---------------------------------------------------------
+func _pour_from_can(p: Node3D) -> void:
+	_face(p, Vector3(-SIZE.x * 0.5, 0.9, -1.25))
+	var hands: FoodHands = p.hands
+	hands.poured.connect(func():
+		add_fuel(Food.GALLON)
+		var hud := get_tree().get_first_node_in_group("hud")
+		if hud:
+			hud.message("+1 GALLON · TANK %d%%" % roundi(fuel * 100.0)), CONNECT_ONE_SHOT)
+	hands.pour()
+
+
+# --- trunk -------------------------------------------------------------------------
+func _swing_trunk(open: bool) -> void:
+	if _trunk_lid == null:
+		return
+	var tw := create_tween()
+	tw.tween_property(_trunk_lid, "rotation:x", TRUNK_OPEN if open else 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+	Sfx.play(self, "door_open" if open else "door_close", null, -4.0)
+
+
+func open_trunk(p: Node3D) -> void:
+	_face(p, Vector3(0, 0, -SIZE.z * 0.5))
+	_swing_trunk(true)
+	menu_open = true
+	_menu_player = p
+	p.menu = self
+
+
+func close_menu() -> void:
+	menu_open = false
+	if _menu_player and _menu_player.get("menu") == self:
+		_menu_player.menu = null
+	_menu_player = null
+	_swing_trunk(false)
+
+
+static func trunk_name(e: Dictionary) -> String:
+	if e.kind == "gun":
+		return "%s  (%d)" % [String(Weapons.BY_ID[e.id].name).to_upper(), int(e.mag) + int(e.reserve)]
+	return Food.MENU[e.id].name
+
+
+func menu_title() -> String:
+	return "TRUNK · %d/%d" % [trunk.size(), TRUNK_SLOTS]
+
+
+## Rows: take each thing in the trunk, then put in either gun you carry.
+func _trunk_rows() -> Array:
+	var rows := []
+	for i in trunk.size():
+		rows.append({"do": "take", "i": i})
+	var p := _menu_player
+	if p and trunk.size() < TRUNK_SLOTS:
+		for s in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+			if p.slot_is_gun(s):
+				rows.append({"do": "put_gun", "slot": s})
+	return rows
+
+
+func menu_entries() -> Array:
+	var out := []
+	var rows := _trunk_rows()
+	for k in rows.size():
+		var r: Dictionary = rows[k]
+		if r.do == "take":
+			out.append({"key": str(k + 1), "name": "TAKE " + trunk_name(trunk[r.i]), "status": " ", "price": 0, "affordable": true})
+		else:
+			var slot: Dictionary = _menu_player.weapons[r.slot]
+			out.append({"key": str(k + 1), "name": "PUT IN " + String(slot.data.name).to_upper(),
+				"detail": "from your gun slot %d" % (r.slot + 1), "status": " ", "price": 0, "affordable": true})
+	if out.is_empty():
+		out.append({"key": "", "name": "EMPTY", "detail": "hold something and press E at the trunk to put it in", "status": " ", "price": 0, "affordable": false})
+	return out
+
+
+func menu_footer() -> String:
+	return "GAS %d%%" % roundi(fuel * 100.0)
+
+
+func menu_hints() -> Array:
+	return [["E", "CLOSE"]]
+
+
+func menu_input(event: InputEvent) -> bool:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.physical_keycode
+		if k == KEY_E or k == KEY_BACKSPACE:
+			close_menu()
+			return true
+		if k >= KEY_1 and k <= KEY_9:
+			menu_pick(k - KEY_1)
+			return true
+	return false
+
+
+func menu_pick(index: int) -> void:
+	var rows := _trunk_rows()
+	if index < 0 or index >= rows.size() or _menu_player == null:
+		return
+	var p := _menu_player
+	var r: Dictionary = rows[index]
+	var hud := get_tree().get_first_node_in_group("hud")
+	if r.do == "put_gun":
+		var slot: Dictionary = p.weapons[r.slot]
+		trunk.append({"kind": "gun", "id": slot.data.id, "mag": slot.mag, "reserve": slot.reserve})
+		p.stow_gun(r.slot)
+		Sfx.play(self, "drop", null, -6.0)
+		return
+	var e: Dictionary = trunk[r.i]
+	if e.kind == "item":
+		if p.hands.holding():
+			if hud:
+				hud.message("HANDS FULL")
+			return
+		trunk.remove_at(r.i)
+		p.hands.hold(e.id)
+		close_menu()
+	else:
+		if _take_gun(p, e):
+			trunk.remove_at(r.i)
+		elif hud:
+			hud.message("NO FREE GUN SLOT")
+
+
+## A gun out of the trunk: the same kind as one you carry gives you its
+## ammo, else it goes in a free gun slot. Returns false when there's no room.
+func _take_gun(p: Node3D, e: Dictionary) -> bool:
+	var have: int = p.gun_slot_of(e.id)
+	if have >= 0:
+		var slot: Dictionary = p.weapons[have]
+		slot.reserve = mini(slot.data.max_reserve, slot.reserve + int(e.mag) + int(e.reserve))
+		Sfx.play(self, "pickup")
+		return true
+	for s in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+		if not p.slot_is_gun(s):
+			p.give_gun(s, e.id, int(e.mag), int(e.reserve))
+			Sfx.play(self, "pickup")
+			return true
+	return false
 
 
 ## Distance from a point to the car's outline on the ground.
@@ -839,11 +1026,11 @@ func set_rusty(on: bool) -> void:
 	rusty = on
 	for m in _parts:
 		m.material_override = body_material()
-	_visual.position.y = -0.07 if on else 0.0          # sitting on flat tyres
+	_visual.position.y = -0.03 if on else 0.0          # soft old tyres
 	for w in _wheels:
-		w.scale = Vector3(1.0, 0.8, 1.0) if on else Vector3.ONE
+		w.scale = Vector3(1.0, 0.92, 1.0) if on else Vector3.ONE
+	apply_tune(tune)
 	if on:
-		fuel = 0.0
 		_set_engine(false)
 
 
@@ -856,6 +1043,9 @@ func apply_tune(t: Dictionary) -> void:
 	var e := int(tune.get("engine", 0))
 	top_speed = base_top * (1.0 + 0.09 * e)
 	_engine_accel = base_acc * (1.0 + 0.14 * e)
+	if rusty:          # a tired old engine: gets you to Max, slowly
+		top_speed *= 0.55
+		_engine_accel *= 0.65
 	_grip_k = 1.0 + 0.12 * int(tune.get("tyres", 0)) + 0.04 * int(tune.get("suspension", 0))
 	_brake_k = 1.0 + 0.15 * int(tune.get("brakes", 0))
 	_roll_k = 1.0 - 0.22 * int(tune.get("suspension", 0))
@@ -878,6 +1068,8 @@ func repair() -> void:
 		_flames.queue_free()
 		_flames = null
 	_update_smoke()
+	if rusty:              # a fix-up at the pump doesn't take the rust off
+		set_rusty(true)
 
 
 func _set_burnt(on: bool) -> void:

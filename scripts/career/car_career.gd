@@ -3,8 +3,10 @@ extends Node
 ## The detective's car career (Antonio, 2026-12-06): he's an amateur racer
 ## in a touring series of modified street cars. He never buys race cars:
 ## they come from race wins, or from his mechanic Max, who phones with a tip
-## about a wreck rotting somewhere in the city. A wreck is rusty and dead
-## (flat tyres, seized engine), so all you can do is call Max's tow. Max
+## about a wreck rotting somewhere in the city. A wreck is rusty, beaten up
+## and out of gas: buy a gas can at a gas station, pour it in (Car trunk /
+## filler, scripts/vehicles/car.gd), and limp it to Max's yard yourself
+## (no tow, Antonio 2026-12-06). Leave it in the yard and Max takes it in. Max
 ## restores it overnight in the colour you pick, then fits parts in stages
 ## (engine, tyres, brakes, suspension) that change how it drives, and you
 ## race it in the Touring Cup at the raceway (scripts/career/race_event.gd).
@@ -17,7 +19,11 @@ extends Node
 ## load_state, group "save_state"); the cars it owns are left out of
 ## SaveGame's parked-car list (Car.career_id).
 
-const TOW_PRICE := 40
+## A tip's wreck: how beaten up it is (Car.MAX_HEALTH 100) and the yard
+## rectangle it counts as delivered in (x0, z0, x1, z1).
+const LEAD_HEALTH := 45.0
+const YARD_RECT := Rect2(318.0, 93.0, 36.0, 40.0)
+const GARAGE_PIN := Vector3(355.5, 2.2, 127.5)   # the driveway
 const RESTORE_PRICE := 250
 const REPAINT_PRICE := 80
 const READY_HOUR := 8.0                    # restores are done the next morning
@@ -46,13 +52,14 @@ const TIPS := [
 	{"id": "saloon", "name": "SALOON", "kit": "car", "paint": Color(0.46, 0.4, 0.3), "lot": true,
 		"lines": ["DETECTIVE, IT'S MAX. LISTEN.",
 			"THERE'S AN OLD SALOON ROTTING ON A LOT DOWNTOWN. NOBODY'S CLAIMED IT IN YEARS.",
-			"SOLID SHELL UNDER THAT RUST. CALL MY TOW AND I'LL MAKE IT A RACE CAR."],
+			"SOLID SHELL UNDER THAT RUST. THE TANK'S DRY, SO BRING A GAS CAN.",
+			"DRIVE HER OVER TO MY YARD AND I'LL MAKE HER A RACE CAR."],
 		"where": "A LOT DOWNTOWN"},
 	{"id": "convertible", "name": "CONVERTIBLE", "kit": "sports", "paint": Color(0.3, 0.32, 0.36),
 		"pos": Vector3(196.0, 0.0, 96.0), "yaw": 2.3,
 		"lines": ["MAX AGAIN. GOT ANOTHER ONE FOR YOU.",
 			"A CONVERTIBLE, LEFT UNDER THE TREES IN THE PARK BY THE RACEWAY.",
-			"SOMEBODY'S LOVE ONCE. BRING IT TO ME."],
+			"SOMEBODY'S LOVE ONCE. NO GAS IN HER EITHER. FILL A CAN AND DRIVE HER HERE."],
 		"where": "THE PARK BY THE RACEWAY"},
 ]
 ## The Touring Cup champion's car.
@@ -84,6 +91,7 @@ var _overlay: Overlay
 var _page := "main"
 var _page_car := ""                        # the car a sub-page is about
 var _loaded := false
+var _delivering := ""
 
 
 func _ready() -> void:
@@ -188,7 +196,7 @@ func _spawn(c: Dictionary) -> Car:
 	var xf: Transform3D
 	match c.state:
 		"lead":
-			xf = _tip_xform(_tip(c.id))
+			xf = c.get("xform", _tip_xform(_tip(c.id)))
 		"shop", "restoring":
 			xf = MaxGarage.bay_transform() if _bay_free_for(c.id) else MaxGarage.yard_transform(_yard_bay(c))
 		_:
@@ -196,7 +204,12 @@ func _spawn(c: Dictionary) -> Car:
 	car.global_transform = xf
 	car._home = MaxGarage.yard_transform(_yard_bay(c)) if c.state == "ready" else xf
 	car.apply_tune(c.tune)
-	if c.state == "ready":
+	car.trunk = c.get("trunk", []).duplicate(true)
+	if c.state == "lead":
+		car.fuel = float(c.get("fuel", 0.0))
+		car.health = clampf(float(c.get("health", LEAD_HEALTH)), 1.0, Car.MAX_HEALTH)
+		car.call_deferred("_update_smoke")
+	elif c.state == "ready":
 		car.fuel = float(c.get("fuel", 0.8))
 		car.health = clampf(float(c.get("health", Car.MAX_HEALTH)), 1.0, Car.MAX_HEALTH)
 		car.call_deferred("_update_smoke")
@@ -244,6 +257,8 @@ func _process(delta: float) -> void:
 		if c.state == "restoring" and (WorldClock.day > int(c.ready_day) or \
 				(WorldClock.day == int(c.ready_day) and WorldClock.hour() >= READY_HOUR)):
 			_finish_restore(c)
+		elif c.state == "lead":
+			_tick_lead(c)
 	_tick_call(delta)
 
 
@@ -263,25 +278,33 @@ func _new_lead(t: Dictionary) -> void:
 	phone(t.lines + ["I'LL PUT IT ON YOUR MAP."])
 
 
-func wreck_prompt(car: Car) -> String:
-	var c: Dictionary = cars.get(car.career_id, {})
-	if c.is_empty() or c.state != "lead":
-		return ""
-	return "E  CALL MAX'S TOW  $%d" % TOW_PRICE
-
-
-func wreck_interact(car: Car, p: Node3D) -> void:
-	var c: Dictionary = cars.get(car.career_id, {})
-	if c.is_empty() or c.state != "lead":
+## A wreck on its way to Max: parked in his yard with nobody in it, Max
+## takes it in. Wrecked on the way and left far behind: it turns up back
+## where it was found (a guess, so the tip can't be lost).
+func _tick_lead(c: Dictionary) -> void:
+	var car := car_node(c.id)
+	if car == null or _delivering != "":
 		return
-	if p.cash < TOW_PRICE:
-		message("THE TOW IS $%d" % TOW_PRICE)
-		return
-	p.add_cash(-TOW_PRICE)
-	phone(["MAX'S. ... FOUND IT? GOOD. MY TRUCK'S ON ITS WAY.", "COME SEE ME AT THE SHOP."])
-	fade(func():
-		c.state = "shop"
-		_spawn(c), "MAX'S TOW TRUCK HAULS IT AWAY", 1.4)
+	var at := Vector2(car.global_position.x, car.global_position.z)
+	if YARD_RECT.has_point(at) and car.driver == null and absf(car.speed) < 0.5 and not car.wrecked:
+		if _player.get("vehicle") != null:
+			return
+		_delivering = c.id
+		say("MAX: THERE SHE IS! LEAVE HER WITH ME, DETECTIVE. COME IN AND WE'LL TALK.")
+		fade(func():
+			_delivering = ""
+			c.state = "shop"
+			c.erase("xform")
+			c.trunk = car.trunk.duplicate(true)
+			_spawn(c), "MAX ROLLS IT INTO THE SHOP", 1.2)
+	elif (car.wrecked or car.exploded) and car.driver == null \
+			and _player.global_position.distance_to(car.global_position) > 80.0:
+		c.erase("xform")
+		c.erase("fuel")
+		c.erase("health")
+		c.trunk = []
+		car.repair()
+		_spawn(c)
 
 
 func _finish_restore(c: Dictionary) -> void:
@@ -401,12 +424,47 @@ func tracker_lines() -> Array:
 		var c: Dictionary = cars[id]
 		match c.state:
 			"lead":
-				out.append("MAX'S TIP: A %s AT %s" % [c.name, _tip(c.id).where])
+				var car := car_node(id)
+				if car and car.driver != null:
+					out.append("DRIVE THE %s TO MAX'S GARAGE" % c.name)
+				elif car and car.fuel <= 0.0:
+					out.append("MAX'S TIP: A %s AT %s" % [c.name, _tip(c.id).where])
+					if not _has_gas():
+						out.append("OUT OF GAS: BUY A GAS CAN AT A GAS STATION")
+					else:
+						out.append("POUR THE GAS IN (LEFT REAR, BY THE FILLER)")
+				else:
+					out.append("DRIVE THE %s TO MAX'S GARAGE" % c.name)
 			"shop":
 				out.append("SEE MAX ABOUT THE %s" % c.name)
 			"restoring":
 				out.append("%s READY DAY %d, 8 AM" % [c.name, int(c.ready_day)])
 	return out
+
+
+## Holding a full gas can, or one is in the wreck's trunk.
+func _has_gas() -> bool:
+	if _player and _player.hands.held_id == "gas_can":
+		return true
+	for id in cars:
+		var car := car_node(id)
+		if car and cars[id].state == "lead":
+			for e in car.trunk:
+				if e.get("id", "") == "gas_can":
+					return true
+	return false
+
+
+func _nearest_pump(from: Vector3) -> Node3D:
+	var best: Node3D
+	var best_d := INF
+	for n in get_tree().get_nodes_in_group("interactables"):
+		if n is GasPump:
+			var d := from.distance_squared_to((n as Node3D).global_position)
+			if d < best_d:
+				best_d = d
+				best = n
+	return best
 
 
 func waypoints() -> Array:
@@ -415,8 +473,16 @@ func waypoints() -> Array:
 		var c: Dictionary = cars[id]
 		if c.state == "lead":
 			var car := car_node(id)
-			if car:
+			if car == null:
+				continue
+			if car.driver != null or car.fuel > 0.0:
+				out.append({"pos": GARAGE_PIN, "label": "MAX'S"})
+			if car.driver == null:
 				out.append({"pos": car.global_position + Vector3(0, 1.6, 0), "label": "WRECK"})
+			if car.fuel <= 0.0 and not _has_gas() and _player:
+				var pump := _nearest_pump(_player.global_position)
+				if pump:
+					out.append({"pos": pump.global_position + Vector3(0, 2.0, 0), "label": "GAS"})
 		elif c.state == "shop" and garage.max_npc and MaxGarage.is_open():
 			out.append({"pos": garage.max_npc.global_position + Vector3(0, 2.2, 0), "label": "MAX"})
 	return out
@@ -634,6 +700,12 @@ func save_state(cfg: ConfigFile) -> void:
 	for id in cars:
 		var c: Dictionary = cars[id].duplicate(true)
 		var car := car_node(id)
+		if car:
+			c.trunk = car.trunk.duplicate(true)
+		if car and c.state == "lead" and not (car.wrecked or car.exploded):
+			c.xform = car.global_transform
+			c.fuel = car.fuel
+			c.health = car.health
 		if car and c.state == "ready":
 			c.xform = car._home if (car.wrecked or car.exploded) else car.global_transform
 			c.fuel = car.fuel if not car.wrecked else 0.4

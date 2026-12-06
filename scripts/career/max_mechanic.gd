@@ -2,7 +2,7 @@ class_name MaxMechanic
 extends Node3D
 ## Max, the detective's mechanic (tools/npc: npc_specs.py "max", sheet
 ## car_career/max_v1_sheet.png). Stands in his bay by the bench, turns to
-## face you, and E opens his menu: restore a wreck he towed in, fit parts to
+## face you, and E opens his menu: restore a wreck you drove in, fit parts to
 ## your cars, repaint. The menu itself is the career's (car_career.gd): this
 ## node just forwards the menu calls so the HUD can draw it.
 ##

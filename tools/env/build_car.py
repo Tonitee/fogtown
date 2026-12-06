@@ -11,6 +11,8 @@ Objects (the game animates the moving ones about their origins):
   car                 body, glass, bumpers, mirrors and the cabin interior
                       (seats, dash, steering wheel) seen through an open door
   door_l / door_r     front doors, origin on the front hinge line (+X / -X)
+  trunk               boot lid, origin on its hinge under the rear window
+                      (the boot well under it is part of the body)
   wheel_fl, wheel_fr,
   wheel_rl, wheel_rr  wheels, origin at the hub (l = +X, f = front)
 
@@ -115,6 +117,8 @@ def build_body():
             j = (i + 1) % n
             if k == door_seg and i in (1, 2, 6, 7):
                 continue                    # the front doors fill these
+            if st[k][0] >= TRUNK_Y - 1e-6 and i == 4:
+                continue                    # the boot lid fills these
             p.projected([a[j], a[i], b[i], b[j]], BODY_MAP)
     p.projected(rings[0], BODY_MAP)                    # nose
     p.projected(list(reversed(rings[-1])), BODY_MAP)   # tail
@@ -142,6 +146,7 @@ def build_body():
     p.box((-0.9, -L - 0.07, 0.30), (0.9, -L + 0.08, 0.44), chrome)
     p.box((-0.9, L - 0.08, 0.31), (0.9, L + 0.07, 0.45), chrome)
     interior(p)
+    trunk_well(p, TRUNK_Y + 0.05, L - 0.14, 0.74, 0.42, 0.9)
     return p
 
 
@@ -181,6 +186,57 @@ def interior(p):
     p.face(list(reversed(pts)), [uv(q) for q in reversed(pts)])   # seen from the seat (+y)
     p.face(pts, [uv(q) for q in pts])
     p.box((cx - 0.03, cy - 0.12, cz - 0.03), (cx + 0.03, cy, cz + 0.03), {k: "under" for k in ("+x", "-x", "+z", "-z")})
+
+
+TRUNK_Y = CABIN[3][0]    # the boot lid's hinge line, at the foot of the rear window
+
+
+def trunk_well(p, y0, y1, hw, zb, ztop):
+    """The boot well: floor, walls and the back of the rear seat, facing
+    in. Only seen with the lid up."""
+    P = Vector
+
+    def inward(a, b, c, d, tile):
+        p.quad(b, a, d, c, tile)
+
+    inward(P((-hw, y1, zb)), P((hw, y1, zb)), P((hw, y0, zb)), P((-hw, y0, zb)), "carpet")       # floor
+    inward(P((hw, y0, zb)), P((hw, y1, zb)), P((hw, y1, ztop)), P((hw, y0, ztop)), "under")      # sides
+    inward(P((-hw, y1, zb)), P((-hw, y0, zb)), P((-hw, y0, ztop)), P((-hw, y1, ztop)), "under")
+    inward(P((-hw, y0, zb)), P((hw, y0, zb)), P((hw, y0, ztop)), P((-hw, y0, ztop)), "carpet")   # front (seat back)
+    inward(P((hw, y1, zb)), P((-hw, y1, zb)), P((-hw, y1, ztop)), P((hw, y1, ztop)), "under")    # back (tail panel)
+
+
+def trunk_lid(name, rings, ys, body_map, hinge_z, size):
+    """The top panels of the tail behind `ys[0]` as their own part, with an
+    underside, pivoting on the hinge line at y = ys[0]."""
+    from meshkit import Part as _Part
+    p = _Part(name, *size)
+    under = {k: ("under", (0, -0.9, 0.9), (1, -3, 3)) for k in ("-z", "+z", "-y", "+y", "+x", "-x")}
+    for a, b in zip(rings, rings[1:]):
+        top = [a[5], a[4], b[4], b[5]]
+        p.projected(top, body_map)
+        drop = Vector((0, 0, -0.03))
+        p.projected([q + drop for q in reversed(top)], under)
+        # side edges of the lid, down to its inner skin (both windings: thin)
+        for i in (4, 5):
+            e = [a[i], b[i], b[i] + drop, a[i] + drop]
+            p.projected(e, under)
+            p.projected(list(reversed(e)), under)
+    last = rings[-1]
+    drop = Vector((0, 0, -0.03))
+    e = [last[5], last[4], last[4] + drop, last[5] + drop]
+    p.projected(e, under)
+    p.projected(list(reversed(e)), under)
+    hinge = Vector((0, ys[0], hinge_z))
+    p.verts = [v - hinge for v in p.verts]
+    p.origin = hinge
+    return p
+
+
+def build_trunk():
+    st = [s_ for s_ in stations() if s_[0] >= TRUNK_Y - 1e-6]
+    rings = [section(*s_) for s_ in st]
+    return trunk_lid("trunk", rings, [s_[0] for s_ in st], BODY_MAP, st[0][2], (CAR, CAR_SIZE))
 
 
 def build_door(s):
@@ -261,7 +317,7 @@ def build_wheel(front, s):
 
 
 def build():
-    parts = [build_body(), build_door(1), build_door(-1)]
+    parts = [build_body(), build_door(1), build_door(-1), build_trunk()]
     parts += [build_wheel(f, s) for f in (True, False) for s in (1, -1)]
     return parts
 
