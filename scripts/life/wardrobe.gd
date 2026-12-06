@@ -103,6 +103,13 @@ static func load_wardrobe() -> void:
 			worn[slot] = id
 
 
+## New game: back to the starting outfit (SaveGame.new_game deletes the file).
+static func reset() -> void:
+	_loaded = false
+	owned = []
+	worn = {}
+
+
 static func save() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("wardrobe", "owned", owned)

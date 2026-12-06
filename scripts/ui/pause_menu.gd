@@ -207,11 +207,14 @@ func _activate(id: String) -> void:
 		"controls":
 			_page = "controls"
 			_sel = 0
-		"restart":
+		"new_game":
+			_page = "new_game"
+			_sel = 1                     # NO, KEEP PLAYING is the safe default
+		"new_game_yes":
 			get_tree().paused = false
 			if not TouchControls.active:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-			get_tree().reload_current_scene()
+			SaveGame.new_game(get_tree())
 		"back":
 			_back()
 	queue_redraw()
@@ -275,7 +278,7 @@ func _draw() -> void:
 		return
 	var x := LIST_X
 	var top := minf(250.0, size.y * 0.23)
-	var title: String = {"main": "PAUSED", "settings": "SETTINGS", "controls": "CONTROLS"}[_page]
+	var title: String = {"main": "PAUSED", "settings": "SETTINGS", "controls": "CONTROLS", "new_game": "NEW GAME"}[_page]
 	UIKit.text(self, Vector2(x, top), title, 26, UIKit.YEL, -1, 600, 5)
 	# time and money, top right
 	UIKit.text(self, Vector2(size.x - LIST_X, top), "DAY %d   %s" % [WorldClock.day, WorldClock.text()], 28, UIKit.TEXT, 1, 500, 2)
@@ -284,7 +287,7 @@ func _draw() -> void:
 	var y := top + 110.0
 	match _page:
 		"main":
-			for item in [["resume", "RESUME"], ["settings", "SETTINGS"], ["controls", "CONTROLS"], ["restart", "RESTART"]]:
+			for item in [["resume", "RESUME"], ["settings", "SETTINGS"], ["controls", "CONTROLS"], ["new_game", "NEW GAME"]]:
 				_button(item[0], item[1], x, y)
 				y += 92.0
 			if _hint != "":
@@ -293,6 +296,12 @@ func _draw() -> void:
 				UIKit.text(self, Vector2(x, size.y - 92), "TAP RESUME TO PLAY", 24, UIKit.DIM, -1, 600, 3)
 			else:
 				UIKit.hints(self, x, size.y - 130, [["ESC", "RESUME"], ["W S", "CHOOSE"], ["ENTER", "SELECT"]])
+			UIKit.text(self, Vector2(size.x - LIST_X, size.y - 92), "PROGRESS SAVES AUTOMATICALLY", 24, UIKit.DIM, 1, 600, 3)
+		"new_game":
+			UIKit.text(self, Vector2(x, y - 10), "START OVER FROM DAY 1?", 38, UIKit.TEXT, -1, 500, 2)
+			UIKit.text(self, Vector2(x, y + 44), "CASH, GUNS, CLOTHES, STATS AND JOBS ARE LOST. SETTINGS STAY.", 24, UIKit.DIM, -1, 600, 3)
+			_button("new_game_yes", "YES, START OVER", x, y + 170, 48)
+			_button("back", "NO, KEEP PLAYING", x, y + 250, 48)
 		"settings":
 			var rows := [
 				["sens", "LOOK SPEED" if TouchControls.active else "MOUSE SPEED", "%d%%" % roundi(GameSettings.mouse_sensitivity * 100)],

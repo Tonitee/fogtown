@@ -30,11 +30,13 @@ func _ready() -> void:
 	add_child(GameView.new())       # 3D at 480x270, UI sharp on top
 	CityMap.reset()
 	Footsteps.reset()
+	SaveGame.open()                   # progress from last time (scripts/life/save_game.gd)
 	_setup_input()
 	_add_environment()
 	_add_ground()
 	_add_buildings()
 	add_child(WorldClock.new())       # before the harbor: its neighbours keep hours
+	SaveGame.apply_clock()
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
 	_add_street_life()
 	_add_cover()
@@ -47,6 +49,9 @@ func _ready() -> void:
 	_add_map_spots()
 	CityMap.build(self)
 	_add_hud()
+	var saver := SaveGame.new()       # puts the rest back, then autosaves
+	saver.player = _player
+	add_child(saver)
 
 
 func _process(delta: float) -> void:
