@@ -71,7 +71,17 @@ static func load_stats() -> void:
 			totals[t] = maxf(float(cfg.get_value("totals", t, 0.0)), 0.0)
 
 
+## New game: back to zero (the file is deleted by SaveGame.new_game).
+static func reset() -> void:
+	_loaded = false
+	_dirty = false
+	_talked = {}
+	values = {}
+	totals = {}
+
+
 static func save() -> void:
+	load_stats()
 	var cfg := ConfigFile.new()
 	for s in LIST:
 		cfg.set_value("stats", s, snappedf(values[s], 0.001))
