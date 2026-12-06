@@ -24,6 +24,23 @@ extends Node
 const LEAD_HEALTH := 45.0
 const YARD_RECT := Rect2(318.0, 93.0, 36.0, 40.0)
 const GARAGE_PIN := Vector3(355.5, 2.2, 127.5)   # the driveway
+## Any car parked in the yard (Antonio, 2026-12-06): Max fixes it or fills
+## the tank, grumbling the whole time. Repair a bit under the pump's $30
+## from a wreck, gas the pump's $8 a tank.
+const FIX_PRICE := 24
+const FUEL_PRICE := 8
+const GRUMBLES_FIX := [
+	"I'M A RACE MECHANIC, NOT YOUR CORNER BODY SHOP. ...FINE. GIVE ME AN HOUR.",
+	"WHO DRIVES LIKE THIS? NO, DON'T TELL ME. I DON'T WANT TO KNOW.",
+	"THIS IS A RACE SHOP, DETECTIVE. ...BUT A JOB'S A JOB. HAND ME THE HAMMER.",
+	"EVERY DENT IN THIS CITY ENDS UP IN MY YARD. UNBELIEVABLE.",
+]
+const GRUMBLES_FUEL := [
+	"DO I LOOK LIKE A GAS STATION TO YOU? THERE'S ONE IN TOWN, YOU KNOW.",
+	"GAS. HE COMES TO A RACE SHOP FOR GAS. ...HAND ME THE JERRY CAN.",
+	"I'LL DO IT, BUT I'M CHARGING YOU FOR MY PATIENCE TOO.",
+	"NEXT TIME FILL IT AT THE PUMP LIKE A NORMAL PERSON.",
+]
 const RESTORE_PRICE := 250
 const REPAINT_PRICE := 80
 const READY_HOUR := 8.0                    # restores are done the next morning
@@ -520,6 +537,16 @@ func _rows() -> Array:
 				elif c.state == "restoring":
 					out.append({"name": "THE " + c.name, "detail": "in the shop till day %d, 8 AM" % int(c.ready_day),
 						"price": 0, "affordable": false, "status": "IN THE SHOP", "do": []})
+			for car in _yard_cars():
+				var nm := _car_label(car)
+				var fix := ceili((1.0 - car.health / Car.MAX_HEALTH) * FIX_PRICE - 0.01)
+				if fix > 0:
+					out.append({"name": "FIX UP THE " + nm, "detail": "%d%% damaged, parked in the yard" % roundi(100.0 - car.health),
+						"price": fix, "affordable": _player.cash >= fix, "do": ["fix", car]})
+				var gas := ceili((1.0 - car.fuel) * FUEL_PRICE - 0.01)
+				if gas > 0:
+					out.append({"name": "FILL UP THE " + nm, "detail": "tank %d%%" % roundi(car.fuel * 100.0),
+						"price": gas, "affordable": _player.cash >= gas, "do": ["fuel", car]})
 			if not ready_cars().is_empty():
 				out.append({"name": "PARTS AND TUNING", "detail": "engine, tyres, brakes, suspension",
 					"price": 0, "affordable": true, "status": ">", "status_col": UIKit.WHITE, "do": ["pick", "tune"]})
@@ -602,6 +629,27 @@ func menu_pick(i: int) -> void:
 		"tune", "repaint":
 			_page = d[0]
 			_page_car = d[1]
+		"fix", "fuel":
+			var car: Car = d[1]
+			if not is_instance_valid(car):
+				return
+			if not row.affordable:
+				say("NO MONEY, NO SERVICE. EVEN FOR YOU.")
+				return
+			_player.add_cash(-int(row.price))
+			Sfx.play(_player, "register", null, -8.0)
+			var grumble: Array = GRUMBLES_FIX if d[0] == "fix" else GRUMBLES_FUEL
+			var line: String = grumble[randi() % grumble.size()]
+			if car.career_id != "" and d[0] == "fix":
+				line = "YOU'RE RACING HER, NOT DEMOLISHING HER. ...LEAVE IT TO ME."
+			fade(func():
+				if not is_instance_valid(car):
+					return
+				if d[0] == "fix":
+					car.repair()
+				else:
+					car.fuel = 1.0, "MAX GETS TO WORK, MUTTERING", 0.8)
+			say(line)
 		"paint_pick":
 			if not row.affordable:
 				say("THAT'S MORE THAN YOU'VE GOT, KID." if _player.cash < int(row.price) else "SHE'S ALREADY THAT COLOUR.")
@@ -639,6 +687,25 @@ func menu_pick(i: int) -> void:
 			# from the "pick" page: d = [what, car id]
 			_page = d[0]
 			_page_car = d[1]
+
+
+## Cars standing in Max's yard he can work on: anything not driven, not
+## a wreck still waiting to be restored.
+func _yard_cars() -> Array:
+	var out := []
+	for n in get_tree().get_nodes_in_group("cars"):
+		var car := n as Car
+		if car == null or car.driver != null or car.rusty or car.exploded or car.autopilot != null:
+			continue
+		if YARD_RECT.has_point(Vector2(car.global_position.x, car.global_position.z)):
+			out.append(car)
+	return out
+
+
+func _car_label(car: Car) -> String:
+	if car.career_id != "" and cars.has(car.career_id):
+		return cars[car.career_id].name
+	return "CONVERTIBLE" if car.kit == "sports" else "SALOON"
 
 
 func _part_line(part: String, stage: int) -> String:
