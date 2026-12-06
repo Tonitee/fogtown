@@ -247,6 +247,7 @@ static func _build_icons() -> void:
 		"home": [L.call([[3, 11], [12, 3.5], [21, 11]]), L.call([[5.5, 9.5], [5.5, 20], [18.5, 20], [18.5, 9.5]]), L.call([[10, 20], [10, 14], [14, 14], [14, 20]])],
 		"deli": [L.call([[5, 8], [6.5, 20], [14.5, 20], [16, 8], [5, 8]]), ["line", _arc(16.5, 12, 3, -80, 80)], L.call([[9, 3], [9, 5.5]]), L.call([[12, 3], [12, 5.5]])],
 		"gas": [["rrect", 4, 4, 14, 20, 1.5], L.call([[6.5, 7], [11.5, 7], [11.5, 11], [6.5, 11], [6.5, 7]]), L.call([[14, 9], [17.5, 9], [19, 11], [19, 17], [17, 17]])],
+		"garage": [L.call([[4.5, 19.5], [13.5, 10.5]]), L.call([[6.5, 21], [15, 12.5]]), ["line", _arc(16.5, 7.5, 5.0, 100, 390)]],
 		"clothes": [L.call([[8.5, 4], [3, 8], [5.5, 12.5], [7.5, 11.5], [7.5, 20.5], [16.5, 20.5], [16.5, 11.5], [18.5, 12.5], [21, 8], [15.5, 4], [8.5, 4]]), ["line", _arc(12, 4, 3.5, 0, 180)]],
 		"police": [L.call([[12, 3], [20, 6], [19, 13], [12, 21], [5, 13], [4, 6], [12, 3]]), L.call([[12, 8], [13.2, 11], [16, 11], [13.8, 13], [14.6, 16], [12, 14.3], [9.4, 16], [10.2, 13], [8, 11], [10.8, 11], [12, 8]])],
 		"market": [L.call([[3, 9], [5, 4], [19, 4], [21, 9]]), L.call([[3, 9], [21, 9]]), L.call([[5, 9], [5, 20], [19, 20], [19, 9]]), L.call([[10, 20], [10, 14], [14, 14], [14, 20]])],
@@ -312,7 +313,7 @@ static func has_icon(name: String) -> bool:
 
 ## Map place kinds (CityMap.add_spot) to icons and names.
 const SPOT_ICON := {"home": "home", "deli": "deli", "jobs": "jobs", "gas": "gas", "clothes": "clothes", "police": "police", "market": "market",
-	"ferry": "ferry", "ship": "ship", "power": "power", "bar": "bar", "race": "race", "mark": "mark"}
+	"ferry": "ferry", "ship": "ship", "power": "power", "bar": "bar", "race": "race", "mark": "mark", "garage": "garage"}
 
 
 ## A place on a map: dark disc with its icon. Selected: yellow ring and icon.

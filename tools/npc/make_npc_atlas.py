@@ -228,6 +228,15 @@ if FACE.get("moustache") == "thin":
         a = a10 / 10
         put(xa(a), yz(1.6355 - 0.0015 * max(0.0, abs(a) - 3)), mix(C["hair"], C["skin"], 0.35))
 
+if FACE.get("moustache") == "thick":                      # full grey moustache over the lip
+    y0 = yz(1.6345)
+    for a10 in range(-58, 59, 1):
+        a = a10 / 10
+        drop = int(max(0.0, abs(a) - 3.8) * 0.9)         # ends droop toward the jaw
+        rows = 4 if abs(a) < 4.6 else 3
+        for k in range(rows):
+            put(xa(a), y0 - k + drop + 1, shade(C["hair"], 0.72 if k == 0 else (0.95 if k == 2 else 0.85)))
+
 # mouth
 mouth = FACE["mouth"]
 lipc = C["lip"]
@@ -287,7 +296,7 @@ for name, _ in SW:
             f = 1.18 - 0.48 * v                          # top lit, bottom in shadow
             f *= 1.0 + (trnd.random() - 0.5) * 0.05
             col = shade(base, f)
-            if pat in ("oilskin", "gabardine", "canvas"):   # heavy cloth: no per-texel noise
+            if pat in ("oilskin", "gabardine", "canvas", "greasy"):   # heavy cloth: no per-texel noise
                 col = shade(base, f)
             if pat == "oilskin":                         # waxed coat: vertical shine streaks
                 if x % 4 == 0:
@@ -372,6 +381,13 @@ for name, _ in SW:
                 px[xx, yy] = shade(px[xx, yy], 0.74)
                 if yy - 1 >= ty:
                     px[xx, yy - 1] = shade(px[xx, yy - 1], 1.10)
+    if pat == "greasy":                                  # grease smudges and wiped-hand marks
+        for _ in range(2):
+            sx, sy = trnd.randint(3, 12), trnd.randint(6, 26)
+            for dx in range(-2, 3):
+                for dy in range(-1, 2):
+                    if abs(dx) + abs(dy) < 3 and trnd.random() < 0.8:
+                        px[tx + sx + dx, ty + sy + dy] = mix(px[tx + sx + dx, ty + sy + dy], (22, 20, 18), 0.45)
     if pat == "gabardine":                               # coffee stains on the old trench
         for _ in range(2):
             sx, sy = trnd.randint(2, 12), trnd.randint(8, 26)

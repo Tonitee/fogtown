@@ -101,7 +101,10 @@ var top_speed := MAX_SPEED
 var _engine_accel := ENGINE_ACCEL
 var open_top := false                    # the driver shows (no roof to hide them)
 var traffic_owned := false               # spawned by Traffic: cleared, never towed
-var autopilot: TrafficDriver             # a traffic driver at the wheel
+## The AI at the wheel: a TrafficDriver, or a RaceDriver on the circuit.
+## Anything with control(delta) -> Vector3(steer, throttle, handbrake),
+## bail(threat), release(), parked and stuck_time.
+var autopilot: RefCounted
 var driver_atlas: Texture2D              # that driver's look
 var _seated_driver: Node3D
 var driver: Node3D                       # the player while driven
@@ -143,6 +146,21 @@ var _flames: CPUParticles3D
 var _fuse: SceneTreeTimer
 var _sputter := 0.0                      # > 0 while the engine cuts out
 var _home := Transform3D()               # where it was parked, for the tow truck
+## --- car career (scripts/career/car_career.gd) ---
+## Id of one of your own cars (or a wreck Max tipped you off about); the
+## career saves and spawns these, not SaveGame's parked-car list.
+var career_id := ""
+## A rusty, dead wreck: flat tyres, won't start, E calls Max's tow instead.
+var rusty := false
+## Fitted parts, stage 0 (stock) .. 3: engine, tyres, brakes, suspension.
+var tune := {"engine": 0, "tyres": 0, "brakes": 0, "suspension": 0}
+## Held on the race grid: brakes on, engine revs, nothing moves.
+var hold := false
+## Scales what crashes do to it (touring races: 0.3, so rubbing doesn't end the day).
+var crash_k := 1.0
+var _grip_k := 1.0
+var _brake_k := 1.0
+var _roll_k := 1.0
 var _tow_t := 0.0
 
 var _pivot: Node3D
@@ -259,7 +277,7 @@ func is_driven() -> bool:
 
 
 ## Hands the wheel to a traffic driver (or takes it back with null).
-func set_autopilot(d: TrafficDriver) -> void:
+func set_autopilot(d: RefCounted) -> void:
 	autopilot = d
 	if d:
 		fuel = maxf(fuel, 0.5)
@@ -282,12 +300,22 @@ func clear_seated_driver() -> void:
 func interact_prompt(p: Node3D) -> String:
 	if driver or p.get("vehicle") != null or p.hands.holding():
 		return ""
+	if rusty:
+		if _footprint_distance(p.global_position) >= 1.1:
+			return ""
+		var career := get_tree().get_first_node_in_group("car_career")
+		return career.wreck_prompt(self) if career else ""
 	if autopilot and absf(speed) > 2.5:
 		return ""
 	return "E  GET IN" if _footprint_distance(p.global_position) < 1.1 else ""
 
 
 func interact(p: Node3D) -> void:
+	if rusty:
+		var career := get_tree().get_first_node_in_group("car_career")
+		if career:
+			career.wreck_interact(self, p)
+		return
 	if driver == null:
 		if autopilot:
 			autopilot.bail(p)            # the driver jumps out and legs it
@@ -467,11 +495,14 @@ func _physics_process(delta: float) -> void:
 		input.y = Input.get_axis("move_back", "move_forward")    # + = throttle
 		handbrake = Input.is_action_pressed("jump")
 	if driver == null and autopilot:
-		var c := autopilot.control(delta)        # traffic: the AI works the pedals
+		var c: Vector3 = autopilot.control(delta)   # traffic or a racer: the AI works the pedals
 		input = Vector2(c.x, c.y)
 		handbrake = c.z > 0.5
 	elif driver == null:
 		handbrake = true                          # abandoned: rolls to a stop
+	if hold:
+		input.y = minf(input.y, 0.0)
+		handbrake = true
 
 	var fwd := global_basis.z
 	var side := global_basis.x
@@ -488,7 +519,7 @@ func _physics_process(delta: float) -> void:
 	var accel := 0.0
 	if input.y > 0.0:
 		if v_f < -0.5:
-			accel = BRAKE_DECEL
+			accel = BRAKE_DECEL * _brake_k
 		else:
 			# Pull fades toward the top speed; the engine also covers the air
 			# drag (applied below), so it really reaches it and then holds there.
@@ -498,7 +529,7 @@ func _physics_process(delta: float) -> void:
 				accel += AIR_DRAG * v_f * v_f * power * input.y
 	elif input.y < 0.0:
 		if v_f > 0.5:
-			accel = -BRAKE_DECEL
+			accel = -BRAKE_DECEL * _brake_k
 		else:
 			accel = -REVERSE_ACCEL * power * clampf(1.0 + v_f / MAX_REVERSE, 0.0, 1.0)
 	_braking = engine_on and ((input.y < 0.0 and v_f > 0.5) or (input.y > 0.0 and v_f < -0.5) \
@@ -521,6 +552,7 @@ func _physics_process(delta: float) -> void:
 	var lock := steer_lock(v_f)
 	# your Driving stat turns the wheel quicker and holds the road better
 	var skill := Stats.mult("driving", 0.3) if driver else 1.0
+	lock *= 1.0 + (_grip_k - 1.0) * 0.6                  # sticky tyres hold a tighter line at speed
 	_steer = move_toward(_steer, input.x * lock, STEER_RATE * skill * delta)
 	var yaw_rate := v_f * tan(_steer) / WHEELBASE
 	if absf(v_f) < 1.0 and input.y != 0.0:
@@ -530,7 +562,7 @@ func _physics_process(delta: float) -> void:
 	rotate_y(yaw_rate * delta)
 
 	# Tyres kill sideways slide; the handbrake lets it drift.
-	var grip := HANDBRAKE_GRIP if handbrake else GRIP * skill
+	var grip := HANDBRAKE_GRIP if handbrake else GRIP * skill * _grip_k
 	v_s = move_toward(v_s, 0.0, grip * delta)
 
 	fwd = global_basis.z
@@ -571,7 +603,7 @@ func _after_move(before: Vector3, delta: float) -> void:
 		var body := c.get_collider()
 		if body is Car:
 			if into > CRASH_SAFE:
-				(body as Car).take_damage((into - CRASH_SAFE) * CRASH_DAMAGE * 0.6)
+				(body as Car).take_damage((into - CRASH_SAFE) * CRASH_DAMAGE * 0.6 * (body as Car).crash_k)
 		elif body and body.has_method("apply_damage") and into > 4.0 and driver:
 			body.apply_damage(into * 9.0, {
 				"position": c.get_position(), "normal": n, "direction": before.normalized(),
@@ -587,7 +619,7 @@ func _after_move(before: Vector3, delta: float) -> void:
 		if driver and impact > CRASH_SAFE:
 			Stats.gain("driving", Stats.GAIN.crash)
 		if impact > CRASH_SAFE:
-			take_damage((impact - CRASH_SAFE) * CRASH_DAMAGE)
+			take_damage((impact - CRASH_SAFE) * CRASH_DAMAGE * crash_k)
 	if impact > 8.0:
 		_steer *= 0.5
 
@@ -607,7 +639,7 @@ func _update_body(delta: float, v_s: float) -> void:
 	var long_accel := (speed - _last_speed_signed) / maxf(delta, 0.001)
 	_last_speed_signed = speed
 	var lat := speed * tan(_steer) / WHEELBASE * speed   # centripetal accel
-	var target := Vector2(clampf(-long_accel * 0.006, -0.05, 0.05), clampf(lat * 0.006 + v_s * 0.004, -0.06, 0.06))
+	var target := Vector2(clampf(-long_accel * 0.006, -0.05, 0.05), clampf(lat * 0.006 + v_s * 0.004, -0.06, 0.06)) * _roll_k
 	_lean = _lean.lerp(target, minf(1.0, delta * 5.0))
 	_visual.rotation.x = _lean.x
 	_visual.rotation.z = _lean.y
@@ -792,6 +824,43 @@ func _explode() -> void:
 						"normal": -dir, "direction": dir, "source": self, "kind": "explosion"})
 
 
+## The body's material: the kit in this car's paint, or rusted through.
+func body_material() -> Material:
+	if not rusty:
+		return EnvProps.material(kit, false, paint)
+	var m := EnvProps.material(kit, false, paint).duplicate() as ShaderMaterial
+	m.set_shader_parameter("rust", 1.0)
+	return m
+
+
+## Turns this car into (or back out of) a rusty barn find: rust, dust and
+## flat tyres, engine seized. Max's restore calls it with false.
+func set_rusty(on: bool) -> void:
+	rusty = on
+	for m in _parts:
+		m.material_override = body_material()
+	_visual.position.y = -0.07 if on else 0.0          # sitting on flat tyres
+	for w in _wheels:
+		w.scale = Vector3(1.0, 0.8, 1.0) if on else Vector3.ONE
+	if on:
+		fuel = 0.0
+		_set_engine(false)
+
+
+## Fits Max's parts: each stage of engine adds power and top speed, tyres
+## grip, brakes stopping power, suspension less body roll and a little grip.
+func apply_tune(t: Dictionary) -> void:
+	tune = t.duplicate()
+	var base_top := SPORTS_MAX_SPEED if kit == "sports" else MAX_SPEED
+	var base_acc := SPORTS_ACCEL if kit == "sports" else ENGINE_ACCEL
+	var e := int(tune.get("engine", 0))
+	top_speed = base_top * (1.0 + 0.09 * e)
+	_engine_accel = base_acc * (1.0 + 0.14 * e)
+	_grip_k = 1.0 + 0.12 * int(tune.get("tyres", 0)) + 0.04 * int(tune.get("suspension", 0))
+	_brake_k = 1.0 + 0.15 * int(tune.get("brakes", 0))
+	_roll_k = 1.0 - 0.22 * int(tune.get("suspension", 0))
+
+
 ## Back to new: health, paint, smoke (the gas pump's repair and the tow).
 func repair() -> void:
 	health = MAX_HEALTH
@@ -812,8 +881,8 @@ func repair() -> void:
 
 
 func _set_burnt(on: bool) -> void:
-	var mat := EnvProps.material(kit, false, paint.darkened(0.6), Color(0.55, 0.5, 0.46)) if on \
-			else EnvProps.material(kit, false, paint)
+	var mat: Material = EnvProps.material(kit, false, paint.darkened(0.6), Color(0.55, 0.5, 0.46)) if on \
+			else body_material()
 	for m in _parts:
 		m.material_override = mat
 	_lamp_mat = null                         # dead lamps; a fresh copy once repaired and lit
@@ -937,7 +1006,7 @@ func _update_smoke() -> void:
 ## was parked, fixed and with some gas, so the street never runs out of cars.
 ## Both spots have to be deep in the fog, so nobody sees it happen.
 func _tow_check(delta: float) -> void:
-	if driver != null or traffic_owned or not (wrecked or fuel <= 0.0):
+	if driver != null or traffic_owned or rusty or hold or not (wrecked or fuel <= 0.0):
 		_tow_t = 0.0
 		return
 	var p := get_tree().get_first_node_in_group("player") as Node3D

@@ -1753,6 +1753,38 @@ func _restore_on_foot() -> void:
 	_aim_held = false
 
 
+## Straight into the driver's seat with no walk or door (under a fade: the
+## race grid, the paddock after a race).
+func seat_now(car: Car) -> void:
+	if vehicle == car:
+		return
+	if vehicle or _boarding:
+		_leave_vehicle_now()
+	if bike:
+		return
+	_cancel_reload()
+	_select(Weapons.SLOT_FISTS)
+	vehicle = car
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	_transition = false
+	_anim.speed_scale = 1.0
+	_anim.play("car_sit", 0.0)
+	global_position = car.to_global(Car.SEAT)
+	_visual.rotation.y = car.rotation.y + PI
+	_visual.visible = car.open_top
+	var yaw := car.rotation.y + PI
+	_pivot.rotation.y = yaw
+	car.start_driving(self, _cam.global_transform, Vector2(yaw, -0.16))
+
+
+## Out of the car on the spot (under a fade).
+func exit_now() -> void:
+	if vehicle:
+		_leave_vehicle_now()
+
+
 ## Died at the wheel: out of the car on the spot, no walk.
 func _leave_vehicle_now() -> void:
 	if _car_tween:

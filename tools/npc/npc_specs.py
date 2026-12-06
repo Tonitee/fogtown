@@ -203,6 +203,42 @@ NPCS = {
             "nose": "red", "cheeks": "ruddy",
         },
     },
+
+    # --- Max, the detective's mechanic (car career) -----------------------
+    "max": {
+        "title": "MAX  (the mechanic)",
+        "version": "v1",
+        "scale": 0.97,
+        "notes": [
+            "Where/when: his garage (Oficina do Max) on the District 4 ring road, by the raceway, 7 AM to 9 PM.  Phones tips about wrecks; restores and tunes your cars.",
+            "Look: stocky Brazilian in his late 50s, short grey hair, thick grey moustache, navy work coveralls with grease marks,",
+            "sleeves rolled to the elbow, white name patch on the chest, red shop rag in the back pocket, worn brown work boots.",
+            "guesses: coverall colour, no cap, the rag colour. He raced touring cars when he was young.",
+        ],
+        "swatches": [
+            ("skin",         (0.72, 0.53, 0.40)),
+            ("skin_shadow",  (0.58, 0.41, 0.30)),
+            ("hair",         (0.60, 0.59, 0.57)),   # short grey hair
+            ("stubble",      (0.50, 0.47, 0.44)),
+            ("coverall",     (0.20, 0.25, 0.34)),   # navy work coveralls
+            ("coverall_light", (0.25, 0.31, 0.41)),
+            ("coverall_dark", (0.13, 0.16, 0.22)),
+            ("patch",        (0.86, 0.85, 0.80)),   # white name patch
+            ("zip",          (0.30, 0.31, 0.32)),
+            ("rag",          (0.66, 0.16, 0.13)),   # red shop rag
+            ("boot",         (0.30, 0.20, 0.13)),   # worn brown work boots
+            ("sole",         (0.12, 0.11, 0.10)),
+            ("lip",          (0.56, 0.38, 0.32)),
+            ("lining",       (0.10, 0.12, 0.16)),
+        ],
+        "patterns": {"coverall": "greasy", "coverall_light": "greasy", "coverall_dark": "greasy",
+                     "hair": "strands", "rag": "cloth", "boot": "leather", "zip": "metal", "patch": "stitched"},
+        "face": {
+            "hairline": "cropped", "eyes": "plain", "eye_col": (56, 40, 30),
+            "brows": "bushy_grey", "mouth": "flat_firm", "age": 0.6, "stubble": 0.3,
+            "moustache": "thick", "cheeks": "ruddy",
+        },
+    },
 }
 
 ORDER = ["tanaka", "celeste", "biel", "rita", "valdir"]

@@ -18,6 +18,9 @@ const GAS_LOT := Vector2i(2, -1)          # city block (16 m grid) with the gas 
 const GROUND_SIZE := 200.0
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
 
+## Downtown lots left empty (trees and weeds), world positions: Max tips
+## you off about a wreck on one (scripts/career/car_career.gd).
+var vacant_lots: Array[Vector3] = []
 var _player: CharacterBody3D
 var _home: Apartment
 var _hud: Control
@@ -39,6 +42,7 @@ func _ready() -> void:
 	SaveGame.apply_clock()
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
 	add_child(EastDistrict.new())     # the 4th district: east of downtown, along the river
+	add_child(CarCareer.new())        # Max's garage, his tips, restoring, tuning, the Touring Cup
 	_add_street_life()
 	_add_cover()
 	add_child(Traffic.new())          # a few cars driving round the streets
@@ -229,6 +233,8 @@ func _add_buildings() -> void:
 				parent = Node3D.new()
 			if rng.randf() < 0.25 and not deli and not home and not clothes:
 				_add_vacant_lot(pos, rng, parent)
+				if parent == self:
+					vacant_lots.append(pos)
 				if parent != self:
 					parent.free()
 				continue

@@ -205,7 +205,7 @@ func _write_cars(cfg: ConfigFile) -> void:
 	var list := []
 	for c in get_tree().get_nodes_in_group("cars"):
 		var car := c as Car
-		if car == null or car.traffic_owned:
+		if car == null or car.traffic_owned or car.career_id != "":
 			continue
 		var entry := {"home": car._home.origin, "fuel": car.fuel, "health": car.health,
 			"xform": car.global_transform}
@@ -323,7 +323,7 @@ func _read_cars() -> void:
 		return
 	for c in get_tree().get_nodes_in_group("cars"):
 		var car := c as Car
-		if car == null or car.traffic_owned:
+		if car == null or car.traffic_owned or car.career_id != "":
 			continue
 		for e in list:
 			if (e.home as Vector3).distance_to(car._home.origin) < 0.5:

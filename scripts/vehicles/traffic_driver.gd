@@ -392,7 +392,7 @@ func _scan() -> Vector3:
 		var rel_yaw := absf(angle_difference(f.z, other.rotation.y))
 		var across := lerpf(Car.SIZE.x * 0.5, Car.SIZE.z * 0.5, absf(sin(rel_yaw)))
 		var along := lerpf(Car.SIZE.z * 0.5, Car.SIZE.x * 0.5, absf(sin(rel_yaw)))
-		var moving := other.velocity.length() > 1.0 or other.is_driven() \
+		var moving: bool = other.velocity.length() > 1.0 or other.is_driven() \
 				or (other.autopilot != null and not other.autopilot.parked)
 		# moving cars: are they in the way of where we're actually driving;
 		# parked ones: are they in our lane at all (then we plan round them)

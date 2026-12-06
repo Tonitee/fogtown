@@ -635,8 +635,63 @@ def build_valdir():
     # hand.R in game, so it can rest against the bench when he sits
 
 
+def build_max():
+    """Stocky mechanic in his late 50s: navy one-piece work coveralls with a
+    zip front, chest pocket and white name patch, sleeves rolled to the
+    elbow over bare forearms, a red shop rag hanging from the back pocket,
+    worn brown work boots. Short grey hair, thick grey moustache."""
+    head(wx=1.04, jaw=1.08, chin=1.0, depth=1.0, nose=1.1, ears=1.04, cap1="hair")
+    neck(0.066)
+    # a broad, slightly paunchy frame; coverall collar folded open at the throat
+    torso([
+        (0.80, 0.204, 0.150, 0.000, "coverall"), (0.92, 0.214, 0.160, -0.004, "coverall"),
+        (1.0, 0.212, 0.168, -0.014, "coverall"), (1.10, 0.212, 0.172, -0.022, "coverall"),
+        (1.2, 0.216, 0.166, -0.020, "coverall"), (1.30, 0.234, 0.158, -0.012, "coverall"),
+        (1.38, 0.254, 0.146, -0.004, "coverall_light"), (1.43, 0.236, 0.126, 0.002, "coverall_light"),
+        (1.46, 0.160, 0.104, 0.006, "coverall_light"), (1.48, 0.104, 0.088, 0.008, "coverall_dark"),
+    ], top_cap="coverall_dark")
+    # open collar points and the bit of neck in the V
+    plate("chest", [(0, front_y(z) - 0.003, z) for z in (1.475, 1.45, 1.42)], [0.052, 0.034, 0.006], "skin",
+          thick=0.006)
+    for s in (L, R):
+        lz = [1.48, 1.455, 1.425]
+        plate("chest", [(s * 0.050, front_y(z) - 0.007, z) for z in lz], [0.040, 0.044, 0.020], "coverall_dark",
+              thick=0.007, side=None)
+    # zip placket from the collar to the crotch
+    plate("chest", [(0, front_y(z) - 0.005, z) for z in (1.42, 1.30, 1.2)], [0.010] * 3, "zip")
+    plate("spine", [(0, front_y(z) - 0.005, z) for z in (1.2, 1.0)], [0.010] * 2, "zip")
+    plate("hips", [(0, front_y(z) - 0.005, z) for z in (1.0, 0.90, 0.82)], [0.010] * 3, "zip")
+    # chest pocket (his right) and the white name patch (his left)
+    box("chest", (-0.090, front_y(1.33) - 0.004, 1.27), (-0.090, front_y(1.33) - 0.004, 1.35),
+        [(0, 0.044, 0.006), (1, 0.044, 0.006)], ["coverall_dark"], "coverall_dark", "coverall_dark")
+    box("chest", (0.090, front_y(1.33) - 0.005, 1.31), (0.090, front_y(1.33) - 0.005, 1.345),
+        [(0, 0.040, 0.004), (1, 0.040, 0.004)], ["patch"], "patch", "patch")
+    # waist tab belt of the coverall
+    loft("spine", (0, 0, 1.02), (0, 0, 1.05), [(0, 0.216, 0.170, 0, -0.016), (1, 0.216, 0.172, 0, -0.018)],
+         sides=10, bands=["coverall_dark"])
+    # back pocket on the right buttock with the red rag hanging out
+    box("hips", (-0.090, 0.150, 0.86), (-0.090, 0.152, 0.94), [(0, 0.050, 0.006), (1, 0.050, 0.006)],
+        ["coverall_dark"], "coverall_dark", "coverall_dark")
+    plate("hips", [(-0.092, 0.160, 0.945), (-0.096, 0.168, 0.86), (-0.100, 0.172, 0.78)], [0.050, 0.056, 0.050],
+          "rag", thick=0.008, normal=Vector((0, 1, 0)))
+    for side in ("L", "R"):
+        # sleeves rolled to just above the elbow: a fat rolled cuff, bare forearm
+        arm(side, ["coverall_light", "coverall", "coverall", "coverall", "coverall"], ["skin", "skin", "skin"],
+            r=1.04, rf=0.98, cuff=0.044, plug="skin", hand_k=1.04, short=0.84, lining="lining")
+        sh, el = BONE_POS[f"upper_arm.{side}"]
+        loft(f"upper_arm.{side}", sh + (el - sh) * 0.72, sh + (el - sh) * 0.86,
+             [(0, 0.088, 0.092), (0.5, 0.094, 0.098), (1, 0.090, 0.094)], sides=8,
+             bands=["coverall_dark", "coverall_dark"])
+        loft(f"upper_arm.{side}", sh + (el - sh) * 0.35, el, [(0, 0.064, 0.066), (1, 0.060, 0.062)],
+             sides=8, bands=["skin"])
+        # coverall legs straight down over the boot tops
+        leg(side, ["coverall"] * 4, ["coverall", "coverall", "coverall", "coverall", "coverall_dark"],
+            rt=1.04, rs=1.02, lining="lining")
+        shoe(side, "boot", "sole", k=1.04, h=1.05)
+
+
 BUILDERS = {"tanaka": build_tanaka, "celeste": build_celeste, "biel": build_biel,
-            "rita": build_rita, "valdir": build_valdir}
+            "rita": build_rita, "valdir": build_valdir, "max": build_max}
 
 
 # ------------------------------------------------------------------ render
