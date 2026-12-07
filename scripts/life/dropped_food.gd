@@ -23,6 +23,8 @@ func _ready() -> void:
 	add_child(shape)
 	if food_id != "":
 		add_to_group("interactables")
+		if not Food.is_drink(food_id) and not Food.is_item(food_id):
+			add_to_group("dog_food")       # a raid's guard dog goes for it
 	get_tree().create_timer(lifetime, false).timeout.connect(queue_free)
 
 

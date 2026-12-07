@@ -210,6 +210,19 @@ SOUNDS = {
         (705299, 112.0, 119.0),
         (705299, 123.0, 130.0),
     ],
+    # --- the raid handler's guard dog, close up ----------------------------------
+    "dog_bark": [
+        ("onsets", 479646, 0.0, 11.5, 6, 0.5),     # large dog barking outdoors
+    ],
+    "dog_growl": [
+        (401820, 6.2, 8.6),
+        (401820, 9.2, 10.7),
+    ],
+    "dog_snarl": [
+        (479633, 6.0, 7.6),                         # snarling and attacking
+        (479633, 14.0, 15.5),
+        (479633, 30.0, 31.5),
+    ],
     # --- engines, tyres, bikes (car.gd, bike.gd: loops pitched by speed) ----
     "engine_idle": [                   # each car picks one, so traffic varies
         ({"loop": 0.5}, 522225, 4.0, 20.0),     # Peugeot idling

@@ -67,4 +67,7 @@ const TAKES := {
 	"step_wood": 12,
 	"step_tile": 12,
 	"step_gravel": 8,
+	"dog_bark": 6,
+	"dog_growl": 2,
+	"dog_snarl": 3,
 }
