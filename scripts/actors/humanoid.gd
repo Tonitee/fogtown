@@ -21,8 +21,9 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	var mat := ShaderMaterial.new()
 	mat.shader = PSX_TEXTURED
 	mat.set_shader_parameter("albedo_texture", atlas)
-	for mesh in hero.find_children("*", "MeshInstance3D", true, false):
-		(mesh as MeshInstance3D).material_override = mat
+	# body + clothing cuts (only the hero's own jacket, jeans and sneakers
+	# show until Wardrobe.dress puts something else on)
+	var wear := Wardrobe.prepare(hero, mat)
 
 	var anim: AnimationPlayer = hero.find_child("AnimationPlayer", true, false)
 	for anim_name in ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit", "sit", "sit_bar", "fish", "bike", "walk_slow"] + STRAFE_CLIPS:
@@ -64,7 +65,16 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	head.bone_name = "head"
 	sk.add_child(head)
 
-	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "holster": holster, "reload_arms": reload_arms, "flinch": flinch, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
+	var body := {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "holster": holster, "reload_arms": reload_arms, "flinch": flinch, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
+	body.merge(wear)
+	return body
+
+
+## Hit flash on the body and whatever cloth it wears.
+static func set_flash(body: Dictionary, c: Color) -> void:
+	(body.material as ShaderMaterial).set_shader_parameter("flash", c)
+	for slot in body.get("cloth", {}):
+		(body.cloth[slot] as ShaderMaterial).set_shader_parameter("flash", c)
 
 
 ## Aiming footwork, one clip per 45 degrees of travel, counter-clockwise from

@@ -4,7 +4,11 @@ extends Node3D
 ## (the deli's building shell with a new interior, tools/env/build_clothes.py).
 ## Every piece in Wardrobe.CATALOG is on display by category:
 ##   TOPS on face-out hangers along the left wall,
-##   PANTS folded on the table, SHOES on the shelf by the right wall,
+##   T-SHIRTS and SWEATS & HOODIES on the two sides of a freestanding rail,
+##   SUITS & SHIRTS on a rail on the back wall,
+##   PANTS folded on the table (front row), SHORTS & SUIT TROUSERS (back row),
+##   SHOES on the shelf by the right wall (two shelves),
+##   HATS & GLASSES on head forms and the glass top of the counter,
 ## plus two mannequins in full outfits. Walk up to a display and press E: a
 ## menu lists only that category; moving through it tries the piece on (the
 ## camera turns round to face you), buying it puts it on for good.
@@ -17,12 +21,36 @@ extends Node3D
 ## Display spots, from tools/env/build_clothes.py (Blender -> Godot: x, z, -y).
 const HOOK := Vector2(-4.62, 1.96)                       # x, height of the hanger hook
 const HOOK_ZS := [3.1, 2.4, 1.7, 1.0, 0.3]
-const STACKS := [1.25, 1.625, 2.0, 2.375, 2.75]          # x along the table, at z 2.4, on top 0.78
+const STACKS := [1.25, 1.625, 2.0, 2.375, 2.75]          # x along the table, on top 0.78
+const STACK_Z := 2.65                                    # PANTS row (legacy folded jeans and trousers)
+const STACK_Z2 := 2.15                                   # SHORTS & SUIT TROUSERS row
 const SHOE_ZS := [2.05, 1.5, 0.95]                       # along the right-wall shelf at x 4.6, height 1.0
+const SHOE_ZS2 := [0.74, 1.12, 1.5, 1.88, 2.26]          # the shelf above, height 1.45
+## Freestanding rail (tools/env/build_clothes.py GONDOLA_*): hangers at
+## x -1.45 (T-SHIRTS, face +x) and -2.05 (SWEATS & HOODIES, face -x).
+const GONDOLA_ZS := [1.0, 1.56, 2.12, 2.68, 3.24]
+## Back wall rail: hangers at z -0.5, facing the room.
+const BACK_XS := [-4.0, -3.35, -2.7, -2.05]
+## Hanger bar height (top); the shoulders of a hung top rest on it.
+const HANGER_TOP := 2.0
+## Head forms on the counter (head form widest at 1.20), glasses on the glass.
+const HAT_XS := [-1.22, -0.87, -0.52, -0.17]
+const GLASSES_XS := [0.1, 0.3]
+const COUNTER_TOP := 0.95
+
+const TEES := ["team_shirt", "tee_white", "tee_black", "tank_white", "tank_grey"]
+const SWEATS := ["sweat_grey", "sweat_navy", "hoodie_black", "hoodie_grey", "hoodie_olive"]
+const SUITS := ["suit_charcoal", "suit_navy", "shirt_white", "shirt_blue"]
+const SHORTS := ["shorts_khaki", "shorts_team", "shorts_denim", "trousers_charcoal", "trousers_navy"]
+const NEW_SHOES := ["runners_grey", "court_white", "skate_black", "boots_brown", "oxfords_black"]
+const HATS := ["cap_navy", "cap_team", "beanie_charcoal", "bucket_khaki"]
+const GLASSES := ["sunglasses_black", "glasses_tortoise"]
+
 ## Mannequins: [x, z, facing yaw, outfit]
 const MANNEQUINS := [
-	[-3.2, 3.7, -1.9, {"top": "work_coat", "legs": "grey_slacks", "feet": "brown_shoes"}],
-	[3.75, 3.75, PI / 2 + 0.28, {"top": "wool_jacket", "legs": "black_trousers", "feet": "black_sneakers"}],
+	[-3.2, 3.7, -1.9, {"top": "team_shirt", "legs": "shorts_team", "feet": "court_white", "head": "cap_team"}],
+	[3.75, 3.75, PI / 2 + 0.28, {"top": "suit_navy", "legs": "trousers_navy", "feet": "oxfords_black",
+		"eyes": "sunglasses_black"}],
 ]
 ## Open floor where the try-on camera may go (building space x, z).
 const ROOM_MIN := Vector2(-4.4, -0.2)
@@ -73,32 +101,136 @@ func _build_shell() -> void:
 		[Vector3(2.0, 0.95, 1.1), Vector3(2.0, 0.475, 2.4)],      # pants table
 		[Vector3(0.42, 2.25, 2.0), Vector3(4.59, 1.125, 1.5)],    # shoe shelf
 		[Vector3(0.48, 0.42, 0.48), Vector3(3.65, 0.21, 1.5)],    # fitting stool
-		[Vector3(2.8, 1.0, 0.6), Vector3(0, 0.5, 0.05)],          # counter
+		[Vector3(2.8, 1.4, 0.6), Vector3(0, 0.7, 0.05)],          # counter and register
+		[Vector3(1.6, 1.5, 0.8), Vector3(-0.7, 0.75, 0.15)],      # hats on their stands (keeps the try-on camera off them)
 		[Vector3(0.08, 2.4, 1.1), Vector3(3.66, 1.2, -0.25)],     # fitting room partition
 		[Vector3(1.1, 2.3, 0.1), Vector3(4.25, 1.15, 0.3)],       # its curtain
 		[Vector3(0.6, 1.9, 0.6), Vector3(-3.2, 0.95, 3.7)],       # mannequins
 		[Vector3(0.6, 1.9, 0.6), Vector3(3.75, 0.95, 3.75)],
+		[Vector3(0.9, 2.2, 2.9), Vector3(-1.75, 1.1, 2.12)],      # freestanding rail and its garments
+		[Vector3(2.8, 2.2, 0.5), Vector3(-3.0, 1.1, -0.55)],      # back wall rail
 	])
 
 
 func _build_displays() -> void:
-	var tops := _display("top", Vector3(-3.45, 0, 1.7), Vector2(-4.3, -2.6), Vector2(-0.2, 3.5), Vector3(-4.5, 2.35, 1.7))
+	var tops := _display("top", Vector3(-3.45, 0, 1.7), Vector2(-4.3, -3.2), Vector2(0.55, 3.5), Vector3(-4.5, 2.35, 1.7))
 	for i in Wardrobe.ORDER.top.size():
 		var id: String = Wardrobe.ORDER.top[i]
 		_garment(tops, "display_jacket", id, Vector3(HOOK.x, HOOK.y, HOOK_ZS[i]), PI / 2)
-	var pants := _display("legs", Vector3(2.0, 0, 2.4), Vector2(0.5, 3.5), Vector2(1.2, 3.6), Vector3(2.0, 1.25, 2.4))
+	var tees := _display("top", Vector3(-0.9, 0, 2.1), Vector2(-1.3, -0.35), Vector2(1.0, 3.55), Vector3(-1.45, 2.35, 2.1),
+			"T-SHIRTS", TEES)
+	var sweats := _display("top", Vector3(-2.6, 0, 2.1), Vector2(-3.2, -2.2), Vector2(1.0, 3.55), Vector3(-2.05, 2.35, 2.1),
+			"SWEATS & HOODIES", SWEATS)
+	for i in TEES.size():
+		_hung(tees, TEES[i], Vector3(-1.45, 0, GONDOLA_ZS[i]), PI / 2)
+		_hung(sweats, SWEATS[i], Vector3(-2.05, 0, GONDOLA_ZS[i]), -PI / 2)
+	var suits := _display("suit", Vector3(-3.0, 0, 0.1), Vector2(-4.3, -1.6), Vector2(-0.45, 0.55), Vector3(-3.0, 2.35, -0.5),
+			"SUITS & SHIRTS", SUITS)
+	for i in SUITS.size():
+		_hung(suits, SUITS[i], Vector3(BACK_XS[i], 0, -0.5), 0.0)
+	var pants := _display("legs", Vector3(2.0, 0, 3.2), Vector2(0.5, 3.5), Vector2(2.4, 3.6), Vector3(2.0, 1.25, STACK_Z))
 	for i in Wardrobe.ORDER.legs.size():
 		var id: String = Wardrobe.ORDER.legs[i]
-		_garment(pants, "display_pants", id, Vector3(STACKS[i], 0.78, 2.4), 0.0)
-	var shoes := _display("feet", Vector3(3.75, 0, 1.5), Vector2(3.1, 4.38), Vector2(0.4, 2.7), Vector3(4.5, 1.75, 1.5))
+		_garment(pants, "display_pants", id, Vector3(STACKS[i], 0.78, STACK_Z), 0.0)
+	var shorts := _display("legs", Vector3(2.0, 0, 1.6), Vector2(0.5, 3.5), Vector2(1.2, 2.4), Vector3(2.0, 1.25, STACK_Z2),
+			"SHORTS & SUIT TROUSERS", SHORTS)
+	for i in SHORTS.size():
+		_folded(shorts, SHORTS[i], Vector3(STACKS[i], 0.78, STACK_Z2), PI)
+	var shoes := _display("feet", Vector3(3.75, 0, 1.5), Vector2(3.1, 4.38), Vector2(0.4, 2.7), Vector3(4.5, 1.75, 1.5),
+			"", Wardrobe.ORDER.feet + NEW_SHOES)
 	for i in Wardrobe.ORDER.feet.size():
 		var id: String = Wardrobe.ORDER.feet[i]
 		_garment(shoes, "display_shoes", id, Vector3(4.6, 1.0, SHOE_ZS[i]), -PI / 2)
+	for i in NEW_SHOES.size():
+		_ghost(shoes, NEW_SHOES[i], Vector3(4.62, 1.45, SHOE_ZS2[i]), -PI / 2)
+	var hats := _display("head", Vector3(-0.6, 0, 0.6), Vector2(-1.5, 0.45), Vector2(0.5, 1.0), Vector3(-0.55, 1.6, 0.05),
+			"HATS & GLASSES", ["no_hat"] + HATS + ["no_glasses"] + GLASSES)
+	for i in HATS.size():
+		_ghost(hats, HATS[i], Vector3(HAT_XS[i], 1.20 - 1.70, 0.05), 0.0)
+	for i in GLASSES.size():
+		_ghost(hats, GLASSES[i], Vector3(GLASSES_XS[i], COUNTER_TOP - 1.652, 0.06), 0.0)
 
 
-func _display(slot: String, pos: Vector3, reach_x: Vector2, reach_z: Vector2, anchor: Vector3) -> ClothingDisplay:
+## A top on its hanger: the real garment mesh, shoulders on the hanger bar.
+func _hung(display: ClothingDisplay, id: String, at: Vector3, yaw: float) -> void:
+	_ghost(display, id, Vector3(at.x, HANGER_TOP - 1.47, at.z), yaw)
+
+
+func _ghost(display: ClothingDisplay, id: String, pos: Vector3, yaw: float) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation.y = yaw
+	add_child(holder)
+	Wardrobe.ghost(holder, id)
+	display.pieces[id] = holder
+
+
+## Three folded shorts or trousers in a stack, drawn with the piece's texture.
+func _folded(display: ClothingDisplay, id: String, pos: Vector3, yaw: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _folded_mesh()
+	var mat := ShaderMaterial.new()
+	mat.shader = Humanoid.PSX_TEXTURED
+	mat.set_shader_parameter("albedo_texture", Wardrobe.piece_texture(id))
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation.y = yaw
+	mi.visibility_range_end = EnvProps.VIEW_DISTANCE
+	add_child(mi)
+	display.pieces[id] = mi
+
+
+static var _fold: ArrayMesh
+
+
+## Folded stack in the cloth layout (tools/hero/cloth.py): the top shows the
+## front of a leg (body tile), the folded edge toward the customer (+z) the
+## leg's side, the back edge the waistband (body2 tile, top rows).
+static func _folded_mesh() -> ArrayMesh:
+	if _fold:
+		return _fold
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var w := 0.15
+	var d := 0.17
+	var t := 0.046
+	# texel rects (x0, y0, x1, y1) of a 128 px texture
+	var top := Rect2(2, 10, 28, 36)          # front of the leg, below the hip
+	var edge := Rect2(4, 50, 24, 10)         # down the leg
+	var band := Rect2(98, 0, 28, 6)          # waistband
+	var side := Rect2(18, 20, 12, 30)
+	for k in 3:
+		var y0 := k * (t + 0.002)
+		var o := Vector3([-0.006, 0.008, -0.002][k], y0, [0.004, -0.006, 0.0][k])
+		var c := [o + Vector3(-w, 0, -d), o + Vector3(w, 0, -d), o + Vector3(w, 0, d), o + Vector3(-w, 0, d)]
+		var u := [c[0] + Vector3(0, t, 0), c[1] + Vector3(0, t, 0), c[2] + Vector3(0, t, 0), c[3] + Vector3(0, t, 0)]
+		_quad(st, u[0], u[1], u[2], u[3], top)               # top (+y)
+		_quad(st, u[3], u[2], c[2], c[3], edge)              # fold, +z
+		_quad(st, u[1], u[0], c[0], c[1], band)              # waistband, -z
+		_quad(st, u[2], u[1], c[1], c[2], side)              # +x
+		_quad(st, u[0], u[3], c[3], c[0], side)              # -x
+	st.generate_normals()
+	_fold = st.commit()
+	return _fold
+
+
+static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, r: Rect2) -> void:
+	var s := 1.0 / 128.0
+	var ua := Vector2(r.position.x, r.position.y) * s
+	var ub := Vector2(r.end.x, r.position.y) * s
+	var uc := Vector2(r.end.x, r.end.y) * s
+	var ud := Vector2(r.position.x, r.end.y) * s
+	for v in [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]:
+		st.set_uv(v[1])
+		st.add_vertex(v[0])
+
+
+func _display(slot: String, pos: Vector3, reach_x: Vector2, reach_z: Vector2, anchor: Vector3,
+		title := "", list := []) -> ClothingDisplay:
 	var d := ClothingDisplay.new()
 	d.slot = slot
+	d.title = title
+	d.list = list
 	d.store = self
 	d.position = pos
 	d.reach_min = Vector2(reach_x.x, reach_z.x)
@@ -129,7 +261,8 @@ func _build_mannequins() -> void:
 		holder.position = Vector3(m[0], 0.1, m[1])
 		holder.rotation.y = m[2]
 		add_child(holder)
-		var body := Humanoid.build(holder, Wardrobe.texture(m[3], true))
+		var body := Humanoid.build(holder, Wardrobe.ATLASES.hero)
+		Wardrobe.dress(body, m[3], true)
 		var anim: AnimationPlayer = body.anim
 		anim.play("idle")
 		anim.seek(0.4, true)

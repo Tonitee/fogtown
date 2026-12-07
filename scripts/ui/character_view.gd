@@ -23,6 +23,8 @@ var turn := 0.0             # -1..1 from A / D (MapScreen sets it)
 var _box: SubViewportContainer
 var _vp: SubViewport
 var _turntable: Node3D
+var _body: Dictionary
+var _dressed := -1          # Wardrobe.version he was last dressed in
 var _cam: Camera3D
 var _yaw := PI - 0.4         # facing the camera, turned a little
 var _hold := 0.0            # seconds before he starts spinning again after a drag
@@ -68,6 +70,7 @@ func _ready() -> void:
 	_turntable = Node3D.new()
 	_vp.add_child(_turntable)
 	var body := Humanoid.build(_turntable, HERO_ATLAS)
+	_body = body
 	(body.anim as AnimationPlayer).play("idle")
 	_pose(body)
 	_cam = Camera3D.new()
@@ -104,6 +107,9 @@ func drag(dx: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_visible_in_tree() and _dressed != Wardrobe.version:
+		_dressed = Wardrobe.version
+		Wardrobe.dress(_body)               # in what he wears now
 	if not visible:
 		return
 	_hold = maxf(_hold - delta, 0.0)

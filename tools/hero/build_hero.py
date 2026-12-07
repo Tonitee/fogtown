@@ -20,6 +20,7 @@ ROOT = os.path.abspath(ARGS[0] if ARGS and not ARGS[0].startswith("--") else "."
 sys.path.insert(0, os.path.join(ROOT, "tools", "hero"))
 import gait  # noqa: E402
 from palette import swatch_uv, tile_rect, ATLAS, HEAD_Z0, HEAD_Z1  # noqa: E402
+import cloth  # noqa: E402
 
 ATLAS_PATH = os.path.join(ROOT, "models", "hero", "hero_atlas.png")
 OUT_PATH = os.path.join(ROOT, "models", "hero", "hero.glb")
@@ -47,7 +48,35 @@ for side, s in (("L", 1), ("R", -1)):
 BONE_POS = {b[0]: (Vector(b[1]), Vector(b[2])) for b in BONES}
 
 # ---------------------------------------------------------------- geometry
-verts, vbone, faces, fuv, fsmooth = [], [], [], [], []
+verts, vbone, faces, fuv, fsmooth, fmat = [], [], [], [], [], []
+# Geometry goes into named parts, one mesh object each: "body" (head, hands,
+# watch) and one "wear_<cut>" per clothing cut (see tools/hero/wear.py).
+PARTS = {}
+
+
+def part(name):
+    """Everything built after this call goes into mesh object `name`."""
+    global verts, vbone, faces, fuv, fsmooth, fmat
+    if name not in PARTS:
+        PARTS[name] = ([], [], [], [], [], [])
+    verts, vbone, faces, fuv, fsmooth, fmat = PARTS[name]
+
+
+part("body")
+
+
+def _mat(name):
+    """Material slot of a band/cap name: 'c:<tile>' = the piece's own cloth
+    texture (tools/hero/cloth.py), anything else = the hero atlas."""
+    return 1 if name.startswith("c:") else 0
+
+
+def _tile(name):
+    return cloth.tile_rect(name[2:]) if name.startswith("c:") else tile_rect(name)
+
+
+def _swatch(name):
+    return cloth.swatch_uv(name[2:]) if name.startswith("c:") else swatch_uv(name)
 
 
 def _frame(p0, p1):
@@ -61,7 +90,8 @@ def _frame(p0, p1):
 
 
 def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
-         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None, ring_weights=None, wfun=None):
+         phase=0.0, uv=None, smooth=False, zfun=None, rfun=None, ring_weights=None, wfun=None,
+         bandfun=None):
     """Lofts rings along p0->p1.
 
     rings: list of (t, rx, ry[, cx, cy]) with t along the segment (0..1) and
@@ -73,6 +103,8 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
     zfun: optional f(phi, ring_index) -> extra offset along the axis.
     wfun: optional f(phi, ring_index) -> {bone: weight} (or None) per vertex,
           e.g. a coat skirt whose hem follows the thighs.
+    bandfun: optional f(phi, ring_index) -> band name per face (phi at the
+          face's middle), e.g. tank-top straps over bare shoulders.
     """
     p0, p1 = Vector(p0), Vector(p1)
     d, ex, ey = _frame(p0, p1)
@@ -100,6 +132,8 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
     for ri in range(len(rings) - 1):
         for s in range(sides):
             faces.append([vid(ri, s), vid(ri + 1, s), vid(ri + 1, s + 1), vid(ri, s + 1)])
+            band = None if uv else (bandfun(2 * math.pi * (s + 0.5) / sides + phase, ri) if bandfun else bands[ri])
+            fmat.append(0 if uv else _mat(band))
             if uv:
                 u0, v0, u1, v1 = uv
                 us = lambda k: u0 + (u1 - u0) * (k / sides)  # noqa: E731
@@ -108,7 +142,7 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
             else:
                 # painted tile: u wraps around the part, v runs top->bottom of
                 # each band so every segment carries its own baked shading
-                u0, vt, u1, vb = tile_rect(bands[ri])
+                u0, vt, u1, vb = _tile(band)
                 zlo, zhi = min(ring_z), max(ring_z)
                 hgt = lambda r: (ring_z[r] - zlo) / max(1e-6, zhi - zlo)  # noqa: E731
                 # shading runs over the whole part: lit at its top, dark at its bottom
@@ -120,13 +154,15 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
             fsmooth.append(smooth)
     if cap0:
         faces.append([vid(0, s) for s in range(sides)])
-        fuv.append([swatch_uv(cap0)] * sides)
+        fuv.append([_swatch(cap0)] * sides)
         fsmooth.append(False)
+        fmat.append(_mat(cap0))
     if cap1:
         last = len(rings) - 1
         faces.append([vid(last, s) for s in reversed(range(sides))])
-        fuv.append([swatch_uv(cap1)] * sides)
+        fuv.append([_swatch(cap1)] * sides)
         fsmooth.append(False)
+        fmat.append(_mat(cap1))
 
 
 def box(bone, p0, p1, rings, bands, cap0=None, cap1=None, ring_weights=None):
@@ -160,15 +196,18 @@ def ribbon(bone, centers, widths, thick, side_dirs, normals, uv_rect, tip_cap=Tr
             va, vb = v0 + (v1 - v0) * r / (n - 1), v0 + (v1 - v0) * (r + 1) / (n - 1)
             fuv.append([(ua, va), (ub, va), (ub, vb), (ua, vb)])
             fsmooth.append(False)
+            fmat.append(0)
     if tip_cap:
         last = base + (n - 1) * 4
         faces.append([last + 3, last + 2, last + 1, last])
         fuv.append([(u0, v1)] * 4)
         fsmooth.append(False)
+        fmat.append(0)
     first = base
     faces.append([first, first + 1, first + 2, first + 3])
     fuv.append([(u0, v0)] * 4)
     fsmooth.append(False)
+    fmat.append(0)
 
 
 def build_hair():
@@ -273,15 +312,22 @@ def build_body():
     # --- neck and funnel collar
     loft("neck", (0, 0.005, 1.43), (0, 0.005, 1.56), [(0, 0.064, 0.060), (1, 0.056, 0.056)],
          sides=8, bands=["skin_shadow"])
+    build_arms_body()
+    if os.environ.get("HERO_WEAR", "1") == "1":
+        import wear
+        wear.build_all(sys.modules[__name__])
+    part("wear_jacket")
     loft("chest", (0, 0.005, 1.43), (0, 0.005, 1.545), [
         (0.0, 0.10, 0.088), (0.55, 0.092, 0.082), (1.0, 0.098, 0.088), (1.0, 0.070, 0.064), (0.5, 0.066, 0.060),
     ], sides=8, bands=["jacket", "jacket", "jacket_dark", "jacket_dark"])
 
     # --- torso: jacket over the jeans
     # jeans seat and waistband, a separate layer inside the jacket
+    part("wear_jeans")
     loft("hips", (0, 0, 0.78), (0, 0, 0.97), [
         (0.0, 0.150, 0.096), (0.30, 0.172, 0.112), (1.0, 0.184, 0.126),
     ], sides=10, bands=["denim", "denim"], cap0="denim_dark")
+    part("wear_jacket")
     # jacket skirt: an open hem turned under, with a dark lining inside. The
     # lower edge follows the thighs a little (each side its own leg, smoothly)
     # so a long stride swings the hem instead of the thighs poking through.
@@ -344,26 +390,10 @@ def build_body():
         # bare wrist
         loft(f"forearm.{side}", el + (wr - el) * 0.85, wr + (wr - el) * 0.02,
              [(0, 0.032, 0.034), (1, 0.030, 0.032)], sides=6, bands=["skin"])
-        if side == "L":  # the watch
-            wa, wb = el + (wr - el) * 0.915, el + (wr - el) * 0.975
-            loft("forearm.L", wa, wb, [(0, 0.037, 0.039), (1, 0.037, 0.039)], sides=6,
-                 bands=["watch_band"], cap0="watch_band", cap1="watch_band")
-            mid = (wa + wb) / 2
-            box("forearm.L", mid + Vector((0.034, 0, 0)), mid + Vector((0.046, 0, 0)),
-                [(0, 0.014, 0.014), (1, 0.013, 0.013)], ["watch_band"], None, "watch_face")
-        # big blocky hand: palm, then fingers curled in toward the leg, and a thumb
-        pe = wr + Vector((0, -0.004, -0.065))
-        box(f"hand.{side}", wr + Vector((0, 0, 0.01)), pe, [
-            (0.0, 0.024, 0.046), (1.0, 0.029, 0.055),
-        ], ["skin"], None, None)
-        box(f"hand.{side}", pe, hn + Vector((-0.014 * s, -0.014, 0.006)), [
-            (0.0, 0.026, 0.054), (1.0, 0.019, 0.045),
-        ], ["skin"], "skin", "skin_shadow")
-        tb = wr + Vector((-0.014 * s, -0.036, -0.018))
-        loft(f"hand.{side}", tb, tb + Vector((-0.012 * s, -0.014, -0.052)),
-             [(0, 0.015, 0.015), (1, 0.011, 0.011)], sides=4, bands=["skin"], cap1="skin_shadow")
 
+    for side, s in (("L", 1), ("R", -1)):
         # legs: straight blue jeans, slightly wider hem
+        part("wear_jeans")
         hp, kn = BONE_POS[f"thigh.{side}"]
         _, an = BONE_POS[f"shin.{side}"]
         loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
@@ -383,6 +413,7 @@ def build_body():
             (0.0, 0.070, 0.070), (0.45, 0.090, 0.094, 0, 0.004), (1.0, 0.084, 0.088),
         ], sides=8, bands=["denim", "denim"], cap0="denim")
         # black shoes with a dark grey sole; toe points -Y
+        part("wear_sneakers")
         x = an.x
         # chunky shoe: thick sole, a rounded toe box stepping down, high collar
         box(f"foot.{side}", (x, 0, 0.0), (x, 0, 0.115), [
@@ -390,50 +421,97 @@ def build_body():
             (0.28, 0.058, 0.146, 0, -0.052), (0.55, 0.059, 0.138, 0, -0.048),
             (0.80, 0.055, 0.100, 0, -0.020), (1.00, 0.050, 0.075, 0, 0.002),
         ], ["sole", "shoe", "shoe", "shoe", "shoe"], "sole", "shoe")
+    part("body")
 
 
-def make_mesh(atlas_path=None, char="hero"):
-    me = bpy.data.meshes.new(f"{char}_mesh")
-    me.from_pydata([tuple(v) for v in verts], [], faces)
-    me.update()
-    uvl = me.uv_layers.new(name="UVMap")
-    for poly, uvs, sm in zip(me.polygons, fuv, fsmooth):
-        poly.use_smooth = sm
-        for li, uv in zip(poly.loop_indices, uvs):
-            uvl.data[li].uv = uv
-    obj = bpy.data.objects.new(f"{char}_body", me)
-    bpy.context.scene.collection.objects.link(obj)
-    for b in BONES:
-        obj.vertex_groups.new(name=b[0])
-    for i, bn in enumerate(vbone):
-        for name, w in (bn.items() if isinstance(bn, dict) else ((bn, 1.0),)):
-            obj.vertex_groups[name].add([i], w, "REPLACE")
+def build_arms_body():
+    """Watch and hands: always there, whatever he wears."""
+    part("body")
+    for side, s in (("L", 1), ("R", -1)):
+        sh, el = BONE_POS[f"upper_arm.{side}"]
+        _, wr = BONE_POS[f"forearm.{side}"]
+        _, hn = BONE_POS[f"hand.{side}"]
+        if side == "L":  # the watch
+            wa, wb = el + (wr - el) * 0.915, el + (wr - el) * 0.975
+            loft("forearm.L", wa, wb, [(0, 0.037, 0.039), (1, 0.037, 0.039)], sides=6,
+                 bands=["watch_band"], cap0="watch_band", cap1="watch_band")
+            mid = (wa + wb) / 2
+            box("forearm.L", mid + Vector((0.034, 0, 0)), mid + Vector((0.046, 0, 0)),
+                [(0, 0.014, 0.014), (1, 0.013, 0.013)], ["watch_band"], None, "watch_face")
+        # big blocky hand: palm, then fingers curled in toward the leg, and a thumb
+        pe = wr + Vector((0, -0.004, -0.065))
+        box(f"hand.{side}", wr + Vector((0, 0, 0.01)), pe, [
+            (0.0, 0.024, 0.046), (1.0, 0.029, 0.055),
+        ], ["skin"], None, None)
+        box(f"hand.{side}", pe, hn + Vector((-0.014 * s, -0.014, 0.006)), [
+            (0.0, 0.026, 0.054), (1.0, 0.019, 0.045),
+        ], ["skin"], "skin", "skin_shadow")
+        tb = wr + Vector((-0.014 * s, -0.036, -0.018))
+        loft(f"hand.{side}", tb, tb + Vector((-0.012 * s, -0.014, -0.052)),
+             [(0, 0.015, 0.015), (1, 0.011, 0.011)], sides=4, bands=["skin"], cap1="skin_shadow")
 
-    # sanity check: normals should point away from the bone they ride on
-    inward = 0
-    for poly in me.polygons:
-        bn = vbone[poly.vertices[0]]
-        h, t = BONE_POS[max(bn, key=bn.get) if isinstance(bn, dict) else bn]
-        axis = (t - h)
-        c = poly.center
-        rel = c - h
-        radial = rel - axis.normalized() * rel.dot(axis.normalized())
-        if radial.length > 0.02 and poly.normal.dot(radial) < -0.2:
-            inward += 1
-    print(f"{char} mesh: {len(me.vertices)} verts, {sum(len(p.vertices) - 2 for p in me.polygons)} tris, "
-          f"{inward} faces pointing inward")
 
+def make_mesh(atlas_path=None, char="hero", cloth_path=None):
+    """One mesh object per part (PARTS): "body" becomes <char>_body, the rest
+    keep their names (wear_<cut>). Returns the objects, body first."""
     mat = bpy.data.materials.new(f"{char}_mat")
+    _image_material(mat, atlas_path or ATLAS_PATH)
+    cmat = None
+    objs = []
+    for pname, (pverts, pvbone, pfaces, pfuv, pfsmooth, pfmat) in PARTS.items():
+        if not pfaces:
+            continue
+        me = bpy.data.meshes.new(f"{pname}_mesh")
+        me.from_pydata([tuple(v) for v in pverts], [], pfaces)
+        me.update()
+        uvl = me.uv_layers.new(name="UVMap")
+        me.materials.append(mat)
+        if any(pfmat):
+            if cmat is None:
+                # the piece's own texture; the game swaps in each colourway
+                cmat = bpy.data.materials.new("cloth_mat")
+                _image_material(cmat, cloth_path or os.path.join(ROOT, "models", "hero", "clothes", "team_shirt.png"))
+            me.materials.append(cmat)
+        for poly, uvs, sm, mi in zip(me.polygons, pfuv, pfsmooth, pfmat):
+            poly.use_smooth = sm
+            poly.material_index = mi
+            for li, uv in zip(poly.loop_indices, uvs):
+                uvl.data[li].uv = uv
+        obj = bpy.data.objects.new(f"{char}_body" if pname == "body" else pname, me)
+        bpy.context.scene.collection.objects.link(obj)
+        for bn_ in BONES:
+            obj.vertex_groups.new(name=bn_[0])
+        for i, bn in enumerate(pvbone):
+            for name, w in (bn.items() if isinstance(bn, dict) else ((bn, 1.0),)):
+                obj.vertex_groups[name].add([i], w, "REPLACE")
+
+        # sanity check: normals should point away from the bone they ride on
+        inward = 0
+        for poly in me.polygons:
+            bn = pvbone[poly.vertices[0]]
+            h, t = BONE_POS[max(bn, key=bn.get) if isinstance(bn, dict) else bn]
+            axis = (t - h)
+            c = poly.center
+            rel = c - h
+            radial = rel - axis.normalized() * rel.dot(axis.normalized())
+            if radial.length > 0.02 and poly.normal.dot(radial) < -0.2:
+                inward += 1
+        print(f"{obj.name} mesh: {len(me.vertices)} verts, {sum(len(p.vertices) - 2 for p in me.polygons)} tris, "
+              f"{inward} faces pointing inward")
+        objs.append(obj)
+    return objs
+
+
+def _image_material(mat, path):
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = bpy.data.images.load(atlas_path or ATLAS_PATH)
+    if os.path.exists(path):
+        tex.image = bpy.data.images.load(path)
     tex.interpolation = "Closest"
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 1.0
-    me.materials.append(mat)
-    return obj
 
 
 def make_armature(name="hero"):
@@ -1286,6 +1364,18 @@ _TURN_L180 = pose_turn(math.pi, [("L", 0.05, 0.38, 0.5), ("R", 0.30, 0.66, 1.0),
 TURN_90_SECS = 0.65
 TURN_180_SECS = 0.9
 
+def pose_hang(p):
+    """Not for people: the pose a garment hangs in on a store hanger or rail
+    (scripts/life/wardrobe.gd ghost displays). Arms straight down by the sides,
+    legs straight and together."""
+    return {
+        "upper_arm.L": {"rot": (0.0, 0, -0.09)},
+        "upper_arm.R": {"rot": (0.0, 0, 0.09)},
+        "thigh.L": {"rot": (0.0, 0, -0.01)},
+        "thigh.R": {"rot": (0.0, 0, 0.01)},
+    }
+
+
 _STRAFE_F = pose_strafe(0)
 _STRAFE_FL = pose_strafe(45, 15)
 _STRAFE_L = pose_strafe(90, 45)
@@ -1321,6 +1411,7 @@ ANIMS = [
     ("sit", pose_sit, 4.0), ("sit_bar", pose_sit_bar, 4.0), ("fish", pose_fish, 4.0),
     ("bike", pose_bike, 0.86),
     ("bed_in", pose_bed_in, 4.2), ("sleep", pose_sleep, 5.0),
+    ("hang", pose_hang, 0.2),
 ]
 
 
@@ -1425,11 +1516,13 @@ def main(build=None, atlas_path=None, out_path=None, name="hero"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.render.fps = FPS
     (build or build_body)()
-    body = make_mesh(atlas_path, name)
+    objs = make_mesh(atlas_path, name)
+    body = objs[0]
     rig = make_armature(name)
-    body.parent = rig
-    mod = body.modifiers.new("rig", "ARMATURE")
-    mod.object = rig
+    for o in objs:
+        o.parent = rig
+        mod = o.modifiers.new("rig", "ARMATURE")
+        mod.object = rig
     make_actions(rig)
     export(out_path)
     if "--render" in ARGS:

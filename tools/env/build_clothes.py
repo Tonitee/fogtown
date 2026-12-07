@@ -61,13 +61,25 @@ HOOK_X, HOOK_Z = -4.62, 1.98
 HOOK_YS = (-3.1, -2.4, -1.7, -1.0, -0.3)
 TABLE = (1.0, -2.95, 3.0, -1.85, 0.78)            # x0, y0, x1, y1, top
 STACK_XS = (1.25, 1.625, 2.0, 2.375, 2.75)
-STACK_Y = -2.4
+STACK_Y = -2.65                                    # legacy PANTS row; SHORTS row at -2.15
+STACK_Y2 = -2.15
 SHELF = (4.38, -2.5, 4.8, -0.5)                    # x0, y0, x1, y1
 SHELF_ZS = (0.12, 0.55, 1.0, 1.45, 1.9)
 SHOE_YS = (-2.05, -1.5, -0.95)
 SHOE_Z = 1.0
 PLINTHS = ((-3.3, -4.05), (3.75, -3.75))
 FITTING = (3.7, -0.3)                              # curtain front: x from here to X1, at y
+# Freestanding double rail (T-SHIRTS on its +x side, SWEATS & HOODIES on -x)
+GONDOLA_X = -1.75
+GONDOLA_YS = (-1.0, -1.56, -2.12, -2.68, -3.24)
+GONDOLA_ARM = 0.30
+# Wall rail on the back wall left of the stock shelves (SUITS & SHIRTS)
+BACK_XS = (-4.0, -3.35, -2.7, -2.05)
+BACK_ARM = 0.30
+# Hat stands and glasses on the counter (HATS & GLASSES)
+HAT_XS = (-1.22, -0.87, -0.52, -0.17)
+HAT_Y = -0.05
+HAT_FORM_Z = 1.20                                  # widest ring of the head form
 
 
 # ---------------------------------------------------------------- room
@@ -141,6 +153,69 @@ def build_tops(p):
               {s: "wood" for s in ("-y", "+y", "+x", "-x", "+z")})
 
 
+def _hanger(p, hx, hy, along_x):
+    """Hook down from an arm end, wooden bar across the shoulders."""
+    p.box((hx - 0.01, hy - 0.01, HOOK_Z + 0.02), (hx + 0.01, hy + 0.01, HOOK_Z + 0.14),
+          {s: "chrome" for s in SIDES4})
+    if along_x:
+        p.box((hx - 0.2, hy - 0.012, HOOK_Z - 0.005), (hx + 0.2, hy + 0.012, HOOK_Z + 0.02),
+              {s: "wood" for s in ("-y", "+y", "+x", "-x", "+z")})
+    else:
+        p.box((hx - 0.012, hy - 0.2, HOOK_Z - 0.005), (hx + 0.012, hy + 0.2, HOOK_Z + 0.02),
+              {s: "wood" for s in ("-y", "+y", "+x", "-x", "+z")})
+
+
+def build_gondola(p):
+    """Freestanding chrome double rail: a bar on two uprights with feet, and
+    face-out arms on both sides."""
+    x = GONDOLA_X
+    y0, y1 = GONDOLA_YS[-1] - 0.35, GONDOLA_YS[0] + 0.35
+    bz = HOOK_Z + 0.12
+    p.box((x - 0.015, y0, bz), (x + 0.015, y1, bz + 0.03), {s: "chrome" for s in ("-y", "+y", "+x", "-x", "+z", "-z")})
+    for y in (y0, y1 - 0.03):
+        p.box((x - 0.015, y, 0.03), (x + 0.015, y + 0.03, bz + 0.03), {s: "chrome" for s in SIDES4})
+        p.box((x - 0.35, y - 0.02, 0.0), (x + 0.35, y + 0.05, 0.03), {s: "chrome" for s in ("-y", "+y", "+x", "-x", "+z")})
+    for hy in GONDOLA_YS:
+        for e in (1, -1):
+            hx = x + e * GONDOLA_ARM
+            p.box((min(x, hx), hy - 0.01, HOOK_Z + 0.12), (max(x, hx), hy + 0.01, HOOK_Z + 0.14),
+                  {s: "chrome" for s in ("-y", "+y", "+z", "-z", "+x", "-x")})
+            _hanger(p, hx, hy, False)
+
+
+def build_back_rail(p):
+    """Walnut backboard on the back wall with a chrome bar and arms toward
+    the room: suits and dress shirts."""
+    x0, x1 = BACK_XS[0] - 0.45, BACK_XS[-1] + 0.33
+    p.box((x0, Y1 - 0.03, 1.1), (x1, Y1, 2.55), {"-y": "wood", "-x": "wood", "+x": "wood", "+z": "wood"})
+    p.box((x0, Y1 - 0.06, HOOK_Z + 0.12), (x1, Y1 - 0.03, HOOK_Z + 0.15),
+          {"-y": "chrome", "+z": "chrome", "-z": "chrome"})
+    hy = Y1 - BACK_ARM
+    for hx in BACK_XS:
+        p.box((hx - 0.01, hy, HOOK_Z + 0.12), (hx + 0.01, Y1 - 0.06, HOOK_Z + 0.14),
+              {s: "chrome" for s in ("-x", "+x", "+z", "-z", "-y")})
+        _hanger(p, hx, hy, True)
+
+
+def build_hat_stands(p):
+    """Chrome stems with black head forms on the counter top (0.95)."""
+    for hx in HAT_XS[:3]:
+        p.loft([ring((hx, HAT_Y, 0.95), 0.05, 0.05, 8), ring((hx, HAT_Y, 0.965), 0.05, 0.05, 8)], "wood", cap_top="wood")
+        p.box((hx - 0.008, HAT_Y - 0.008, 0.965), (hx + 0.008, HAT_Y + 0.008, 1.13), {s: "chrome" for s in SIDES4})
+        z = HAT_FORM_Z
+        p.loft([ring((hx, HAT_Y, z - 0.08), 0.02, 0.02, 8), ring((hx, HAT_Y, z - 0.05), 0.066, 0.080, 8),
+                ring((hx, HAT_Y, z), 0.080, 0.098, 8), ring((hx, HAT_Y, z + 0.05), 0.075, 0.092, 8),
+                ring((hx, HAT_Y, z + 0.09), 0.048, 0.058, 8), ring((hx, HAT_Y, z + 0.105), 0.015, 0.018, 8)],
+               "plinth", cap_top="plinth", cap_bottom="plinth")
+    # the bucket hat sits on a low round box at the end
+    hx = HAT_XS[3]
+    p.loft([ring((hx, HAT_Y, 0.95), 0.11, 0.11, 8), ring((hx, HAT_Y, 1.13), 0.10, 0.10, 8)], "wood", cap_top="wood")
+    z = HAT_FORM_Z
+    p.loft([ring((hx, HAT_Y, 1.13), 0.07, 0.085, 8), ring((hx, HAT_Y, z + 0.05), 0.075, 0.092, 8),
+            ring((hx, HAT_Y, z + 0.09), 0.048, 0.058, 8), ring((hx, HAT_Y, z + 0.105), 0.015, 0.018, 8)],
+           "plinth", cap_top="plinth")
+
+
 def build_table(p):
     x0, y0, x1, y1, top = TABLE
     p.box((x0, y0, top - 0.06), (x1, y1, top), {s: "wood" for s in ("-y", "+y", "+x", "-x", "+z", "-z")})
@@ -162,8 +237,8 @@ def build_shoe_shelf(p):
     p.box((x1 - 0.02, y0, 0), (x1, y1, top), {"-x": "wood"})    # back panel
     for z in SHELF_ZS:
         p.box((x0, y0 + 0.04, z - 0.03), (x1 - 0.02, y1 - 0.04, z), {"-x": "wood", "+z": "wood", "-z": "wood"})
-    # shoe boxes on the other shelves
-    for z in (SHELF_ZS[0], SHELF_ZS[1], SHELF_ZS[3]):
+    # shoe boxes on the lower shelves (pairs on display at 1.0 and 1.45)
+    for z in (SHELF_ZS[0], SHELF_ZS[1]):
         for k in range(4):
             by = y0 + 0.1 + k * 0.46
             p.box((x0 + 0.04, by, z), (x1 - 0.06, by + 0.36, z + 0.13 + 0.12 * (k % 2 if z < 1 else 0)),
@@ -243,6 +318,9 @@ def build_interior():
     build_table(p)
     build_shoe_shelf(p)
     build_counter(p)
+    build_gondola(p)
+    build_back_rail(p)
+    build_hat_stands(p)
     build_mirror_and_fitting(p)
     build_plinths(p)
     build_lamps(p)
