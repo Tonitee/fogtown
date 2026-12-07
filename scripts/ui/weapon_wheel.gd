@@ -1,8 +1,9 @@
 class_name WeaponWheel
 extends Control
 ## Weapon wheel: hold Tab (or Q), move the mouse toward a slot, let go.
-## Clicking also picks. Four slots: GUN 1 at the top, GUN 2 right, MEDKIT
-## at the bottom, FISTS left (keys 1-4 in the same order). The game slows
+## Clicking also picks. Five slots clockwise from the top (keys 1-5 in the
+## same order): the HIP handgun, the two BACK long guns, MEDKIT, FISTS
+## (Antonio 2026-12-07: one handgun + two heavy guns). The game slows
 ## down while it's open.
 ## Touch: hold the GUN button and slide the thumb toward a slot, or tap the
 ## button to open the wheel and tap a slot (tap the middle to close).
@@ -12,8 +13,9 @@ const SLOW_MO := 0.3             # game speed while the wheel is up (guess)
 const R_OUT := 66.0
 const R_IN := 20.0
 const DEADZONE := 10.0           # mouse / thumb travel before a slot lights up
-## Directions of the slots on screen, in slot order (top, right, bottom, left).
-const DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]
+## Directions of the slots on screen, in slot order: clockwise round a
+## pentagon from the top.
+const DIRS := [Vector2(0, -1), Vector2(0.951, -0.309), Vector2(0.588, 0.809), Vector2(-0.588, 0.809), Vector2(-0.951, -0.309)]
 
 static var open := false
 
@@ -73,7 +75,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var n: int = event.physical_keycode - KEY_1
-		if n >= 0 and n < 4 and player.slot_usable(n):
+		if n >= 0 and n < DIRS.size() and player.slot_usable(n):
 			_hover = n
 			_close(true)
 			get_viewport().set_input_as_handled()
@@ -157,7 +159,7 @@ func touch_tap(pos: Vector2) -> bool:
 ## name and rounds, and (keyboard) its number key in the corner. The one under
 ## the pointer gets a yellow edge. No blur or shade behind.
 const CARD := Vector2(224, 164)
-const CARD_DIST := 196.0
+const CARD_DIST := 232.0
 
 
 func _draw() -> void:
@@ -168,7 +170,7 @@ func _draw() -> void:
 	var c := size / 2.0
 	var a := _anim
 	var k := 0.9 + 0.1 * a
-	for i in 4:
+	for i in DIRS.size():
 		_draw_card(c + (DIRS[i] as Vector2) * CARD_DIST * k, i, a)
 	if TouchControls.active and _touch_tapmode:
 		UIKit.text(self, Vector2(c.x, c.y + CARD_DIST + CARD.y / 2.0 + 60), "TAP A SLOT", 24, Color(1, 1, 1, 0.8 * a), 0, 600, 3)
@@ -189,6 +191,7 @@ func _draw_card(centre: Vector2, i: int, a: float) -> void:
 	UIKit.rrect(self, r, 12.0, Color(UIKit.DARK, 0.86 * a), edge, 3.0 if sel else 2.0)
 	var data: Dictionary = slot.data
 	var name := "EMPTY" if data.is_empty() else str(data.name)
+	var where: String = Weapons.SLOT_TITLE.get(i, "")
 	var col := Color(1, 1, 1, 0.95) if usable else Color(1, 1, 1, 0.35)
 	if sel:
 		col = UIKit.YEL
@@ -207,5 +210,7 @@ func _draw_card(centre: Vector2, i: int, a: float) -> void:
 		if id == "medkit" and slot.count == 0:
 			ic = Color(UIKit.RED, a)
 		UIKit.text(self, Vector2(centre.x, centre.y + 62), info, 24, ic, 0, 500, 1)
+	if where != "":
+		UIKit.text(self, Vector2(centre.x, r.position.y + 22), where, 18, Color(1, 1, 1, 0.45 * a), 0, 600, 3)
 	if not TouchControls.active:
 		UIKit.keycap(self, r.position - Vector2(12, 14), str(i + 1), 20, Color(1, 1, 1, a if usable else 0.35 * a), 32.0)

@@ -50,6 +50,15 @@ static func carries(id: String) -> bool:
 	return POSES.has(id)
 
 
+## Rest-space carry hands for a gun at this point of the stride (before the
+## chest follow): {right, dir, left (null = free)}. HolsterArms ends a draw here.
+static func pose_at(id: String, phase: float, stride: float) -> Dictionary:
+	var pose: Dictionary = POSES[id]
+	var pump: float = pose.pump * stride * sin(phase)
+	return {"right": (pose.right as Vector3) + Vector3(0, absf(pump) * 0.3, pump),
+		"dir": (pose.dir as Vector3).normalized(), "left": pose.left}
+
+
 func _process_modification() -> void:
 	var sk := get_skeleton()
 	if sk == null or not POSES.has(kind):

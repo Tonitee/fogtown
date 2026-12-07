@@ -81,7 +81,7 @@ func interact_prompt(player: Node3D) -> String:
 		return ""
 	if player.gun_slot_of(gun_id) >= 0:
 		return "E  TAKE %s AMMO" % gun_name() if mag + reserve > 0 else ""
-	var full: bool = player.slot_is_gun(Weapons.SLOT_GUN1) and player.slot_is_gun(Weapons.SLOT_GUN2)
+	var full: bool = player.free_slot_for(gun_id) < 0
 	return ("E  SWAP FOR " if full else "E  TAKE ") + gun_name()
 
 

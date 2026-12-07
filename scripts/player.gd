@@ -100,12 +100,19 @@ var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9
 var health := MAX_HEALTH
 var dead := false
 var aim_t := 0.0                 # 0 = hip, 1 = fully aimed (eased)
-## Four slots, wheel order (see Weapons.SLOT_*): two guns, medkit, fists.
+## Five slots, wheel order (see Weapons.SLOT_*): handgun (hip holster), two
+## long guns (slung on the back), medkit, fists.
 ## Gun slot: {data, mag, reserve}; an empty gun slot has data = {}.
 ## Medkit slot: {data, count}. Fists: {data}.
 var weapons: Array[Dictionary] = []
 var current := 0
-var _last_gun := Weapons.SLOT_GUN1     # gun slot a new gun replaces when your hands are empty
+var _last_gun := Weapons.SLOT_HANDGUN  # gun slot last held (a picked-up gun replaces it when both fit)
+## Slot whose gun (or medkit) is in the right hand right now; -1 = empty
+## hand. Lags `current` while a gun is being holstered and the next drawn.
+var _hand := -1
+## Where the guns ride on the body (GunMounts.build).
+var _mounts := {}
+var _holster: HolsterArms
 var reload_left := 0.0           # > 0 while reloading
 var reload_total := 1.0          # length of the current reload (HUD bar)
 var spread_deg := 0.0            # current shot cone, read by the HUD
@@ -228,7 +235,12 @@ func _ready() -> void:
 		var muzzle := Humanoid.add_gun(_body.hand_r, id)
 		_muzzles[id] = muzzle
 		_guns[id] = muzzle.get_parent()
-	weapons = [_gun_slot(Weapons.PISTOL), _gun_slot(Weapons.SHOTGUN),
+	_mounts = GunMounts.build(_body)
+	_holster = _body.holster
+	_holster.grabbed.connect(_on_gun_grabbed)
+	_holster.stowed.connect(_on_gun_stowed)
+	_holster.done.connect(_step_swap)
+	weapons = [_gun_slot(Weapons.PISTOL), _gun_slot(Weapons.SHOTGUN), {"data": {}},
 		{"data": Weapons.MEDKIT, "count": Weapons.MEDKIT.start_count}, {"data": Weapons.FISTS}]
 	_reload_anim = ReloadAnim.new()
 	add_child(_reload_anim)
@@ -396,6 +408,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		select_slot(2)
 	elif event.is_action_pressed("weapon_4"):
 		select_slot(3)
+	elif event.is_action_pressed("weapon_5"):
+		select_slot(4)
 	elif event.is_action_pressed("weapon_next"):
 		_cycle(1)
 	elif event.is_action_pressed("weapon_prev"):
@@ -504,6 +518,7 @@ func _tick_timers(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_fire_queued = maxf(_fire_queued - delta, 0.0)
 	_swap_left = maxf(_swap_left - delta, 0.0)
+	_tick_swap()
 	_arms_up = maxf(_arms_up - delta, 0.0)
 	_shake = maxf(_shake - delta * 3.0, 0.0)
 	_flash = maxf(_flash - delta * 4.0, 0.0)
@@ -578,7 +593,7 @@ func _zoom_sens() -> float:
 
 func _update_arms(delta: float) -> void:
 	var gun_up := (aim_t > 0.3 or _arms_up > 0.0) and slot_is_gun(current)
-	var target := 1.0 if gun_up and not dead and _swap_left <= 0.0 and reload_left <= 0.0 else 0.0
+	var target := 1.0 if gun_up and not dead and not _swap_busy() and reload_left <= 0.0 else 0.0
 	var arms: AimArms = _body.arms
 	arms.influence = move_toward(arms.influence, target, delta * 8.0)
 	var chest := global_position + Vector3(0, 1.35, 0)
@@ -593,7 +608,7 @@ const CARRY_ANIMS := ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "
 
 ## True while a gun is out in the hand (it is carried, not swung).
 func _carrying() -> bool:
-	return not dead and not still and vehicle == null and bike == null and slot_is_gun(current) and not hands.holding() \
+	return not dead and not still and vehicle == null and bike == null and slot_is_gun(current) and _hand == current and not hands.holding() \
 		and CarryArms.carries(weapon().data.get("id", ""))
 
 
@@ -655,18 +670,116 @@ func _select(index: int, instant := false) -> void:
 	if slot_is_gun(index):
 		_last_gun = index
 	_cancel_reload()
+	if instant or not _can_animate_swap():
+		_snap_hand()
+		return
+	if not _holster.busy():
+		_step_swap()
+
+
+## What should end up in the right hand for a slot: the gun or the medkit
+## (fists: nothing).
+func _hand_for(slot: int) -> int:
+	if slot < 0 or slot >= weapons.size():
+		return -1
+	return slot if slot_is_gun(slot) or weapons[slot].data.get("id", "") == "medkit" else -1
+
+
+## True while a gun is still on its way out of (or back into) its holster:
+## no shooting, aiming or reloading until it's in the hand.
+func _swap_busy() -> bool:
+	return _swap_left > 0.0 or _holster.busy() or _hand != _hand_for(current)
+
+
+## Draw / holster only plays on foot with the arms free (walking to a car
+## door or a bike is fine; climbing in, riding, eating are not).
+func _can_animate_swap() -> bool:
+	return not dead and not still and vehicle == null and (bike == null or _bike_walk) \
+		and not hands.holding() and (_anim.current_animation in SWAP_ANIMS or _anim.current_animation.begins_with("strafe"))
+
+
+const SWAP_ANIMS := ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "run_armed", "crouch_idle", "crouch_walk", "jump", "fall", "land", "walk_slow"]
+
+
+## Each frame: keep stepping towards the slot you picked, or snap there
+## when the arms are needed for something else.
+func _tick_swap() -> void:
+	if _holster.busy():
+		if not _can_animate_swap():
+			_holster.stop()
+			_snap_hand()
+		return
+	if _hand != _hand_for(current):
+		if _can_animate_swap():
+			_step_swap()
+		else:
+			_snap_hand()
+
+
+## The next move towards the picked slot: put away what's in the hand
+## (a gun goes back on its mount, the medkit back in the pocket), then
+## draw the new gun (the medkit just comes out).
+func _step_swap() -> void:
+	var want := _hand_for(current)
+	if _hand == want:
+		_show_held()
+		return
+	if _hand >= 0 and slot_is_gun(_hand) and GunMounts.SLOT_MOUNT.has(_hand):
+		_holster.play(GunMounts.SLOT_MOUNT[_hand], weapons[_hand].data.id, false)
+		_swap_sound(-6.0)
+		return
+	_hand = -1                         # medkit away (or the gun is gone)
+	if want >= 0 and slot_is_gun(want) and GunMounts.SLOT_MOUNT.has(want):
+		_holster.play(GunMounts.SLOT_MOUNT[want], weapons[want].data.id, true)
+	else:
+		_hand = want
+		_swap_left = 0.25
+		Sfx.play(self, "swap", null, -6.0)
 	_show_held()
-	if not instant:
-		_swap_left = 0.35
-		Sfx.play(self, "swap")
 
 
-## Shows the model for the current slot (nothing for fists, nothing while
-## the hand holds food).
+func _on_gun_grabbed() -> void:
+	_hand = current if slot_is_gun(current) else _hand
+	_show_held()
+	_swap_sound(-3.0)
+
+
+func _on_gun_stowed() -> void:
+	_hand = -1
+	_show_held()
+
+
+func _swap_sound(db: float) -> void:
+	Sfx.play(self, "swap", null, db)
+
+
+## Straight to the end state (no animation).
+func _snap_hand() -> void:
+	if _holster and _holster.busy():
+		_holster.stop()
+	_hand = _hand_for(current)
+	_show_held()
+
+
+## Shows the model in the right hand and the guns riding on the body:
+## the holstered pistol, the slung long guns, the holster and the slings.
+## While the hand holds food the gun goes back on the body; trying clothes
+## on hides the lot; sitting in a car hides the back (the seat's there).
 func _show_held() -> void:
-	var id: String = weapon().data.get("id", "")
+	var food := hands != null and hands.holding()
+	var in_hand := -1 if food or still else _hand
+	var hid: String = weapons[in_hand].data.get("id", "") if in_hand >= 0 else ""
 	for gid in _guns:
-		_guns[gid].visible = gid == id and not (hands and hands.holding()) and not still
+		_guns[gid].visible = gid == hid
+	for slot in GunMounts.SLOT_MOUNT:
+		var m: Dictionary = _mounts[GunMounts.SLOT_MOUNT[slot]]
+		var gid: String = weapons[slot].data.get("id", "") if slot_is_gun(slot) else ""
+		var back: bool = slot != Weapons.SLOT_HANDGUN
+		var shown := gid != "" and not still and not (back and vehicle != null)
+		for id in m.guns:
+			(m.guns[id] as Node3D).visible = shown and id == gid and slot != in_hand
+		for g in m.gear:
+			(g as Node3D).visible = shown
 
 
 ## Mouse wheel: next / previous slot that holds something.
@@ -683,7 +796,7 @@ func _start_reload() -> void:
 	if not slot_is_gun(current):
 		return
 	var slot := weapon()
-	if dead or _reload_anim.active or slot.mag >= slot.data.mag_size or slot.reserve <= 0:
+	if dead or _reload_anim.active or _swap_busy() or slot.mag >= slot.data.mag_size or slot.reserve <= 0:
 		return
 	var gun: Node3D = _guns[slot.data.id]
 	if slot.data.reload == "shell":
@@ -815,7 +928,7 @@ func _try_fire() -> bool:
 	if reload_left > 0.0 and weapon().data.reload == "shell" and weapon().mag > 0:
 		_cancel_reload()
 		_cooldown = maxf(_cooldown, 0.1)
-	if _cooldown > 0.0 or _swap_left > 0.0 or reload_left > 0.0:
+	if _cooldown > 0.0 or _swap_busy() or reload_left > 0.0:
 		return false
 	var slot := weapon()
 	var w: Dictionary = slot.data
@@ -888,7 +1001,7 @@ func _try_fire() -> bool:
 ## Fists: throw a punch toward where the camera looks; the hit lands when
 ## the arm is fully out (ReloadAnim "punch" -> _on_punch_lands).
 func _punch() -> bool:
-	if _cooldown > 0.0 or _swap_left > 0.0 or _reload_anim.active:
+	if _cooldown > 0.0 or _swap_busy() or _reload_anim.active:
 		return false
 	_cooldown = weapon().data.cooldown
 	_since_damage = 0.0
@@ -938,7 +1051,7 @@ func _on_punch_lands() -> void:
 ## without kits.
 func _use_medkit() -> bool:
 	var slot := weapon()
-	if _cooldown > 0.0 or _swap_left > 0.0 or _reload_anim.active:
+	if _cooldown > 0.0 or _swap_busy() or _reload_anim.active:
 		return false
 	_cooldown = slot.data.cooldown
 	if slot.count <= 0:
@@ -963,7 +1076,7 @@ func _on_medkit_used() -> void:
 
 # --- guns on the ground --------------------------------------------------------------
 func _first_gun() -> int:
-	for i in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+	for i in Weapons.GUN_SLOTS:
 		if slot_is_gun(i):
 			return i
 	return Weapons.SLOT_FISTS
@@ -971,19 +1084,28 @@ func _first_gun() -> int:
 
 ## The gun slot already holding this kind of gun, or -1.
 func gun_slot_of(id: String) -> int:
-	for i in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+	for i in Weapons.GUN_SLOTS:
 		if weapons[i].data.get("id", "") == id:
+			return i
+	return -1
+
+
+## Where a gun of this kind would go: a free slot it fits (-1 if none).
+func free_slot_for(id: String) -> int:
+	for i in Weapons.slots_for(id):
+		if not slot_is_gun(i):
 			return i
 	return -1
 
 
 ## G with empty hands: put the gun you're holding down on the street.
 func drop_gun() -> void:
-	if dead or not slot_is_gun(current) or _reload_anim.active:
+	if dead or not slot_is_gun(current) or _reload_anim.active or _hand != current:
 		return
 	var slot := weapon()
 	WeaponPickup.spawn(self, slot.data.id, slot.mag, slot.reserve, _drop_spot())
 	weapons[current] = {"data": {}}
+	_hand = -1
 	Sfx.play(self, "drop")
 	_select(_first_gun() if _first_gun() != current else Weapons.SLOT_FISTS)
 	_show_held()
@@ -996,23 +1118,25 @@ func stow_gun(slot: int) -> void:
 	if slot == current:
 		_cancel_reload()
 	weapons[slot] = {"data": {}}
+	if _hand == slot:
+		_hand = -1
 	if slot == current:
 		_select(_first_gun() if _first_gun() != current else Weapons.SLOT_FISTS)
 	_show_held()
 
 
-## Puts a gun (out of a car trunk) in a gun slot and draws it.
+## Puts a gun (out of a car trunk) in a gun slot. With empty hands you
+## keep it in your hand; holding another gun, it goes on its holster / sling.
 func give_gun(slot: int, id: String, mag: int, reserve: int) -> void:
 	weapons[slot] = _gun_slot(Weapons.BY_ID[id], mag, reserve)
 	picked_up.emit(id)
-	if current == slot:
-		current = -1
-	_select(slot)
+	_took_gun(slot)
 
 
 ## E on a gun lying on the ground. Same gun as one you carry: take its
-## ammo. A free gun slot: it goes there. Both full: it replaces the gun
-## in your hand (or the last one you held), which drops where you stand.
+## ammo. A free slot it fits (pistol: the hip; anything bigger: the back):
+## it goes there. Its slots all full: it replaces the gun of that kind in
+## your hand (or the last one you held), which drops where you stand.
 func take_weapon(p: WeaponPickup) -> void:
 	if dead:
 		return
@@ -1020,23 +1144,43 @@ func take_weapon(p: WeaponPickup) -> void:
 	if have >= 0:
 		absorb_ammo(p, true)
 		return
-	var target := -1
-	for i in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
-		if not slot_is_gun(i):
-			target = i
-			break
+	var fits := Weapons.slots_for(p.gun_id)
+	var target := free_slot_for(p.gun_id)
 	if target < 0:
-		target = current if slot_is_gun(current) else _last_gun
+		if current in fits:
+			target = current
+		elif _last_gun in fits:
+			target = _last_gun
+		else:
+			target = fits[0]
 		var old := weapons[target]
 		WeaponPickup.spawn(self, old.data.id, old.mag, old.reserve, _drop_spot())
+		if _hand == target:
+			_hand = -1
 	var data: Dictionary = Weapons.BY_ID[p.gun_id]
 	weapons[target] = _gun_slot(data, p.mag, p.reserve)
 	p.queue_free()
 	Sfx.play(self, "pickup")
 	picked_up.emit(p.gun_id)
-	if current == target:
-		current = -1                 # force the swap so the new model shows
-	_select(target)
+	_took_gun(target)
+
+
+## A gun just went in `slot` by hand (off the street, out of a trunk): if
+## the hand is free (or held the gun it replaced) it stays in the hand;
+## otherwise it goes straight on its holster / sling and you keep what
+## you're holding.
+func _took_gun(slot: int) -> void:
+	if _hand < 0 or _hand == slot or not slot_is_gun(_hand):
+		if _hand >= 0 and not slot_is_gun(_hand):
+			_hand = -1                 # medkit back in the pocket
+		_holster.stop()
+		current = slot
+		_last_gun = slot
+		_hand = slot
+		_cancel_reload()
+		_show_held()
+	else:
+		_show_held()                   # straight onto its holster / sling
 
 
 ## Walking over (or E on) a gun you already carry empties its rounds into

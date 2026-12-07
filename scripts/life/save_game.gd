@@ -261,21 +261,36 @@ func _read_player() -> void:
 	p.health = clampf(float(_cfg.get_value("player", "health", p.health)), 1.0, p.MAX_HEALTH)
 	p.fullness = clampf(float(_cfg.get_value("player", "fullness", p.fullness)), 0.0, p.MAX_FULLNESS)
 	var slots: Array = _cfg.get_value("player", "weapons", [])
+	var cur := int(_cfg.get_value("player", "current", 0))
+	if slots.size() == 4:
+		# before the holster / slings (2026-12-07): gun, gun, medkit, fists.
+		# Each gun goes to a slot it fits; a second handgun can't, so it's left out.
+		var guns: Array = [slots[0], slots[1]]
+		var cur_id: String = slots[cur].get("id", "") if cur >= 0 and cur < 4 else ""
+		slots = [{"id": ""}, {"id": ""}, {"id": ""}, slots[2], slots[3]]
+		for g in guns:
+			for i in Weapons.slots_for(g.get("id", "")):
+				if slots[i].id == "":
+					slots[i] = g
+					break
+		cur = Weapons.SLOT_FISTS
+		for i in slots.size():
+			if cur_id != "" and slots[i].get("id", "") == cur_id:
+				cur = i
 	if slots.size() == p.weapons.size():
 		for i in slots.size():
 			var s: Dictionary = slots[i]
 			var id: String = s.get("id", "")
-			if Weapons.BY_ID.has(id):
+			if Weapons.BY_ID.has(id) and i in Weapons.slots_for(id):
 				var data: Dictionary = Weapons.BY_ID[id]
 				p.weapons[i] = {"data": data, "mag": clampi(int(s.get("mag", 0)), 0, data.mag_size),
 					"reserve": clampi(int(s.get("reserve", 0)), 0, data.max_reserve)}
-			elif id == "medkit":
+			elif id == "medkit" and i == Weapons.SLOT_HEAL:
 				p.weapons[i] = {"data": Weapons.MEDKIT, "count": maxi(int(s.get("count", 0)), 0)}
-			elif id == "fists":
+			elif id == "fists" and i == Weapons.SLOT_FISTS:
 				p.weapons[i] = {"data": Weapons.FISTS}
-			elif id == "" and i in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+			elif i in Weapons.GUN_SLOTS:
 				p.weapons[i] = {"data": {}}
-	var cur := int(_cfg.get_value("player", "current", 0))
 	if cur < 0 or cur >= p.weapons.size() or not p.slot_usable(cur):
 		cur = p._first_gun()
 	p.current = -1
