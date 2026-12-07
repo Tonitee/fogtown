@@ -51,8 +51,8 @@ SW = (8.0, 10.6)                # stairwell px
 SPINE = 9.3
 LAND = (0.0, 1.05)              # half landing py
 STEP_TOP = 4.85                 # the flights end here (py)
-FE = (14.8, 18.8)               # fire escape px
-FE_IN, FE_OUT = -0.95, -1.9     # walkway / flight strips (py)
+FE = (12.8, 18.8)               # fire escape px
+FE_IN, FE_OUT = -1.2, -2.2      # walkway / flight strips (py)
 NAMES = ["g", "1", "2", "3", "r"]
 
 SPOTS = {}
@@ -162,6 +162,17 @@ def slabs(p, i, rooms):
             pbox(p, px0, py0, px1, py1, z - SLAB, z, {"t": tile, "b": "ceiling"})
 
 
+def upq(rp, a, b, c, d, tile="dark"):
+    """A ramp quad wound to face up, whatever order the corners come in
+    (a quad facing down is a hole for the navmesh and for one-sided
+    collision)."""
+    ux, uy = b[0] - a[0], b[1] - a[1]
+    vx, vy = c[0] - b[0], c[1] - b[1]
+    if ux * vy - uy * vx < 0:
+        a, b, c, d = d, c, b, a
+    rp.quad(a, b, c, d, tile)
+
+
 def stair_core(p, dc, rp, i):
     """Stairwell walls of level i, the dead lift, the spine, the flights up
     to the next level (i = 3: up to the roof)."""
@@ -197,12 +208,12 @@ def stair_core(p, dc, rp, i):
     dc.quad(B(SPINE, LAND[1], zl - 0.25), B(SW[1], LAND[1], zl - 0.25), B(SW[1], STEP_TOP, z1 - 0.25), B(SPINE, STEP_TOP, z1 - 0.25), "concrete")
     # ramps: reach the landing / next floor a little early and run on flat
     e = 0.004
-    rp.quad(B(SPINE, STEP_TOP + 0.3, z0 + e), B(SW[0], STEP_TOP + 0.3, z0 + e), B(SW[0], STEP_TOP, z0 + e), B(SPINE, STEP_TOP, z0 + e), "dark")
-    rp.quad(B(SPINE, STEP_TOP, z0 + e), B(SW[0], STEP_TOP, z0 + e), B(SW[0], LAND[1] + 0.15, zl + e), B(SPINE, LAND[1] + 0.15, zl + e), "dark")
-    rp.quad(B(SPINE, LAND[1] + 0.15, zl + e), B(SW[0], LAND[1] + 0.15, zl + e), B(SW[0], LAND[0] + 0.3, zl + e), B(SPINE, LAND[0] + 0.3, zl + e), "dark")
-    rp.quad(B(SW[1], LAND[0] + 0.3, zl + e), B(SPINE, LAND[0] + 0.3, zl + e), B(SPINE, LAND[1] - 0.15, zl + e), B(SW[1], LAND[1] - 0.15, zl + e), "dark")
-    rp.quad(B(SW[1], LAND[1] - 0.15, zl + e), B(SPINE, LAND[1] - 0.15, zl + e), B(SPINE, STEP_TOP - 0.2, z1 + e), B(SW[1], STEP_TOP - 0.2, z1 + e), "dark")
-    rp.quad(B(SW[1], STEP_TOP - 0.2, z1 + e), B(SPINE, STEP_TOP - 0.2, z1 + e), B(SPINE, 5.3, z1 + e), B(SW[1], 5.3, z1 + e), "dark")
+    upq(rp, B(SPINE, STEP_TOP + 0.3, z0 + e), B(SW[0], STEP_TOP + 0.3, z0 + e), B(SW[0], STEP_TOP, z0 + e), B(SPINE, STEP_TOP, z0 + e))
+    upq(rp, B(SPINE, STEP_TOP, z0 + e), B(SW[0], STEP_TOP, z0 + e), B(SW[0], LAND[1] + 0.15, zl + e), B(SPINE, LAND[1] + 0.15, zl + e))
+    upq(rp, B(SPINE, LAND[1] + 0.15, zl + e), B(SW[0], LAND[1] + 0.15, zl + e), B(SW[0], LAND[0] + 0.3, zl + e), B(SPINE, LAND[0] + 0.3, zl + e))
+    upq(rp, B(SW[1], LAND[0] + 0.3, zl + e), B(SPINE, LAND[0] + 0.3, zl + e), B(SPINE, LAND[1] - 0.15, zl + e), B(SW[1], LAND[1] - 0.15, zl + e))
+    upq(rp, B(SW[1], LAND[1] - 0.15, zl + e), B(SPINE, LAND[1] - 0.15, zl + e), B(SPINE, STEP_TOP - 0.2, z1 + e), B(SW[1], STEP_TOP - 0.2, z1 + e))
+    upq(rp, B(SW[1], STEP_TOP - 0.2, z1 + e), B(SPINE, STEP_TOP - 0.2, z1 + e), B(SPINE, 5.3, z1 + e), B(SW[1], 5.3, z1 + e))
     bh.bulb(dc, 9.3, 0.5, zc, 0.35)
     SPOTS["stair_%s_bottom" % NAMES[i]] = G(8.7, 5.4, z0)
     SPOTS["stair_%s_landing" % NAMES[i]] = G(9.3, 0.55, zl)
@@ -239,10 +250,12 @@ def build_level_g(p, dc, rp):
     wall(p, "y", 8, 5, 6, z, zc, CO(z, zc), LB(z, zc), [s_lob])
     b_lob = door("bet_lobby", "wood", "y", 8, 9.0, 10.0, z, 1.6, -1, locked=True)
     wall(p, "y", 8, 6, 12, z, zc, WD(z, zc), LB(z, zc), [b_lob])
-    g_lob = door("garage_lobby", "metal", "y", 12, 9.0, 10.0, z, 1.6, 1)
+    g_lob = door("garage_lobby", "metal", "y", 12, 6.4, 7.4, z, 1.6, 1)
     wall(p, "y", 12, 2.2, 12, z, zc, LB(z, zc), CO(z, zc), [g_lob])
     wall(p, "y", 12, 0, 2.2, z, zc, CO(z, zc), CO(z, zc))
-    pbox(p, 0, 0, 20, 12, zc, LV[1] - SLAB, {"b": "ceiling"})     # gap between ceiling and the 1st floor slab
+    # gap between ceiling and the 1st floor slab, not over the stairwell
+    for a, b, c, d in [(0, 0, 8, 12), (8, STEP_TOP, 12, 12), (SW[1], 0, 12, STEP_TOP), (12, 0, 20, 12)]:
+        pbox(p, a, b, c, d, zc, LV[1] - SLAB, {"b": "ceiling"})
     stair_core(p, dc, rp, 0)
 
 
@@ -314,7 +327,7 @@ def build_level(i, p, dc, rp):
         dA = door("dormA", "wood", "y", 8, 5.0, 5.9, z, 1.6, -1)
         wall(p, "y", 8, 5, 6, z, zc, PL(z, zc), CO(z, zc), [dA])
         wall(p, "x", 6, 0, 8, z, zc, PL(z, zc), TI(z, zc))
-        dK = door("kitchen", "wood", "y", 5, 9.6, 10.6, z, 1.6, -1)
+        dK = door("kitchen", "wood", "y", 5, 10.8, 11.8, z, 1.6, -1)
         wall(p, "y", 5, 6, 12, z, zc, TI(z, zc), TI(z, zc), [dK])
         wall(p, "x", 8, 5, 8, z, zc, TI(z, zc), TI(z, zc), [(5.9, 7.1, z - 0.01, z + DOOR_H)])
         dL = door("laundry", "wood", "y", 8, 6.2, 7.2, z, 1.6, -1)
@@ -429,20 +442,23 @@ def build_fire_escape(p, dc, rp):
         # walkway (inner strip), a little platform at the east end where the flight arrives
         pbox(p, x0, FE_IN, x1, -OUT_T, z - 0.06, z, {"t": "metal", "b": "metal", "n": "metal", "w": "metal", "e": "metal"}, split=False)
         pbox(p, x1 - 0.7, FE_OUT, x1, FE_IN, z - 0.06, z, {"t": "metal", "b": "metal", "n": "metal", "e": "metal"}, split=False)
+        # and one at the west end where the next flight starts (step off the walkway onto it)
+        pbox(p, x0, FE_OUT, x0 + 0.75, FE_IN, z - 0.06, z, {"t": "metal", "b": "metal", "n": "metal", "w": "metal"}, split=False)
         # rails
         pbox(p, x0 - 0.05, FE_OUT, x0, -OUT_T, z, z + 1.0, "metal", split=False)
         pbox(p, x1, FE_OUT, x1 + 0.05, -OUT_T, z, z + 1.0, "metal", split=False)
         pbox(p, x0, FE_OUT - 0.05, x1, FE_OUT, z + 0.95, z + 1.0, "metal", split=False)
-        SPOTS["fe_%d" % i] = G(15.6, -0.6, z)
+        SPOTS["fe_%d" % i] = G(15.6, -0.75, z)
         SPOTS["fe_win_%d" % i] = G(16.6, -0.35, z)
         SPOTS["fe_in_%d" % i] = G(16.6, 0.8, z)
     # roof landing outside the parapet gap
     pbox(p, 17.6, FE_IN, x1, -OUT_T, ROOF - 0.06, ROOF, {"t": "metal", "b": "metal", "w": "metal", "n": "metal"}, split=False)
     pbox(p, 17.6, -OUT_T, 18.7, 0.0, ROOF - 0.06, ROOF, {"t": "metal"}, split=False)
+    pbox(p, x1 - 0.75, FE_OUT, x1, FE_IN, ROOF - 0.06, ROOF, {"t": "metal", "b": "metal", "n": "metal", "e": "metal"}, split=False)
     # flights 1->2, 2->3, 3->roof on the outer strip, rising east
     for za, zb in ((LV[1], LV[2]), (LV[2], LV[3]), (LV[3], ROOF)):
         n = 14
-        xa, xb = x0 + 0.1, x1 - 0.75
+        xa, xb = x0 + 0.75, x1 - 0.75
         for k in range(n):
             xs = xa + (xb - xa) * k / n
             zs = za + (zb - za) * (k + 1) / n
@@ -450,14 +466,15 @@ def build_fire_escape(p, dc, rp):
         for py in (FE_OUT + 0.05, FE_IN - 0.04):
             dc.quad(B(xa, py, za), B(xb, py, zb), B(xb, py, zb + 0.9), B(xa, py, za + 0.9), "metal")
         e = 0.004
-        rp.quad(B(xa - 0.3, FE_IN, za + e), B(xa - 0.3, FE_OUT, za + e), B(xb, FE_OUT, zb + e), B(xb, FE_IN, zb + e), "dark")
-        rp.quad(B(xb, FE_IN, zb + e), B(xb, FE_OUT, zb + e), B(x1, FE_OUT, zb + e), B(x1, FE_IN, zb + e), "dark")
+        upq(rp, B(x0, FE_IN, za + e), B(x0, FE_OUT, za + e), B(xa, FE_OUT, za + e), B(xa, FE_IN, za + e))
+        upq(rp, B(xa, FE_IN, za + e), B(xa, FE_OUT, za + e), B(xb, FE_OUT, zb + e), B(xb, FE_IN, zb + e))
+        upq(rp, B(xb, FE_IN, zb + e), B(xb, FE_OUT, zb + e), B(x1, FE_OUT, zb + e), B(x1, FE_IN, zb + e))
     # the drop ladder, pulled up under the 1st floor balcony
     for x in (16.5, 17.0):
         pbox(dc, x - 0.03, FE_IN + 0.3, x + 0.03, FE_IN + 0.36, LV[1] - 2.2, LV[1], "metal", split=False)
     for k in range(7):
         pbox(dc, 16.5, FE_IN + 0.31, 17.0, FE_IN + 0.35, LV[1] - 2.1 + k * 0.3, LV[1] - 2.07 + k * 0.3, "metal", split=False)
-    SPOTS["fe_ladder"] = G(16.75, -1.2, 0.0)
+    SPOTS["fe_ladder"] = G(16.75, -1.5, 0.0)
 
 
 def build_facade(p, dc):
@@ -587,7 +604,7 @@ def build_props_g(p, dc):
     pbox(dc, 6.4, 6.08, 7.2, 6.6, z + 1.95, z + 2.0, "metal", split=False)
     for x in (1.0, 1.6, 2.2, 5.4, 6.0):
         chair(dc, x, 10.0, "n", z, "red")
-    pbox(p, 6.8, 9.0, 7.7, 9.6, z, z + 0.95, {"t": "wood", "w": "wood", "n": "wood", "s": "wood", "e": "wood"}, split=False)   # betting slip desk
+    pbox(p, 6.6, 11.0, 7.5, 11.6, z, z + 0.95, {"t": "wood", "w": "wood", "n": "wood", "s": "wood", "e": "wood"}, split=False)   # betting slip desk
     for x in (2.8, 4.6):
         cyl(dc, x, 11.2, z, z + 0.75, 0.06, "chrome", 5, top="dark")
     poster(dc, "y", 0, 9.5, z + 1.2, "poster_a", 1)
@@ -597,8 +614,8 @@ def build_props_g(p, dc):
     spot("clerk", 2.6, 7.15, z, N_)
     SPOTS["punters"] = [[G(1.6, 10.0, z), N_], [G(5.4, 10.0, z), N_]]
     # ---- lobby: mailboxes, porter's booth, rug, plants, broken chandelier
-    pbox(p, 8.0 + IN_T / 2, 7.2, 8.35, 9.4, z + 0.9, z + 2.0, {"e": "mailbox", "t": "brass", "n": "brass", "s": "brass"}, split=False)
-    pbox(p, 10.5, 8.4, 11.85, 10.4, z, z + 1.1, {"t": "wood", "w": "wainscot", "n": "wainscot", "s": "wainscot"}, split=False)
+    pbox(p, 8.0 + IN_T / 2, 6.4, 8.35, 8.6, z + 0.9, z + 2.0, {"e": "mailbox", "t": "brass", "n": "brass", "s": "brass"}, split=False)
+    pbox(p, 10.5, 8.4, 10.85, 10.4, z, z + 1.1, {"t": "wood", "w": "wainscot", "n": "wainscot", "s": "wainscot", "e": "wood"}, split=False)
     pbox(dc, 10.5, 8.4, 10.56, 10.4, z + 1.1, z + 2.0, {"w": "glass", "e": "glass"}, split=False)
     pbox(dc, 10.5, 8.4, 11.85, 10.4, z + 2.0, z + 2.08, "wood", split=False)
     pbox(dc, 9.2, 9.6, 10.7, 11.2, z, z + 0.01, {"t": "rug"}, split=False)
@@ -606,16 +623,16 @@ def build_props_g(p, dc):
     c = B(10.0, 7.5)
     dc.loft([ring((c.x, c.y, zc - 0.9), 0.45, 0.45, 8), ring((c.x, c.y, zc - 0.5), 0.25, 0.25, 8)], "gold", cap_bottom="brass")
     cyl(dc, 10.0, 7.5, zc - 0.5, zc, 0.015, "gold", 3)
-    spot("porter", 11.15, 9.4, z, W_)
+    spot("porter", 11.35, 9.4, z, W_)
     spot("bell_lobby", 12.0 - IN_T / 2, 8.7, z + 2.2, W_)
     # ---- garage: van, stolen car, workbench, tyres, oil drums, fuse box
     car_body(p, 13.0, 1.4, 15.3, 6.6, z, "van", 2.1, 0.9)
     car_body(p, 16.6, 1.4, 18.7, 6.0, z, "car_red", 1.32, 0.45)
     pbox(p, 19.3, 6.6, 19.95, 9.6, z, z + 0.9, {"t": "wood", "w": "wood", "n": "wood", "s": "wood"}, split=False)
     pbox(dc, 19.85, 6.6, 19.95, 9.6, z + 0.9, z + 2.0, {"w": "metal"}, split=False)
-    for (x, y) in [(12.5, 8.8), (12.5, 9.5), (12.5, 10.2)]:
+    for (x, y) in [(19.45, 10.3), (19.45, 11.0), (18.75, 11.4)]:
         cyl(p, x, y, z, z + 0.22, 0.32, "tyre", 8, top="tyre")
-    for (x, y) in [(19.4, 0.6), (19.4, 1.3)]:
+    for (x, y) in [(12.45, 0.6), (12.45, 1.3)]:
         cyl(p, x, y, z, z + 0.9, 0.3, "keg", 8, top="metal")
     pbox(dc, 15.6, 7.2, 16.4, 8.4, z, z + 0.01, {"t": "dark"}, split=False)         # oil stain
     bulb(dc, 15.0, 5.0, zc, 0.6)
@@ -664,8 +681,8 @@ def build_props_1(p, dc):
     for (x, y, f) in [(1.9, 7.7, "s"), (3.3, 7.7, "s"), (1.9, 9.4, "n"), (3.3, 9.4, "n")]:
         chair(dc, x, y, f, z)
     for k in range(3):
-        crate(p, 4.4, 6.4 + k * 0.45, z, 0.42, 0.3 + 0.3 * (k == 0), "crate")
-    cyl(p, 4.5, 11.4, z, z + 0.6, 0.15, "red", 6, top="metal")
+        crate(p, 1.3 + k * 0.45, 11.35, z, 0.42, 0.3 + 0.3 * (k == 0), "crate")
+    cyl(p, 0.5, 11.4, z, z + 0.6, 0.15, "red", 6, top="metal")
     poster(dc, "y", 5, 7.0, z + 1.3, "calendar", -1)
     pbox(dc, 1.2, 8.2, 2.0, 8.8, z + 0.76, z + 0.8, "steel", split=False)       # pans, plates
     lamp_pendant(dc, 2.6, 8.5, zc, 0.6)
@@ -733,8 +750,8 @@ def build_props_2(p, dc):
     for (x, y, f) in [(1.0, 7.2, "e"), (3.0, 7.2, "w"), (2.0, 6.2, "s"), (2.0, 8.2, "n"),
                       (4.2, 9.0, "e"), (6.2, 9.0, "w"), (5.2, 8.0, "s"), (5.2, 10.0, "n")]:
         chair(dc, x, y, f, z, "fabric")
-    pbox(p, 7.2, 5.3, 7.8, 8.3, z, z + 1.05, {"w": "wainscot", "t": "wood", "n": "wood", "s": "wood"}, split=False)
-    bottles_row(dc, 5.5, 8.0, 7.6, z + 1.05, 5, "y")
+    pbox(p, 3.0, 5.2, 5.6, 5.8, z, z + 1.05, {"n": "wainscot", "t": "wood", "w": "wood", "e": "wood"}, split=False)
+    bottles_row(dc, 3.1, 5.5, 5.4, z + 1.05, 5)
     for y in (8.6, 9.4, 10.2):
         pbox(p, 7.3, y, 7.85, y + 0.6, z, z + 1.6, {"w": "slot", "t": "dark", "n": "dark", "s": "dark"}, split=False)
     pbox(p, 4.0, 11.2, 4.7, 11.85, z, z + 1.5, {"n": "jukebox", "t": "dark", "w": "dark", "e": "dark"}, split=False)
@@ -801,12 +818,12 @@ def build_props_3(p, dc):
     pbox(p, 1.6, 5.8, 3.2, 6.8, z + 0.38, z + 0.42, "glass", split=False)
     for x, y in ((1.65, 5.85), (3.1, 5.85), (1.65, 6.7), (3.1, 6.7)):
         pbox(p, x, y, x + 0.05, y + 0.05, z, z + 0.38, "chrome", split=False)
-    cabinet(p, 0.2, 4.15, 2.8, 4.6, z, 0.5, "s")
-    tv_set(dc, 1.5, 4.38, z + 0.5, "s", 0.8)
-    pbox(p, 5.2, 4.15, 7.8, 4.75, z, z + 0.7, "wood", split=False)
-    pbox(p, 5.25, 4.2, 7.75, 4.7, z + 0.7, z + 1.4, {"s": "water", "n": "water", "t": "glass", "w": "water", "e": "water"}, split=False)
-    pbox(p, 6.8, 6.0, 7.8, 8.6, z, z + 1.05, {"w": "leather", "t": "wood", "n": "wood", "s": "wood"}, split=False)
-    bottles_row(dc, 6.1, 8.5, 7.5, z + 1.05, 5, "y")
+    cabinet(p, 3.4, 4.15, 5.6, 4.6, z, 0.5, "s")
+    tv_set(dc, 4.5, 4.38, z + 0.5, "s", 0.8)
+    pbox(p, 1.2, 11.2, 3.8, 11.8, z, z + 0.7, "wood", split=False)
+    pbox(p, 1.25, 11.25, 3.75, 11.75, z + 0.7, z + 1.4, {"s": "water", "n": "water", "t": "glass", "w": "water", "e": "water"}, split=False)
+    pbox(p, 6.8, 8.4, 7.8, 10.8, z, z + 1.05, {"w": "leather", "t": "wood", "n": "wood", "s": "wood"}, split=False)
+    bottles_row(dc, 8.5, 10.7, 7.5, z + 1.05, 5, "y")
     cyl(p, 4.8, 10.6, z, z + 0.3, 0.35, "ext_base", 8, top="ext_base")
     p.blob(tuple(B(4.8, 10.6, z + 0.95)), 0.3, "cream", seed=3, squash=2.2)
     pbox(p, 5.0, 9.5, 6.4, 10.2, z, z + 0.9, {"s": "wood", "t": "wood", "w": "wood", "e": "wood", "n": "wood"}, split=False)
@@ -829,8 +846,8 @@ def build_props_3(p, dc):
     pbox(p, 19.0, 2.6, 19.8, 4.2, z, z + 1.9, {"w": "metal", "t": "dark", "n": "dark", "s": "dark"}, split=False)
     for k in range(3):
         pbox(p, 12.2, 0.2 + k * 0.67, 12.8, 0.85 + k * 0.67, z, z + 1.3, {"e": "metal", "t": "metal", "n": "metal", "s": "metal"}, split=False)
-    cyl(p, 12.8, 5.0, z, z + 0.5, 0.3, "wood", 8, top="gold")
-    p.blob(tuple(B(12.8, 5.0, z + 0.75)), 0.25, "gold", seed=7)
+    cyl(p, 19.3, 5.3, z, z + 0.5, 0.3, "wood", 8, top="gold")
+    p.blob(tuple(B(19.3, 5.3, z + 0.75)), 0.25, "gold", seed=7)
     poster(dc, "x", 6, 15.0, z + 1.3, "photo", -1, 0.8, 0.6)
     poster(dc, "y", 12, 2.2, z + 1.2, "art", 1, 1.4, 1.0)
     lamp_pendant(dc, 15.4, 2.0, zc, 0.7, 0.22)
@@ -839,7 +856,7 @@ def build_props_3(p, dc):
     spot("loot_gunsafe", 18.7, 3.4, z + 0.05)
     spot("loot_ledger", 15.2, 2.3, z + 0.78)
     # ---- terrace: plants, grill, table, chairs
-    for (x, y) in [(12.5, 6.5), (19.5, 6.5), (19.5, 11.5), (12.5, 9.0)]:
+    for (x, y) in [(12.5, 11.5), (19.5, 6.5), (19.5, 11.5), (12.5, 9.4)]:
         plant(p, x, y, z, 1.3)
     pbox(p, 18.2, 8.0, 19.6, 8.9, z, z + 0.9, {"t": "dark", "n": "red", "s": "red", "w": "red", "e": "red"}, split=False)
     table(p, 15.2, 9.3, 1.4, 1.0, 0.74, "cream", z, "chrome")
@@ -853,7 +870,7 @@ def build_props_r(p, dc):
     for x in (2.4, 5.4):
         cyl(p, x, 2.0, z, z + 0.5, 1.2, "metal", 10, top="metal")
         cyl(p, x, 2.0, z + 0.5, z + 2.4, 1.2, "keg", 10, top="metal")
-    pbox(p, 15.0, 0.4, 18.4, 2.4, z, z + 1.8, {"t": "wood", "s": "pigeon", "n": "wood", "w": "wood", "e": "wood"}, split=False)
+    pbox(p, 13.8, 0.4, 17.2, 2.4, z, z + 1.8, {"t": "wood", "s": "pigeon", "n": "wood", "w": "wood", "e": "wood"}, split=False)
     cyl(dc, 13.0, 4.2, z, z + 1.0, 0.04, "metal", 4)
     cyl(dc, 13.0, 4.2, z + 1.0, z + 1.1, 0.5, "cream", 8, top="cream", bottom="metal")
     for y in (4.0, 5.2):
