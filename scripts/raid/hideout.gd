@@ -67,6 +67,18 @@ var arrests := 0
 var kills := 0
 var spotted_ever := false
 var alarm_ever := false
+## For the police report at the end (RaidReport): what this raid took.
+var spotted_times := 0
+var cash_seized := 0
+var ammo_seized := 0
+var evidence_seized: Array[String] = []
+var raid_time := 0.0               # s from first stepping inside to the clear
+var next_lead := ""                # what the ledger gave
+var best_rating := ""              # GHOST > CLEAN > LOUD, saved
+const RATINGS := ["LOUD", "CLEAN", "GHOST"]
+var _spot_cool := 0.0
+var _entered := false
+var _report_due := false
 var player: Node3D
 var active := false
 ## Local boxes: inside `building` is the hideout; inside a `public` box an
@@ -203,8 +215,13 @@ func add_loot(id: String, kind: String, amount: int, pos: Vector3, title := "") 
 		taken[it.id] = true
 		if it.kind in ONCE_KINDS:
 			evidence[it.id] = true
+		match it.kind:
+			"cash", "brick": cash_seized += it.amount
+			"ammo": ammo_seized += 1
+			"ledger": evidence_seized.append(it.title)
 		if it.kind == "ledger" and Leads.me:
 			var said := Leads.me.ledger(hideout_id)
+			next_lead = said
 			get_tree().create_timer(3.5, false).timeout.connect(func():
 				var hud := get_tree().get_first_node_in_group("hud")
 				if hud and hud.has_method("message"):
@@ -272,8 +289,18 @@ func _physics_process(delta: float) -> void:
 	for g in guards + dogs:
 		if is_instance_valid(g):
 			g.set_physics_process(active or alert >= Alert.ALARM)
+	if _report_due and (not active or not player_inside()):
+		_report_due = false               # walked out: the police report
+		var rep := get_tree().get_first_node_in_group("raid_report")
+		if rep:
+			rep.show_report(report())
 	if not active or cleared:
 		return
+	_spot_cool -= delta
+	if not _entered and player_inside():
+		_entered = true
+	if _entered or alert > Alert.CALM:
+		raid_time += delta
 	_player_noise(delta)
 	_check_aim(delta)
 	_tick_alert(delta)
@@ -446,6 +473,9 @@ func raise(level: int) -> void:
 ## A guard saw you for sure.
 func on_spotted(by: Node) -> void:
 	spotted_ever = true
+	if _spot_cool <= 0.0:              # one sighting, however many saw it
+		spotted_times += 1
+	_spot_cool = 12.0
 	raise(Alert.SEARCHING)
 	# the nearest guard who isn't busy fighting runs for a bell
 	for g in guards:
@@ -633,13 +663,36 @@ func _check_cleared() -> void:
 			return
 	cleared = true
 	cleared_day = WorldClock.day
-	var rating := "LOUD" if alarm_ever else ("CLEAN" if spotted_ever else "GHOST")
-	var bonus := arrests * ARREST_BONUS
+	var rating := rating_now()
+	if best_rating == "" or RATINGS.find(rating) > RATINGS.find(best_rating):
+		best_rating = rating
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud and hud.has_method("message"):
-		hud.message("%s CLEARED - %s - %d ARRESTED (+$%d)" % [display_name, rating, arrests, bonus])
+		hud.message("%s CLEARED - %s - WALK OUT FOR THE REPORT" % [display_name, rating])
+	_report_due = true
 	cleared_raid.emit(rating)
 	set_power(true, false)
+
+
+func rating_now() -> String:
+	return "LOUD" if alarm_ever else ("CLEAN" if spotted_ever else "GHOST")
+
+
+## The police report's numbers (scripts/ui/raid_report.gd).
+func report() -> Dictionary:
+	var guns := 0
+	for p in loot_guns:
+		if not is_instance_valid(p) or not p.is_inside_tree():
+			guns += 1
+	var crew := 0
+	for g in guards:
+		if is_instance_valid(g) and not g.civilian:
+			crew += 1
+	return {"name": display_name, "rating": rating_now(), "arrests": arrests, "kills": kills,
+		"crew": crew, "spotted": spotted_times, "alarm": alarm_ever, "reinforced": _waves,
+		"cash": cash_seized, "guns": guns, "ammo": ammo_seized, "evidence": evidence_seized.duplicate(),
+		"bonus": arrests * ARREST_BONUS, "time": raid_time, "lead": next_lead,
+		"day": WorldClock.day, "best": best_rating}
 
 
 # --------------------------------------------------------------- retake
@@ -670,6 +723,14 @@ func retake() -> void:
 	spotted_ever = false
 	arrests = 0
 	kills = 0
+	spotted_times = 0
+	cash_seized = 0
+	ammo_seized = 0
+	evidence_seized.clear()
+	raid_time = 0.0
+	next_lead = ""
+	_entered = false
+	_report_due = false
 	phone_cut = false
 	_reinforce_t = -1.0
 	_waves = 0
@@ -687,6 +748,7 @@ func save_state(cfg: ConfigFile) -> void:
 	cfg.set_value("raids", hideout_id + "_evidence", evidence.keys())
 	cfg.set_value("raids", hideout_id + "_cleared", cleared)
 	cfg.set_value("raids", hideout_id + "_cleared_day", cleared_day)
+	cfg.set_value("raids", hideout_id + "_best", best_rating)
 
 
 func load_state(cfg: ConfigFile) -> void:
@@ -699,6 +761,7 @@ func load_state(cfg: ConfigFile) -> void:
 			evidence[n.id] = true        # saves from before restocking
 		if n is RaidLoot and (taken.has(n.id) or evidence.has(n.id)):
 			n.queue_free()
+	best_rating = str(cfg.get_value("raids", hideout_id + "_best", ""))
 	if cfg.get_value("raids", hideout_id + "_cleared", false):
 		cleared = true
 		cleared_day = int(cfg.get_value("raids", hideout_id + "_cleared_day", WorldClock.day))

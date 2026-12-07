@@ -686,6 +686,7 @@ func _add_hud() -> void:
 	map.player = _player
 	map.pause_menu = _pause
 	map_layer.add_child(map)
+	map_layer.add_child(RaidReport.new())   # the police report after a raid
 
 
 ## Downtown's places on the city map (the harbor adds its own).
