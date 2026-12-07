@@ -140,6 +140,8 @@ var _halos: Array[MeshInstance3D] = []   # head l, head r, tail l, tail r, (reve
 var _halo_mats: Array[ShaderMaterial] = []
 var _engine: AudioStreamPlayer3D
 var _skid: AudioStreamPlayer3D
+var _marking := false
+var _tyre_smoke: CPUParticles3D
 var _engine_load: AudioStreamPlayer3D
 var _road: AudioStreamPlayer3D
 var _rpm := 0.0
@@ -786,6 +788,7 @@ func _physics_process(delta: float) -> void:
 	_stick_to_ground(delta)
 	_update_body(delta, v_s)
 	_update_wheels(delta)
+	_update_marks(input.y, handbrake, v_f, v_s)
 	_update_sound(delta, input.y, absf(v_s))
 
 
@@ -861,6 +864,89 @@ func _update_wheels(delta: float) -> void:
 	for i in _wheels.size():
 		var steer := _steer if i < 2 else 0.0
 		_wheels[i].basis = Basis(Vector3.UP, steer) * roll
+
+
+## Rubber on the road (SkidMarks) and tyre smoke: rear tyres mark in a
+## slide, under the handbrake and when spinning up from a standstill; all
+## four under hard braking at speed, the fronts too in a big slide.
+func _update_marks(throttle: float, handbrake: bool, v_f: float, v_s: float) -> void:
+	var slide := absf(v_s)
+	var fast := absf(v_f)
+	var rear := clampf((slide - 1.6) / 4.0, 0.0, 1.0)
+	var front := clampf((slide - 3.5) / 5.0, 0.0, 1.0) * 0.7
+	if handbrake and fast > 3.0:
+		rear = maxf(rear, clampf(fast / 14.0, 0.35, 0.9))
+	if _braking and v_f > 7.0 and throttle < -0.9 and (driver != null or autopilot is RaceDriver):
+		var lock := clampf((v_f - 7.0) / 12.0, 0.2, 0.65)
+		rear = maxf(rear, lock)
+		front = maxf(front, lock)
+	if throttle > 0.9 and v_f > 0.3 and v_f < 6.0 and engine_on and _engine_accel > 11.0:
+		rear = maxf(rear, 0.55 * (1.0 - v_f / 6.0))          # the strong cars spin up
+	if wrecked or exploded:
+		rear = 0.0
+		front = 0.0
+	if rear <= 0.02 and front <= 0.02 and _marking == false:
+		_smoke_tyres(0.0)
+		return
+	_marking = rear > 0.02 or front > 0.02
+	var marks := SkidMarks.get_for(get_tree())
+	var dir := velocity.normalized() if velocity.length_squared() > 0.25 else global_basis.z
+	for i in _wheels.size():
+		var w: Node3D = _wheels[i]
+		var p := w.global_position
+		p.y = global_position.y
+		marks.mark("%d:%d" % [get_instance_id(), i], p, dir, front if i < 2 else rear)
+	_smoke_tyres(rear)
+
+
+func _smoke_tyres(k: float) -> void:
+	if _tyre_smoke == null:
+		if k < 0.45:
+			return
+		_tyre_smoke = CPUParticles3D.new()
+		_tyre_smoke.amount = 24
+		_tyre_smoke.lifetime = 1.4
+		_tyre_smoke.local_coords = false
+		_tyre_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		_tyre_smoke.emission_box_extents = Vector3(0.8, 0.05, 0.2)
+		_tyre_smoke.direction = Vector3(0, 1, 0)
+		_tyre_smoke.spread = 40.0
+		_tyre_smoke.initial_velocity_min = 0.4
+		_tyre_smoke.initial_velocity_max = 1.2
+		_tyre_smoke.gravity = Vector3(0, 0.3, 0)
+		_tyre_smoke.scale_amount_min = 0.6
+		_tyre_smoke.scale_amount_max = 1.4
+		var curve := Curve.new()
+		curve.add_point(Vector2(0, 0.4))
+		curve.add_point(Vector2(1, 1.6))
+		_tyre_smoke.scale_amount_curve = curve
+		var grad := Gradient.new()
+		grad.set_color(0, Color(0.8, 0.8, 0.8, 0.35))
+		grad.set_color(1, Color(0.8, 0.8, 0.8, 0.0))
+		_tyre_smoke.color_ramp = grad
+		var q := QuadMesh.new()
+		q.size = Vector2(0.9, 0.9)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.vertex_color_use_as_albedo = true
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		var puff := GradientTexture2D.new()       # soft round puff, not a square
+		puff.fill = GradientTexture2D.FILL_RADIAL
+		puff.fill_from = Vector2(0.5, 0.5)
+		puff.fill_to = Vector2(1.0, 0.5)
+		puff.width = 32
+		puff.height = 32
+		var pg := Gradient.new()
+		pg.set_color(0, Color(1, 1, 1, 1))
+		pg.set_color(1, Color(1, 1, 1, 0))
+		puff.gradient = pg
+		m.albedo_texture = puff
+		q.material = m
+		_tyre_smoke.mesh = q
+		_tyre_smoke.position = Vector3(0, 0.3, -WHEELBASE * 0.5)
+		add_child(_tyre_smoke)
+	_tyre_smoke.emitting = k >= 0.45
 
 
 ## Three fake gears so the engine note climbs and drops while accelerating.
