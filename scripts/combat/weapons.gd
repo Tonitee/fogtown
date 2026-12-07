@@ -2,14 +2,17 @@ class_name Weapons
 ## Weapon stats. Spread is the half-angle of the shot cone in degrees.
 ## All numbers are first guesses for the prototype and meant to be tuned.
 ##
-## The player carries four things, picked on the weapon wheel
-## (scripts/ui/weapon_wheel.gd): two guns, bare fists and a healing item.
+## The player carries five things, picked on the weapon wheel
+## (scripts/ui/weapon_wheel.gd): three guns (one handgun in the hip
+## holster, two long guns slung on the back, Antonio 2026-12-07), bare
+## fists and a healing item. "class" says which gun slots a gun fits.
 ## "reload" picks the reload animation: "mag" swaps a magazine in the grip,
 ## "shell" loads rounds one at a time and can be cut short by firing.
 
 const PISTOL := {
 	"id": "pistol",
 	"name": "PISTOL",
+	"class": "handgun",
 	"damage": 24.0,
 	"pellets": 1,
 	"cooldown": 0.16,      # seconds between shots
@@ -28,6 +31,7 @@ const PISTOL := {
 
 const SHOTGUN := {
 	"id": "shotgun",
+	"class": "long",
 	"name": "SHOTGUN",
 	"damage": 11.0,        # per pellet
 	"pellets": 8,
@@ -49,6 +53,7 @@ const SHOTGUN := {
 ## sprays from the hip.
 const SMG := {
 	"id": "smg",
+	"class": "long",
 	"name": "SMG",
 	"damage": 13.0,
 	"pellets": 1,
@@ -71,6 +76,7 @@ const SMG := {
 ## is not.
 const SNIPER := {
 	"id": "sniper",
+	"class": "long",
 	"name": "SNIPER",
 	"damage": 95.0,
 	"pellets": 1,
@@ -124,11 +130,24 @@ const MEDKIT := {
 const GUNS := [PISTOL, SHOTGUN, SMG, SNIPER]
 const BY_ID := {"pistol": PISTOL, "shotgun": SHOTGUN, "smg": SMG, "sniper": SNIPER}
 
-## Wheel / loadout order (keys 1-4): top, right, bottom, left of the wheel.
-const SLOT_GUN1 := 0
-const SLOT_GUN2 := 1
-const SLOT_HEAL := 2
-const SLOT_FISTS := 3
+## Loadout order (keys 1-5, clockwise round the wheel from the top):
+## the handgun on the hip, the two long guns on the back, medkit, fists.
+const SLOT_HANDGUN := 0
+const SLOT_LONG1 := 1
+const SLOT_LONG2 := 2
+const SLOT_HEAL := 3
+const SLOT_FISTS := 4
+const SLOT_COUNT := 5
+const GUN_SLOTS := [SLOT_HANDGUN, SLOT_LONG1, SLOT_LONG2]
+const SLOT_TITLE := {SLOT_HANDGUN: "HIP", SLOT_LONG1: "BACK", SLOT_LONG2: "BACK"}
+
+
+## The gun slots this gun can go in (a pistol in the holster, anything
+## bigger on a sling).
+static func slots_for(id: String) -> Array:
+	if not BY_ID.has(id):
+		return []
+	return [SLOT_HANDGUN] if BY_ID[id].get("class", "long") == "handgun" else [SLOT_LONG1, SLOT_LONG2]
 
 
 static func is_gun(data: Dictionary) -> bool:

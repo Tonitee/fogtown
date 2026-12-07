@@ -36,7 +36,9 @@ func _to_skel(v: Vector3) -> Vector3:
 	return Vector3(-v.x, v.y, v.z)
 
 
-func _solve(sk: Skeleton3D, side: String, target: Vector3, pole: Vector3, hand_dir: Vector3) -> void:
+## hand_up (optional): which way the back of the hand (the top of a held gun,
+## hand +Z) should face, blended in by up_w; else the roll falls out of the swing.
+func _solve(sk: Skeleton3D, side: String, target: Vector3, pole: Vector3, hand_dir: Vector3, hand_up := Vector3.ZERO, up_w := 0.0) -> void:
 	var ua: int = _ids["upper_arm." + side]
 	var fa: int = _ids["forearm." + side]
 	var hand: int = _ids["hand." + side]
@@ -72,4 +74,12 @@ func _solve(sk: Skeleton3D, side: String, target: Vector3, pole: Vector3, hand_d
 	# Bend the wrist so the hand (and whatever it holds) points along hand_dir.
 	var hand_g := fa_new * hand_rest
 	var hand_new := Basis(Quaternion(hand_g.y.normalized(), hand_dir.normalized())) * hand_g
+	if up_w > 0.0 and hand_up != Vector3.ZERO:
+		# roll about the fingers' axis so the back of the hand faces hand_up
+		var y := hand_new.y.normalized()
+		var want := (hand_up - y * hand_up.dot(y))
+		if want.length() > 0.001:
+			var z := hand_new.z.normalized()
+			var ang := z.signed_angle_to(want.normalized(), y)
+			hand_new = Basis(y, ang * clampf(up_w, 0.0, 1.0)) * hand_new
 	sk.set_bone_pose_rotation(hand, (fa_new.inverse() * hand_new).get_rotation_quaternion())

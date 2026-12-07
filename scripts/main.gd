@@ -83,6 +83,7 @@ func _setup_input() -> void:
 		"weapon_2": [KEY_2],
 		"weapon_3": [KEY_3],
 		"weapon_4": [KEY_4],
+		"weapon_5": [KEY_5],
 		"weapon_wheel": [KEY_Q],
 	}
 	for action in bindings:

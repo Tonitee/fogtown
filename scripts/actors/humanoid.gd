@@ -8,7 +8,7 @@ const PSX_TEXTURED := preload("res://shaders/psx_textured.gdshader")
 const PSX := preload("res://shaders/psx.gdshader")
 
 
-## Returns {root, anim, skeleton, carry, arms, reload_arms, flinch, material, hand_r, hand_l, head}.
+## Returns {root, anim, skeleton, carry, holster, arms, reload_arms, flinch, material, hand_r, hand_l, head}.
 ## `scene` swaps in another body built on the same skeleton and animations
 ## (e.g. models/gangster/gangster.glb from tools/hero/build_gangster.py).
 static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SCENE) -> Dictionary:
@@ -37,6 +37,11 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	var carry := CarryArms.new()
 	carry.influence = 0.0
 	sk.add_child(carry)
+	# Drawing / holstering a gun takes over the arms from the carry pose.
+	var holster := HolsterArms.new()
+	holster.influence = 0.0
+	holster.carry = carry
+	sk.add_child(holster)
 	var arms := AimArms.new()
 	arms.influence = 0.0
 	sk.add_child(arms)
@@ -59,7 +64,7 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	head.bone_name = "head"
 	sk.add_child(head)
 
-	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "reload_arms": reload_arms, "flinch": flinch, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
+	return {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "holster": holster, "reload_arms": reload_arms, "flinch": flinch, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
 
 
 ## Aiming footwork, one clip per 45 degrees of travel, counter-clockwise from

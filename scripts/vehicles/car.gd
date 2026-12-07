@@ -437,14 +437,14 @@ func menu_title() -> String:
 	return "TRUNK · %d/%d" % [trunk.size(), TRUNK_SLOTS]
 
 
-## Rows: take each thing in the trunk, then put in either gun you carry.
+## Rows: take each thing in the trunk, then put in any gun you carry.
 func _trunk_rows() -> Array:
 	var rows := []
 	for i in trunk.size():
 		rows.append({"do": "take", "i": i})
 	var p := _menu_player
 	if p and trunk.size() < TRUNK_SLOTS:
-		for s in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
+		for s in Weapons.GUN_SLOTS:
 			if p.slot_is_gun(s):
 				rows.append({"do": "put_gun", "slot": s})
 	return rows
@@ -460,7 +460,7 @@ func menu_entries() -> Array:
 		else:
 			var slot: Dictionary = _menu_player.weapons[r.slot]
 			out.append({"key": str(k + 1), "name": "PUT IN " + String(slot.data.name).to_upper(),
-				"detail": "from your gun slot %d" % (r.slot + 1), "status": " ", "price": 0, "affordable": true})
+				"detail": "from your " + ("holster" if r.slot == Weapons.SLOT_HANDGUN else "back"), "status": " ", "price": 0, "affordable": true})
 	if out.is_empty():
 		out.append({"key": "", "name": "EMPTY", "detail": "hold something and press E at the trunk to put it in", "status": " ", "price": 0, "affordable": false})
 	return out
@@ -512,7 +512,7 @@ func menu_pick(index: int) -> void:
 		if _take_gun(p, e):
 			trunk.remove_at(r.i)
 		elif hud:
-			hud.message("NO FREE GUN SLOT")
+			hud.message("HOLSTER FULL" if Weapons.slots_for(e.id).has(Weapons.SLOT_HANDGUN) else "BOTH SLINGS FULL")
 
 
 ## A gun out of the trunk: the same kind as one you carry gives you its
@@ -524,11 +524,11 @@ func _take_gun(p: Node3D, e: Dictionary) -> bool:
 		slot.reserve = mini(slot.data.max_reserve, slot.reserve + int(e.mag) + int(e.reserve))
 		Sfx.play(self, "pickup")
 		return true
-	for s in [Weapons.SLOT_GUN1, Weapons.SLOT_GUN2]:
-		if not p.slot_is_gun(s):
-			p.give_gun(s, e.id, int(e.mag), int(e.reserve))
-			Sfx.play(self, "pickup")
-			return true
+	var s: int = p.free_slot_for(e.id)
+	if s >= 0:
+		p.give_gun(s, e.id, int(e.mag), int(e.reserve))
+		Sfx.play(self, "pickup")
+		return true
 	return false
 
 
