@@ -257,25 +257,55 @@ def tee():
 
 
 def tank():
-    """Tank top: ribbed cotton, scoop neck, straps over bare shoulders."""
+    """Tank top (after Antonio's reference): ribbed cotton, a deep U scoop in
+    front and a shallower one behind, straps over the middle of the
+    trapezius, and deep curved armholes that leave the deltoid and the side
+    of the chest bare. Ring vertices next to an edge are snapped onto it so
+    the neckline and armholes are smooth curves, not stair steps."""
     H.part("wear_tank")
-
-    def straps(phi, z0, z1):
-        if z0 < 1.30:
-            return None
-        sn, front = abs(math.sin(phi)), math.cos(phi) < 0
-        if 0.40 < sn < 0.70:
-            return None                      # strap
-        if sn >= 0.70:
-            return "skin" if z0 >= 1.33 else None    # deep armhole: the deltoid and side of the chest bare
-        if front:                                    # scoop neck, deepest in the middle
-            return "skin" if z0 >= (1.33 if sn < 0.25 else 1.37) else None
-        return "skin" if z0 >= (1.37 if sn < 0.25 else 1.40) else None
-    torso("tank", [
+    zs_up = [1.27 + 0.015 * i for i in range(11)] + [1.42]          # 1.27 .. 1.42, even steps
+    w = lambda z: 0.207 + 0.013 * min(1.0, (z - 1.27) / 0.11)       # noqa: E731
+    d = lambda z: 0.141 - 0.018 * max(0.0, (z - 1.36) / 0.06)       # noqa: E731
+    cyf = lambda z: -0.008 + 0.008 * max(0.0, (z - 1.30) / 0.12)    # noqa: E731
+    rings = [
         (0.83, 0.192, 0.132), (0.90, 0.190, 0.130), (1.0, 0.188, 0.130), (1.1, 0.190, 0.132, -0.002),
-        (1.2, 0.196, 0.137, -0.004), (1.27, 0.207, 0.141, -0.008), (1.33, 0.212, 0.141, -0.009),
-        (1.37, 0.220, 0.137, -0.006), (1.40, 0.220, 0.126, -0.003),
-    ] + shoulder_rings(-0.002), sides=16, bandfun=straps, cap="skin")
+        (1.2, 0.196, 0.137, -0.004),
+    ] + [(z, w(z), d(z), cyf(z)) for z in zs_up] + shoulder_rings(-0.002)
+    S_IN, S_OUT = math.sin(math.radians(22.5)), math.sin(math.radians(33.75))   # strap = one column
+
+    def edge(phi):
+        """Height of the cut edge at this angle (None inside the strap)."""
+        sn, front = abs(math.sin(phi)), math.cos(phi) < 0
+        if sn > S_OUT + 1e-6:                                        # armhole
+            k = (1 - sn) / (1 - S_OUT)
+            return 1.30 + 0.10 * k ** 1.5
+        if sn < S_IN - 1e-6:                                         # neckline
+            u = sn / S_IN
+            return (1.342 + 0.078 * u ** 2.5) if front else (1.395 + 0.035 * u ** 2.5)
+        return None
+
+    full_z = [rings[0][0] + 0.045, rings[0][0]] + [r[0] for r in rings]
+    LO, RZ, HI = 1.27, 1.36, 1.43      # rings in LO..HI are re-spaced per column so ring RZ lies on the edge
+
+    def col_edge(phi):
+        zb = edge(phi)
+        if zb is None:      # strap border vertices take the cut edge beside them
+            zb = min([e for e in (edge(phi - 0.02), edge(phi + 0.02)) if e is not None] or [RZ])
+        return min(zb, HI - 0.012)
+
+    def snap(phi, ri):
+        z = full_z[ri]
+        if z <= LO or z >= HI:
+            return 0.0
+        zb = col_edge(phi)
+        nz = LO + (z - LO) / (RZ - LO) * (zb - LO) if z <= RZ else zb + (z - RZ) / (HI - RZ) * (HI - zb)
+        return nz - z
+
+    def cut(phi, z0, z1):
+        if edge(phi) is None or z0 < RZ - 1e-6:
+            return None
+        return "skin"
+    torso("tank", rings, sides=32, bandfun=cut, cap="skin", zfun=snap)
     for side in ("L", "R"):
         bare_arm(side, upper_from=0.0)
 
