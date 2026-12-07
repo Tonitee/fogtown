@@ -716,9 +716,14 @@ def build_cellar(pr, dc, cut):
 
 def build_ramp():
     p = Part("hideout_ramp", HIDEOUT, HIDEOUT_SIZE)
-    a0, a1 = B(10.05, 4.0, FLOOR), B(11.95, 4.0, FLOOR)
-    b0, b1 = B(10.05, 1.0, C0), B(11.95, 1.0, C0)
+    # The ramp reaches the floor a little before the top step and runs on
+    # flat over the corridor slab's edge: that edge stands a few cm into
+    # the stairwell, and a lip on a 42-degree slope stops the player dead.
+    a0, a1 = B(10.05, 3.9, FLOOR + 0.004), B(11.95, 3.9, FLOOR + 0.004)
+    b0, b1 = B(10.05, 0.85, C0), B(11.95, 0.85, C0)
+    c0, c1 = B(10.05, 4.3, FLOOR + 0.004), B(11.95, 4.3, FLOOR + 0.004)
     p.quad(b1, b0, a0, a1, "dark")   # faces up
+    p.quad(a1, a0, c0, c1, "dark")
     return p
 
 
