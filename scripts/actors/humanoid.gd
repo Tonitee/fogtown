@@ -26,7 +26,7 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 	var wear := Wardrobe.prepare(hero, mat)
 
 	var anim: AnimationPlayer = hero.find_child("AnimationPlayer", true, false)
-	for anim_name in ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit", "sit", "sit_bar", "fish", "bike", "walk_slow"] + STRAFE_CLIPS:
+	for anim_name in ["idle", "walk", "jog", "run", "walk_armed", "jog_armed", "run_armed", "crouch_idle", "crouch_walk", "fall", "car_sit", "sit", "sit_bar", "fish", "bike", "walk_slow", "drag"] + STRAFE_CLIPS:
 		if anim.has_animation(anim_name):
 			anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	anim.play("idle")
@@ -200,8 +200,31 @@ static func add_gun(hand: Node3D, kind: String) -> Node3D:
 			_box(gun, Vector3(0.035, 0.05, 0.1), Vector3(0, 0.01, 0.0), Color(0.2, 0.15, 0.1))  # grip
 			_part(_box(gun, Vector3(0.03, 0.04, 0.03), Vector3(0, 0.01, -0.06), Color(0.3, 0.3, 0.32)), "Mag")  # base plate
 			muzzle.position = Vector3(0, 0.21, 0.04)
+			if kind == "pistol":
+				# the suppressor (police tools): a matte tube screwed on the
+				# muzzle, hidden until fitted (set_suppressor)
+				var sup := Node3D.new()
+				sup.name = "Suppressor"
+				sup.visible = false
+				gun.add_child(sup)
+				_box(sup, Vector3(0.034, 0.15, 0.034), Vector3(0, 0.285, 0.04), Color(0.07, 0.07, 0.075))
+				_box(sup, Vector3(0.038, 0.012, 0.038), Vector3(0, 0.216, 0.04), Color(0.16, 0.16, 0.17))   # thread collar
+				_box(sup, Vector3(0.038, 0.01, 0.038), Vector3(0, 0.356, 0.04), Color(0.12, 0.12, 0.13))    # end cap
+				muzzle.set_meta("base", muzzle.position)
 	gun.add_child(muzzle)
 	return muzzle
+
+
+## Shows or hides the pistol's suppressor on a gun built by add_gun and
+## moves its muzzle to the end of it.
+static func set_suppressor(gun: Node3D, on: bool) -> void:
+	var sup := gun.get_node_or_null("Suppressor") as Node3D
+	if sup == null:
+		return
+	sup.visible = on
+	for c in gun.get_children():
+		if c is Marker3D and c.has_meta("base"):
+			c.position = c.get_meta("base") + (Vector3(0, 0.15, 0) if on else Vector3.ZERO)
 
 
 static func _part(n: Node3D, part_name: String) -> void:

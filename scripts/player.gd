@@ -115,6 +115,22 @@ var _mounts := {}
 var _holster: HolsterArms
 var reload_left := 0.0           # > 0 while reloading
 var reload_total := 1.0          # length of the current reload (HUD bar)
+## The pistol's suppressor (police tools): bought at the police post, V puts
+## it on or takes it off. Quiet shots (guards hear them only close by), a
+## little less punch. Saved.
+## Dragging a body (police tools): E on a dead or cuffed gang member. You
+## walk backwards at a slow walk, bent over with both hands on his collar;
+## E again lets go. No gun in hand while you drag.
+var dragging: Node3D = null
+var _drag_off := Vector3.ZERO     # his collar, in his own frame
+var _drag_slot := -1
+var _drag_sound := 0.0
+const DRAG_SPEED := 0.85          # m/s (guess)
+const DRAG_ANIM_SPEED := 0.5      # m/s the drag clip covers at speed 1
+var has_suppressor := false
+var suppressed := false
+var last_shot_quiet := false      # for whoever hears weapon_fired
+const SUPPRESSED_DAMAGE := 0.8    # guess
 var spread_deg := 0.0            # current shot cone, read by the HUD
 ## Hook for life-sim needs (e.g. hunger makes aim shakier). 0 = steady.
 var aim_shake := 0.0
@@ -250,6 +266,10 @@ func _ready() -> void:
 	_reload_anim.finished.connect(func(): reload_left = 0.0)
 	_reload_anim.struck.connect(_on_punch_lands)
 	_reload_anim.used_item.connect(_on_medkit_used)
+	_reload_anim.released.connect(_on_bottle_released)
+	_reload_anim.suppressor_turned.connect(func():
+		suppressed = not suppressed
+		_apply_suppressor())
 	_select(0, true)
 	hands = FoodHands.new()
 	add_child(hands)
@@ -393,18 +413,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		_spring.rotation.x = clamp(_spring.rotation.x - dy * sens, deg_to_rad(-70), deg_to_rad(40))
 	elif WeaponWheel.open:
 		pass                     # the wheel takes the mouse and number keys while it's up
+	elif event.is_action_pressed("interact") and dragging:
+		stop_drag()
 	elif event.is_action_pressed("interact"):
 		if interact_target and is_instance_valid(interact_target):
 			interact_target.interact(self)
 	elif event.is_action_pressed("drop_item"):
 		if hands.holding():
 			hands.drop()
+		elif weapon().data.get("id", "") == "fists":
+			throw_bottle()
 		else:
 			drop_gun()
 	elif hands.holding():
 		pass                     # gun is put away while your hand is full
 	elif event.is_action_pressed("reload"):
 		_start_reload()
+	elif event.is_action_pressed("suppressor"):
+		toggle_suppressor()
 	elif event.is_action_pressed("weapon_1"):
 		select_slot(0)
 	elif event.is_action_pressed("weapon_2"):
@@ -459,6 +485,8 @@ func _physics_process(delta: float) -> void:
 	var speed := AIM_SPEED if aiming else (RUN_SPEED * Stats.mult("agility", 0.08) if running else pace)
 	if crouching:
 		speed = minf(speed, CROUCH_SPEED)
+	if dragging:
+		speed = DRAG_SPEED
 	if _land_hard and _land_t > 0.2:
 		speed *= 0.4                 # a heavy landing costs a moment
 
@@ -494,6 +522,7 @@ func _physics_process(delta: float) -> void:
 
 	var was_at := global_position
 	move_and_slide()
+	_drag_tick(delta)
 	_post_move(delta)
 	_track_moves(global_position - was_at, running)
 	_update_camera(delta)
@@ -553,6 +582,42 @@ func _enemies_engaged() -> bool:
 	return false
 
 
+## Peek and lean (police tools): aiming while crouched behind cover with an
+## edge beside you, you lean out past it (the camera too) to look and shoot
+## without stepping out. Which side: the one that's clear.
+const LEAN_CAM := 0.3             # m the camera moves out
+const LEAN_SHIFT := 0.25          # m the body slides out past the edge
+const LEAN_ROLL := 0.38           # rad the trunk tips over
+var _peek := 0.0                  # -1 left .. 1 right
+
+
+func _update_lean(delta: float) -> void:
+	var want := 0.0
+	var right := Vector3.ZERO
+	if crouching and aim_t > 0.5 and vehicle == null and not dead and not dragging:
+		var fwd := -_pivot.global_basis.z
+		fwd.y = 0.0
+		fwd = fwd.normalized()
+		right = fwd.cross(Vector3.UP)
+		var space := get_world_3d().direct_space_state
+		var at := global_position + Vector3(0, 0.95, 0)
+		var blocked := func(off: float) -> bool:
+			var from: Vector3 = at + right * off
+			var q := PhysicsRayQueryParameters3D.create(from, from + fwd * 1.0, Layers.WORLD, [get_rid()])
+			return not space.intersect_ray(q).is_empty()
+		if blocked.call(0.0):
+			if not blocked.call(0.65):
+				want = 1.0
+			elif not blocked.call(-0.65):
+				want = -1.0
+	_peek = move_toward(_peek, want, delta * 3.5)
+	if right == Vector3.ZERO:
+		right = (-_pivot.global_basis.z).cross(Vector3.UP).normalized()
+	_visual.position = right * (_peek * LEAN_SHIFT)
+	if not _reload_anim.active:
+		(_body.flinch as HitFlinch).drive.z = -_peek * LEAN_ROLL
+
+
 func _update_camera(delta: float) -> void:
 	_cam_h = lerpf(_cam_h, CAM_HEIGHT.y if crouching else CAM_HEIGHT.x, minf(1.0, delta * 10.0))
 	_pivot.global_position = global_position + Vector3(0, _cam_h, 0)
@@ -564,6 +629,8 @@ func _update_camera(delta: float) -> void:
 	var w: Dictionary = weapon().data
 	_spring.spring_length = lerpf(far, w.get("aim_distance", CAM_DISTANCE.y), e)
 	_spring.position.x = lerpf(side, w.get("aim_shoulder", CAM_SHOULDER.y), e)
+	_update_lean(delta)
+	_spring.position.x += _peek * LEAN_CAM
 	_cam.fov = lerpf(CAM_FOV.x, w.get("aim_fov", CAM_FOV.y), e)
 	# Looking down a scope: the camera goes to the eye, so hide the body
 	# (the HUD draws the scope ring instead).
@@ -812,6 +879,124 @@ func _start_reload() -> void:
 	reload_left = reload_total
 
 
+## G with empty hands: lob an empty bottle where you're looking, to pull a
+## guard over to the smash (police tools: distraction). Always a bottle in
+## the jacket (guess: no stock to keep).
+const THROW_RANGE := 20.0
+const THROW_COOLDOWN := 2.0
+
+func throw_bottle() -> void:
+	if dead or vehicle != null or _cooldown > 0.0 or _swap_busy() or _reload_anim.active or still:
+		return
+	_cooldown = THROW_COOLDOWN
+	_visual.rotation.y = _pivot.rotation.y
+	_update_aim_point()
+	_reload_anim.start("throw", null)
+
+
+func _on_bottle_released() -> void:
+	var hand: Node3D = _body.hand_r
+	var from := hand.global_position + Vector3(0, 0.05, 0)
+	var to := _aim_point
+	var flat := Vector3(to.x - from.x, 0, to.z - from.z)
+	if flat.length() > THROW_RANGE:
+		to = from + flat.normalized() * THROW_RANGE + Vector3(0, to.y - from.y, 0)
+		flat = Vector3(to.x - from.x, 0, to.z - from.z)
+	var t := clampf(flat.length() / 11.0, 0.3, 1.5)          # flight time
+	var g := Vector3(0, -ProjectSettings.get_setting("physics/3d/default_gravity", 9.8), 0)
+	var v := (to - from - 0.5 * g * t * t) / t
+	ThrownBottle.throw(self, from, v)
+	Stats.count("throws")
+
+
+func start_drag(body: Node3D) -> void:
+	if dragging or dead or vehicle != null or _reload_anim.active or _swap_busy():
+		return
+	dragging = body
+	body.set("dragged", true)
+	body.set_physics_process(false)
+	if body is PhysicsBody3D:
+		add_collision_exception_with(body)
+		(body as PhysicsBody3D).add_collision_exception_with(self)
+	var grab: Vector3 = body.grab_point()
+	_drag_off = body.to_local(grab)
+	_drag_off.y = 0.0
+	_drag_slot = current if current != Weapons.SLOT_FISTS else -1
+	_select(Weapons.SLOT_FISTS, true)
+	if crouching:
+		_set_crouch(false)
+	_cancel_reload()
+	Sfx.play(self, "body_drag", null, -8.0)
+	_drag_sound = 1.2
+
+
+func stop_drag() -> void:
+	if dragging == null:
+		return
+	var body := dragging
+	dragging = null
+	if is_instance_valid(body):
+		body.set("dragged", false)
+		if body is PhysicsBody3D:
+			remove_collision_exception_with(body)
+			(body as PhysicsBody3D).remove_collision_exception_with(self)
+	_anim.speed_scale = 1.0
+	_anim.play("idle", 0.3)
+	if _drag_slot >= 0 and slot_usable(_drag_slot):
+		select_slot(_drag_slot)
+	_drag_slot = -1
+
+
+## Keeps him at your hands: his collar just in front of you, his body
+## trailing away, sliding along the floor.
+func _drag_tick(delta: float) -> void:
+	if dragging == null:
+		return
+	if not is_instance_valid(dragging) or dead or vehicle != null:
+		stop_drag()
+		return
+	var body := dragging
+	var hold := global_position - _visual.global_basis.z * 0.62
+	# face him: turn toward his body while you walk backwards
+	var to := body.global_position - global_position
+	to.y = 0.0
+	if to.length() > 0.2:
+		_visual.rotation.y = atan2(-to.x, -to.z)
+	var away := hold - global_position
+	away.y = 0.0
+	away = away.normalized()                     # from you to him
+	var yaw := atan2(-away.x, -away.z) - atan2(_drag_off.x, _drag_off.z)
+	body.rotation.y = lerp_angle(body.rotation.y, yaw, minf(1.0, delta * 3.0))
+	var off := _drag_off.rotated(Vector3.UP, body.rotation.y)
+	body.global_position = Vector3(hold.x - off.x, global_position.y, hold.z - off.z)
+	var moving := Vector2(velocity.x, velocity.z).length() > 0.1
+	_drag_sound -= delta
+	if moving and _drag_sound <= 0.0:
+		Sfx.play(self, "body_drag", body.global_position, -8.0)
+		_drag_sound = 1.7
+
+
+## V: screw the suppressor on or off the pistol in your hand.
+func toggle_suppressor() -> void:
+	if not has_suppressor:
+		_hud_message("NO SUPPRESSOR - THE POLICE POST HAS ONE")
+		return
+	if dead or vehicle != null or _reload_anim.active or _swap_busy() or weapon().data.get("id", "") != "pistol" or _hand != current:
+		return
+	_reload_anim.start("suppressor_off" if suppressed else "suppressor_on", _guns["pistol"])
+	reload_total = _reload_anim.total
+	reload_left = reload_total
+
+
+## Shows the suppressor on the pistol in hand and on its holster copy.
+func _apply_suppressor() -> void:
+	Humanoid.set_suppressor(_guns["pistol"], suppressed)
+	for mount in _mounts:
+		var g: Node3D = _mounts[mount].guns.get("pistol")
+		if g:
+			Humanoid.set_suppressor(g, suppressed)
+
+
 func _cancel_reload() -> void:
 	if _reload_anim:
 		_reload_anim.cancel()
@@ -924,6 +1109,8 @@ func _on_aim_button(pressed: bool) -> void:
 
 ## Returns true when the click was used (fired, or clicked empty).
 func _try_fire() -> bool:
+	if dragging:
+		return false
 	match weapon().data.id:
 		"fists":
 			return _punch()
@@ -953,6 +1140,7 @@ func _try_fire() -> bool:
 	var origin := _cam.global_position
 	var basis := _cam.global_basis
 	var muzzle: Vector3 = _muzzles[w.id].global_position
+	var quiet: bool = suppressed and w.id == "pistol"
 	var any_hit := false
 	var killed := false
 	var headshot := false
@@ -967,7 +1155,7 @@ func _try_fire() -> bool:
 			continue
 		var target: Object = hit.collider
 		if target.has_method("apply_damage"):
-			var result: Dictionary = target.apply_damage(w.damage, {
+			var result: Dictionary = target.apply_damage(w.damage * (SUPPRESSED_DAMAGE if quiet else 1.0), {
 				"position": hit.position, "normal": hit.normal, "direction": dir, "source": self,
 			})
 			if result.get("hit", false):
@@ -977,8 +1165,11 @@ func _try_fire() -> bool:
 		else:
 			Fx.impact(self, hit.position, hit.normal, "dust")
 
-	Fx.muzzle_flash(self, muzzle, (_aim_point - muzzle).normalized(), w.id == "shotgun" or w.id == "sniper")
-	Sfx.gun(self, w.sound, global_position + Vector3(0, 1.4, 0), -2.0)
+	if quiet:
+		Sfx.play(self, "pistol_suppressed", muzzle, -6.0)    # a cough and the slide, no flash
+	else:
+		Fx.muzzle_flash(self, muzzle, (_aim_point - muzzle).normalized(), w.id == "shotgun" or w.id == "sniper")
+		Sfx.gun(self, w.sound, global_position + Vector3(0, 1.4, 0), -2.0)
 	_drop_casing(w.id)
 	if w.id == "sniper" and slot.mag > 0:
 		get_tree().create_timer(0.45, false).timeout.connect(func(): Sfx.play(self, "bolt", null, -4.0))
@@ -988,6 +1179,7 @@ func _try_fire() -> bool:
 	_recoil += w.recoil * 0.7
 	_shake = maxf(_shake, 0.5 if w.id == "shotgun" or w.id == "sniper" else (0.12 if w.automatic else 0.25))
 	_bloom += w.bloom
+	last_shot_quiet = quiet
 	weapon_fired.emit()
 	Stats.count("shots")
 	if any_hit:
@@ -1379,6 +1571,12 @@ func heal(amount: float) -> bool:
 
 func _update_animation() -> void:
 	if dead:
+		return
+	if dragging:
+		var gs := Vector2(velocity.x, velocity.z).length()
+		if _anim.current_animation != "drag":
+			_anim.play("drag", 0.25)
+		_anim.speed_scale = gs / DRAG_ANIM_SPEED if gs > 0.08 else 0.0
 		return
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
 	var anim := "idle"

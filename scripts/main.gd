@@ -86,6 +86,7 @@ func _setup_input() -> void:
 		"jump": [KEY_SPACE],
 		"run": [KEY_SHIFT],
 		"reload": [KEY_R],
+		"suppressor": [KEY_V],
 		"weapon_1": [KEY_1],
 		"weapon_2": [KEY_2],
 		"weapon_3": [KEY_3],

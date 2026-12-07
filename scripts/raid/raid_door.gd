@@ -7,6 +7,10 @@ extends Node3D
 ## a forced lock makes more.
 
 const LOCKPICK_TIME := 3.2       # seconds kneeling at the lock (guess)
+const KICK_TIME := 0.9           # the kick_door clip
+const KICK_CONTACT := 0.48       # of it: the heel hits the lock side
+const KICK_NOISE := 18.0         # design doc
+const KICK_SPEED := 4.6          # m/s: you have to be sprinting at it
 const SWING_TIME := 0.55
 const REACH := 1.5
 
@@ -99,12 +103,22 @@ func interact_prompt(player: Node3D) -> String:
 		return ""
 	if is_open:
 		return "E  CLOSE"
+	if kind != "gate" and _sprinting(player):
+		return "E  KICK IT IN"
 	return "E  PICK THE LOCK" if locked else "E  OPEN"
+
+
+func _sprinting(player: Node3D) -> bool:
+	var v: Vector3 = player.get("velocity") if player.get("velocity") != null else Vector3.ZERO
+	return Vector2(v.x, v.z).length() > KICK_SPEED
 
 
 func interact(player: Node3D) -> void:
 	if is_open:
 		_swing(false, player)
+		return
+	if kind != "gate" and _sprinting(player):
+		_kick(player)
 		return
 	if not locked:
 		_swing(true, player)
@@ -125,6 +139,37 @@ func interact(player: Node3D) -> void:
 			if hideout:
 				hideout.noise(c, 2.0, player)
 			_swing(true, player)})
+
+
+## Kicked in: instant and loud. The lock gives, the leaf slams open, every
+## guard within 18 m hears it, and kicking the front door rings the alarm
+## at once (going in loud on purpose).
+func _kick(player: Node3D) -> void:
+	var c := centre()
+	var n := global_basis.z
+	var side := signf((player.global_position - c).dot(n))
+	if side == 0.0:
+		side = 1.0
+	var at := c + n * side * 0.78
+	at.y = player.global_position.y
+	var face := atan2(n.x * side, n.z * side)
+	if not player.has_method("raid_action"):
+		return
+	player.raid_action("kick_door", at, face, KICK_TIME, {KICK_TIME * KICK_CONTACT: func():
+		locked = false
+		Sfx.play(self, "door_kick", c, 0.0)
+		# swings away from the kicker, hard, and bounces a little
+		var away := open_angle
+		is_open = true
+		if _tween:
+			_tween.kill()
+		_tween = create_tween()
+		_tween.tween_property(_leaf, "rotation:y", away * 1.05, 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_tween.tween_property(_leaf, "rotation:y", away * 0.92, 0.25).set_trans(Tween.TRANS_SINE)
+		if hideout:
+			hideout.noise(c, KICK_NOISE, player, true)
+			if hideout.has_method("door_world") and hideout.door_world().distance_to(c) < 2.0:
+				hideout.raise(Hideout.Alert.ALARM)})
 
 
 ## by: the player (makes a little noise guards can hear) or null (a guard).
