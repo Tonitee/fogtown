@@ -37,6 +37,7 @@ const GAIN := {
 	"kill": 0.3,              # shooting (gun) or strength (fists)
 	"drive_m": 0.0015,        # driving per metre driven (about 670 m = +1)
 	"crash": -0.15,           # driving: hard crashes cost a little
+	"race": 1.0,              # driving, a touring race finished
 	"talk": 0.3,              # charm per conversation (one per person per hour)
 	"buy": 0.15,              # charm per purchase
 	"job": 0.5,               # charm, a job finished for someone

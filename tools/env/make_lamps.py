@@ -32,11 +32,20 @@ KITS = {
         (200, 50, 40): (0, 255, 0),      # round tail lamp
     },
 }
+# The supercar store's cars (paint_supercars.py): LED and TAIL/TAIL_HI colours.
+for _k in ("hyper", "aero", "gt"):
+    KITS[_k] = {
+        (236, 240, 246): (255, 0, 0),    # LED lamp
+        (150, 160, 172): (110, 0, 0),    # dim LED segment
+        (196, 24, 26): (0, 190, 0),      # tail lamp
+        (246, 70, 60): (0, 255, 0),      # tail lamp, bright edge
+    }
 # Only look inside these tiles (x, y, w, h), plus the side tiles for markers,
 # so a matching colour elsewhere in the atlas never lights up.
 TILES = {
     "car": [(0, 48, 128, 24), (0, 0, 128, 32)],
     "sports": [(0, 48, 128, 24)],
+    "hyper": [(0, 96, 256, 48)], "aero": [(0, 96, 256, 48)], "gt": [(0, 96, 256, 48)],
 }
 
 

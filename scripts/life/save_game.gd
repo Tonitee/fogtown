@@ -205,10 +205,10 @@ func _write_cars(cfg: ConfigFile) -> void:
 	var list := []
 	for c in get_tree().get_nodes_in_group("cars"):
 		var car := c as Car
-		if car == null or car.traffic_owned:
+		if car == null or car.traffic_owned or car.career_id != "":
 			continue
 		var entry := {"home": car._home.origin, "fuel": car.fuel, "health": car.health,
-			"xform": car.global_transform}
+			"xform": car.global_transform, "trunk": car.trunk.duplicate(true)}
 		if car.wrecked or car.exploded:
 			# What the tow truck would do: back where it was parked, fixed.
 			entry.xform = car._home
@@ -323,13 +323,14 @@ func _read_cars() -> void:
 		return
 	for c in get_tree().get_nodes_in_group("cars"):
 		var car := c as Car
-		if car == null or car.traffic_owned:
+		if car == null or car.traffic_owned or car.career_id != "":
 			continue
 		for e in list:
 			if (e.home as Vector3).distance_to(car._home.origin) < 0.5:
 				car.global_transform = e.xform
 				car.fuel = clampf(float(e.fuel), 0.0, 1.0)
 				car.health = clampf(float(e.health), 1.0, Car.MAX_HEALTH)
+				car.trunk = e.get("trunk", []).duplicate(true)
 				car._update_smoke()
 				break
 

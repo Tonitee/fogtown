@@ -15,6 +15,11 @@ uniform vec3 tint : source_color = vec3(1.0);
 // Size of the vertex snapping grid in screen pixels (1 = PS1-style whole-pixel
 // wobble). Bigger = chunkier.
 uniform float snap_pixels = 1.0;
+// 1 = a rusty barn-find car (scripts/vehicles/car.gd set_rusty): the paint
+// sun-faded and dusty, eaten through in patches of rust that stay put on the
+// body (blocky 7 cm cells in model space, the PS1 way), trim and glass dull.
+uniform float rust = 0.0;
+varying vec3 local_pos;
 // Night windows (tools/env/make_glow.py): R = glass (140 sometimes lit, 255
 // always lit at night), G/B = offset to the window's centre in pixels + 128.
 uniform sampler2D glow_texture : filter_nearest, repeat_disable, hint_default_black;
@@ -33,6 +38,7 @@ uniform float reverse_lamps = 0.0;
 varying vec3 world_pos;
 
 void vertex() {
+	local_pos = VERTEX;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// Only snap for the camera. The sun's shadow pass uses an orthographic
@@ -61,6 +67,27 @@ void fragment() {
 		// Paint pixels are neutral grey (150/255 = 0.588; the Compatibility renderer
 		// samples it unconverted), so dividing maps base grey to the paint colour.
 		c = t.rgb / 0.588 * paint;
+	}
+	if (rust > 0.0) {
+		vec3 cell = floor(local_pos / 0.07);
+		float n1 = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+		vec3 big = floor(local_pos / 0.28);
+		float n2 = fract(sin(dot(big, vec3(39.346, 11.135, 83.155))) * 24634.6345);
+		float rot = n2 * 0.65 + n1 * 0.35;
+		// lower panels, arches and sills rot first
+		rot += clamp(0.55 - local_pos.y, 0.0, 0.55) * 0.6;
+		vec3 dust = vec3(0.50, 0.45, 0.38);
+		if (t.a < 0.5) {
+			vec3 faded = mix(c, vec3(dot(c, vec3(0.33))), 0.55) * 0.9 + vec3(0.06, 0.05, 0.03);
+			vec3 rust_col = mix(vec3(0.36, 0.16, 0.07), vec3(0.52, 0.27, 0.11), n1);
+			c = rot > 0.62 ? rust_col : mix(faded, dust, 0.28);
+		} else {
+			c = mix(c * vec3(0.8, 0.7, 0.6), dust * 0.55, 0.35);
+			if (rot > 0.8) {
+				c = mix(c, vec3(0.38, 0.19, 0.09), 0.6);
+			}
+		}
+		c = mix(t.a < 0.5 ? (t.rgb / 0.588 * paint) : t.rgb, c, rust);
 	}
 	ALBEDO = c * tint;
 

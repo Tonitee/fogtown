@@ -471,6 +471,11 @@ func _draw_life(size: Vector2) -> void:
 		var name: String = Food.MENU[hands.held_id].name
 		if hands.state == FoodHands.State.HOLD:
 			var items := [["CLICK", "EAT"], ["RIGHT CLICK", "DROP"]] if not TouchControls.active else []
+			if Food.is_item(hands.held_id):
+				items = [["RIGHT CLICK", "DROP"]] if not TouchControls.active else []
+				if player.interact_text != "":
+					# the can is also what E uses (pour it, put it in a trunk)
+					items.push_front(split_prompt(player.interact_text))
 			_prompt_row(cx, prompt_y, name, items)
 		else:
 			UIKit.text(self, Vector2(cx, UIKit.mid(prompt_y, 28)), name, 28, UIKit.TEXT, 0, 600, 2)
@@ -651,15 +656,21 @@ func _draw_jobs(size: Vector2) -> void:
 	var jobs := get_tree().get_first_node_in_group("daily_jobs") as DailyJobs
 	if jobs == null or player.dead:
 		return
-	var active := jobs.active_jobs()
+	var lines: Array = []
+	for j in jobs.active_jobs():
+		lines.append(jobs.tracker_line(j))
+	var wps: Array = jobs.waypoints()
+	# other goals with a line in the tracker and a pin (Max's tips: car career)
+	for t in get_tree().get_nodes_in_group("trackers"):
+		lines.append_array(t.tracker_lines())
+		wps.append_array(t.waypoints())
 	var y := _left_stack_end() + 40.0
 	var x := _left_x()
-	for j in active:
-		var line := jobs.tracker_line(j)
+	for line in lines:
 		UIKit.disc(self, Vector2(x + 5, y - 10), 5.0, UIKit.YEL)
 		UIKit.text(self, Vector2(x + 22, y), line, 26, UIKit.TEXT, -1, 600, 2, 0.6)
 		y += 38.0
-	for wp in jobs.waypoints():
+	for wp in wps:
 		_draw_waypoint(size, wp.pos, wp.label, UIKit.YEL)
 
 

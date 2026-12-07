@@ -30,7 +30,7 @@ def make(rdir, name, out):
     H = 70 + vh + 20 + wh + 20 + 34 * len(notes) + 30
     img = Image.new("RGB", (W, H), BG)
     dr = ImageDraw.Draw(img)
-    dr.text((20, 16), f"{spec['title']}   v2  (for approval)", font=font(30, True), fill=INK)
+    dr.text((20, 16), f"{spec['title']}   {spec.get('version', 'v2')}  (for approval)", font=font(30, True), fill=INK)
     x, y = 20, 64
     for label, f in views:
         im = Image.open(os.path.join(d, f"{f}.png")).resize((600, 1120), Image.NEAREST)

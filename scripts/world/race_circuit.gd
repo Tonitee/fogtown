@@ -43,6 +43,8 @@ const COL_PAINT := Color(0.62, 0.6, 0.55)
 const COL_SEAT := Color(0.24, 0.34, 0.46)
 
 static var best_lap := 0.0        # seconds, 0 = none yet (kept in the save)
+## A touring race is on (scripts/career/race_event.gd draws its own timer).
+static var racing := false
 
 var pts := PackedVector2Array()   # 1 m samples round the lap, from the start line
 var _side := PackedVector2Array() # unit normal to the left of travel at each sample
@@ -335,7 +337,7 @@ func _physics_process(delta: float) -> void:
 	if _lap_t >= 0.0 and _next_check < CHECKS - 1 and near >= (_next_check + 1) * m / CHECKS \
 			and near < (_next_check + 1) * m / CHECKS + 80:
 		_next_check += 1
-	if _lap_t >= 0.0:
+	if _lap_t >= 0.0 or racing:
 		_ui.queue_redraw()
 
 
@@ -386,7 +388,7 @@ static func fmt(t: float) -> String:
 
 
 func _draw_timer() -> void:
-	if _idx < 0:
+	if _idx < 0 or racing:
 		return
 	var size := UIKit.begin(_ui)
 	var cx := size.x * 0.5

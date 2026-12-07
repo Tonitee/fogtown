@@ -316,10 +316,13 @@ def paint_car_interior(cv, rnd):
     x0, y0, w, h = CAR["seat"]
     for y in range(h):
         for x in range(w):
-            c = shade(VINYL, 0.92 + 0.12 * math.sin(x / w * math.pi) + (rnd.random() - 0.5) * 0.05)
-            if x % 6 == 0:
-                c = shade(VINYL, 0.7)
-            if y < 2 or y >= h - 2 or x < 1 or x >= w - 1:
+            # padded vinyl: rounded (lit in the middle, falling off to the
+            # edges), button tufts in a staggered grid, piping round the panel
+            u, v = (x + 0.5) / w, (y + 0.5) / h
+            c = shade(VINYL, 0.8 + 0.3 * math.sin(u * math.pi) * math.sin(v * math.pi) + (rnd.random() - 0.5) * 0.04)
+            if (x % 8, y % 8) in ((4, 3), (0, 7)):
+                c = shade(VINYL, 0.62)
+            if y < 1 or y >= h - 1 or x < 1 or x >= w - 1:
                 c = VINYL_LO
             cv.put(x0 + x, y0 + y, c)
     # dash: dark top pad, chrome-ringed dials, radio, glovebox

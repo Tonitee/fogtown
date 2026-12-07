@@ -70,6 +70,31 @@ SPORTS = {
     "cabin":   (112, 104, 16, 24), # cockpit side walls / bulkhead (leather)
 }
 
+# The supercar store's three cars (tools/env/build_supercars.py,
+# paint_supercars.py): the saloon's tile set at twice the resolution, one
+# atlas per car (hyper_atlas.png, aero_atlas.png, gt_atlas.png).
+SUPER_SIZE = 256
+SUPER = {
+    "side":    (0, 0, 256, 64),     # side elevation, front at the left, z 0.2 .. 1.0 m
+    "glass_s": (0, 64, 128, 32),    # side windows
+    "glass_f": (128, 64, 64, 32),   # windscreen
+    "glass_r": (192, 64, 64, 32),   # rear window / glass roof
+    "front":   (0, 96, 128, 48),    # lamps, intakes, splitter
+    "rear":    (128, 96, 128, 48),  # light bar, diffuser, exhausts
+    "paint":   (0, 144, 64, 64),    # bonnet / roof / deck panels
+    "tyre":    (64, 144, 64, 64),   # alloy wheel face + tyre
+    "tread":   (128, 144, 32, 64),
+    "under":   (160, 144, 32, 32),  # black: underside, trim
+    "chrome":  (192, 144, 32, 32),  # dark satin trim (mirrors, wing posts)
+    "bumper":  (160, 176, 64, 32),  # gloss black lower trim
+    "carpet":  (224, 144, 32, 32),
+    "steering": (224, 176, 32, 32),
+    "seat":    (0, 208, 64, 48),
+    "dash":    (64, 208, 64, 48),
+    "door_in": (128, 208, 96, 48),
+    "cabin":   (224, 208, 32, 48),
+}
+
 BUILDING_SIZE = 256
 BUILDING = {
     "win":        (0, 0, 64, 64),     # brick bay with a sash window
