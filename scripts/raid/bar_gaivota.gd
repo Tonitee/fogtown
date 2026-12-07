@@ -102,7 +102,11 @@ func _build_place() -> void:
 	out.action = func(p): p.teleport(to_global(S.chute + Vector3(1.0, 0, 0)), global_rotation.y - PI / 2)
 	add_child(out)
 
-	# loot (one-time)
+	_place_loot()
+
+
+## Loot, restocked when the gang retakes the bar (the ledger only once).
+func _place_loot() -> void:
 	add_loot("store_ammo", "ammo", 0, S.loot_store_ammo)
 	add_loot("office_cash", "cash", 150, S.loot_office_cash)
 	add_loot("card_cash", "cash", 80, S.loot_card_cash)
@@ -128,6 +132,7 @@ func _add_guns() -> void:
 		var p := WeaponPickup.spawn(self, id, data.mag_size, data.mag_size * 2, to_global(S.loot_armory_guns[i]) + Vector3(0, 0.3, 0))
 		p.rotation.y = global_rotation.y + PI / 2
 		p.set_meta("hand_pick", true)
+		loot_guns.append(p)
 		p.tree_exiting.connect(func(): taken[key] = true)
 
 

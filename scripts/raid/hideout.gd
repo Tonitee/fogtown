@@ -17,7 +17,10 @@ extends Node3D
 ## Subclasses build the place (_build_place) and put the guards in it.
 ## Each arrest pays a bonus. Clearing it (every armed guard dead, down,
 ## cuffed or surrendered) rates the raid GHOST (never spotted), CLEAN (no alarm)
-## or LOUD. Loot is one-time and the result is saved ("raids" section).
+## or LOUD. The result is saved ("raids" section). RETAKE_DAYS game days
+## after a clear the gang moves back in while you're away: a fresh crew,
+## the phone line mended and the loot restocked (evidence such as the
+## ledger is only found once).
 
 signal alert_changed(level: int)
 signal cleared_raid(rating: String)
@@ -36,6 +39,10 @@ const ACTIVE_RANGE := 70.0
 ## Footstep noise radius by pace (m): crouch, walk, jog, sprint.
 const STEP_NOISE := [0.0, 3.0, 8.0, 14.0]
 const SHOT_NOISE := 40.0
+## Game days after a clear before the gang retakes the place (guess).
+const RETAKE_DAYS := 3
+## Loot kinds that never come back (story evidence).
+const ONCE_KINDS := ["ledger"]
 
 var hideout_id := "hideout"
 var display_name := "HIDEOUT"
@@ -46,7 +53,10 @@ var lights: Array[Light3D] = []
 var power := true
 var phone_cut := false
 var cleared := false
-var taken := {}                    # loot id -> true (saved)
+var cleared_day := 0               # WorldClock.day of the clear (saved)
+var taken := {}                    # loot id -> true (saved, cleared on a retake)
+var evidence := {}                 # ONCE_KINDS ids found (saved, never restocked)
+var loot_guns: Array[Node] = []    # hand-pick WeaponPickups (they live in the scene root)
 var arrests := 0
 var kills := 0
 var spotted_ever := false
@@ -101,6 +111,11 @@ func _spawn_guards() -> void:
 	pass
 
 
+## Lays out the loot (add_loot, hand-pick guns). Called again on a retake.
+func _place_loot() -> void:
+	pass
+
+
 # --------------------------------------------------------------- building helpers
 ## Static trimesh collider for a kit part (also baked into the navmesh).
 func add_solid(part: String, mat: Material = null) -> MeshInstance3D:
@@ -151,7 +166,7 @@ func add_guard(g: Node, pos: Vector3, yaw: float) -> Node:
 
 
 func add_loot(id: String, kind: String, amount: int, pos: Vector3) -> void:
-	if taken.has(id):
+	if taken.has(id) or evidence.has(id):
 		return
 	var l := RaidLoot.new()
 	l.id = id
@@ -160,7 +175,10 @@ func add_loot(id: String, kind: String, amount: int, pos: Vector3) -> void:
 	l.hideout = self
 	l.position = pos
 	add_child(l)
-	l.taken.connect(func(it: RaidLoot): taken[it.id] = true)
+	l.taken.connect(func(it: RaidLoot):
+		taken[it.id] = true
+		if it.kind in ONCE_KINDS:
+			evidence[it.id] = true)
 
 
 # --------------------------------------------------------------- navigation
@@ -219,6 +237,8 @@ func _physics_process(delta: float) -> void:
 		player = get_tree().get_first_node_in_group("player")
 		return
 	active = global_position.distance_to(player.global_position) < ACTIVE_RANGE
+	if cleared and nav_ready and not active and WorldClock.day >= cleared_day + RETAKE_DAYS:
+		retake()
 	for g in guards:
 		if is_instance_valid(g):
 			g.set_physics_process(active or alert >= Alert.ALARM)
@@ -532,6 +552,7 @@ func _check_cleared() -> void:
 		if is_instance_valid(g) and g.is_threat():
 			return
 	cleared = true
+	cleared_day = WorldClock.day
 	var rating := "LOUD" if alarm_ever else ("CLEAN" if spotted_ever else "GHOST")
 	var bonus := arrests * ARREST_BONUS
 	var hud := get_tree().get_first_node_in_group("hud")
@@ -541,20 +562,62 @@ func _check_cleared() -> void:
 	set_power(true, false)
 
 
+# --------------------------------------------------------------- retake
+## The gang moves back in: what's left of the old crew goes (the dead,
+## the cuffed), a fresh crew takes their posts, power and phone are fixed
+## and the loot is restocked. Only while the player is away.
+func retake() -> void:
+	for g in guards:
+		if is_instance_valid(g):
+			g.queue_free()
+	guards.clear()
+	for n in get_children():
+		if n is RaidLoot:
+			n.queue_free()
+	for p in loot_guns:
+		if is_instance_valid(p) and p.is_inside_tree():
+			p.get_parent().remove_child(p)   # fires tree_exiting now, before taken is reset
+			p.queue_free()
+	loot_guns.clear()
+	taken.clear()
+	cleared = false
+	alert = Alert.CALM
+	alarm_ever = false
+	spotted_ever = false
+	arrests = 0
+	kills = 0
+	phone_cut = false
+	_reinforce_t = -1.0
+	_waves = 0
+	_search_left = 0.0
+	_power_guard = null
+	set_power(true, false)
+	_place_loot()
+	_spawn_guards()
+	alert_changed.emit(alert)
+
+
 # --------------------------------------------------------------- save
 func save_state(cfg: ConfigFile) -> void:
 	cfg.set_value("raids", hideout_id + "_taken", taken.keys())
+	cfg.set_value("raids", hideout_id + "_evidence", evidence.keys())
 	cfg.set_value("raids", hideout_id + "_cleared", cleared)
+	cfg.set_value("raids", hideout_id + "_cleared_day", cleared_day)
 
 
 func load_state(cfg: ConfigFile) -> void:
 	for id in cfg.get_value("raids", hideout_id + "_taken", []):
 		taken[id] = true
+	for id in cfg.get_value("raids", hideout_id + "_evidence", []):
+		evidence[id] = true
 	for n in get_children():
-		if n is RaidLoot and taken.has(n.id):
+		if n is RaidLoot and taken.has(n.id) and n.kind in ONCE_KINDS:
+			evidence[n.id] = true        # saves from before restocking
+		if n is RaidLoot and (taken.has(n.id) or evidence.has(n.id)):
 			n.queue_free()
 	if cfg.get_value("raids", hideout_id + "_cleared", false):
 		cleared = true
+		cleared_day = int(cfg.get_value("raids", hideout_id + "_cleared_day", WorldClock.day))
 		for g in guards:
 			if is_instance_valid(g):
 				g.queue_free()
