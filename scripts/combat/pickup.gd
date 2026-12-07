@@ -32,6 +32,8 @@ func _ready() -> void:
 		wad.scale = Vector3.ONE * 1.8   # a bit bigger than life so it reads on the street
 		wad.position.y = 0.15
 		_visual.add_child(wad)
+	elif kind == "clue":
+		_visual.add_child(ItemMeshes.clue(clue_item()))
 	elif kind == "health":
 		Humanoid._box(_visual, Vector3(0.4, 0.28, 0.28), Vector3(0, 0.3, 0), Color(0.85, 0.85, 0.8))
 		Humanoid._box(_visual, Vector3(0.24, 0.07, 0.29), Vector3(0, 0.3, 0), Color(0.75, 0.1, 0.1))
@@ -42,6 +44,21 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	if not respawns:
 		get_tree().create_timer(30.0, false).timeout.connect(queue_free)
+
+
+## Which clue this is (by where it lies, so it stays the same thing).
+func clue_item() -> String:
+	return ItemMeshes.CLUES[absi(hash(name)) % ItemMeshes.CLUES.size()]
+
+
+func _read_clue() -> bool:
+	if Leads.me == null:
+		return false
+	var said := Leads.me.clue(clue_item())
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud and hud.has_method("message"):
+		hud.message(said)
+	return true
 
 
 func _process(delta: float) -> void:
@@ -57,10 +74,11 @@ func _on_body_entered(body: Node) -> void:
 	match kind:
 		"health": used = body.heal(35.0)
 		"cash": used = body.give_cash(amount)
+		"clue": used = _read_clue()
 		_: used = body.give_ammo()
 	if not used:
 		return
-	Sfx.play(self, "cash" if kind == "cash" else "pickup")
+	Sfx.play(self, "cash" if kind == "cash" else ("drop" if kind == "clue" else "pickup"))
 	if body.has_signal("picked_up"):
 		body.emit_signal("picked_up", kind)
 	if not respawns:

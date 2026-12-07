@@ -46,6 +46,11 @@ const ONCE_KINDS := ["ledger"]
 
 var hideout_id := "hideout"
 var display_name := "HIDEOUT"
+## Finding it (Leads): its district (one police tip each), how big a job it
+## is (tips and ledgers go easiest first) and where it is, in words.
+var district := ""
+var tier := 1
+var area_hint := "somewhere in the city"
 var alert := Alert.CALM
 var guards: Array = []
 var dogs: Array = []               # RaidDogs (not in guards: they don't take orders)
@@ -101,6 +106,7 @@ func _ready() -> void:
 	if player and player.has_signal("weapon_fired"):
 		player.weapon_fired.connect(_on_player_fired)
 	_bake_nav.call_deferred()
+	get_tree().create_timer(0.3, false).timeout.connect(_spray_tag)
 
 
 # --------------------------------------------------------------- subclass hooks
@@ -196,7 +202,13 @@ func add_loot(id: String, kind: String, amount: int, pos: Vector3, title := "") 
 	l.taken.connect(func(it: RaidLoot):
 		taken[it.id] = true
 		if it.kind in ONCE_KINDS:
-			evidence[it.id] = true)
+			evidence[it.id] = true
+		if it.kind == "ledger" and Leads.me:
+			var said := Leads.me.ledger(hideout_id)
+			get_tree().create_timer(3.5, false).timeout.connect(func():
+				var hud := get_tree().get_first_node_in_group("hud")
+				if hud and hud.has_method("message"):
+					hud.message(said)))
 
 
 # --------------------------------------------------------------- navigation
@@ -327,6 +339,55 @@ func hint() -> String:
 
 
 var front_door := Vector3.ZERO      # local, the public way in
+var _tag: MeshInstance3D            # the gang's tag sprayed by the door (a tell)
+
+
+func door_world() -> Vector3:
+	return to_global(front_door)
+
+
+func tag_world() -> Vector3:
+	return _tag.global_position if _tag else door_world()
+
+
+## Sprays the gang's tag on the wall beside the front door: a ray from just
+## outside finds the wall. Called once the building is up.
+func _spray_tag() -> void:
+	if front_door == Vector3.ZERO:
+		return
+	var out := front_door
+	var space := get_world_3d().direct_space_state
+	# beside the door at eye level, else over the door: the whole tag must
+	# land on flat wall (not a window or the door's reveal)
+	for spot in [Vector2(1.6, 1.2), Vector2(-1.6, 1.2), Vector2(2.4, 1.2), Vector2(-2.4, 1.2), Vector2(5.8, 1.2), Vector2(0.0, 2.75)]:
+		var hit := {}
+		var ok := true
+		for dx in [0.0, -0.5, 0.5]:
+			var a := out + Vector3(spot.x + dx, spot.y, 1.2)
+			var q := PhysicsRayQueryParameters3D.create(to_global(a), to_global(a - Vector3(0, 0, 2.7)), Layers.WORLD)
+			var h := space.intersect_ray(q)
+			if h.is_empty() or absf(h.normal.y) > 0.3 or (not hit.is_empty() and absf(to_local(h.position).z - to_local(hit.position).z) > 0.05):
+				ok = false
+				break
+			if hit.is_empty():
+				hit = h
+		if not ok:
+			continue
+		_tag = MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.95, 0.57)
+		_tag.mesh = quad
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = load("res://models/env/gang_tag.png")
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_tag.material_override = mat
+		_tag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		get_parent().add_child(_tag)
+		var n: Vector3 = hit.normal
+		_tag.global_position = hit.position + n * 0.012
+		_tag.global_basis = Basis.looking_at(-n, Vector3.UP)
+		return
 
 
 func gun_drawn() -> bool:

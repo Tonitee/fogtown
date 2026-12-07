@@ -13,8 +13,11 @@ const RECTS := {
 	"toast": [0, 0, 16, 16], "crust": [16, 0, 16, 8], "paper": [32, 0, 16, 16],
 	"cup": [0, 16, 32, 16], "lid": [32, 16, 16, 16], "sleeve": [0, 32, 32, 8],
 	"coffee": [32, 32, 8, 8], "note": [0, 40, 32, 16], "edge": [32, 40, 16, 8],
-	"band": [48, 40, 8, 8],
+	"band": [48, 40, 8, 8], "match": [32, 48, 16, 8], "keytag": [48, 48, 16, 8], "slip": [0, 56, 32, 8],
 }
+
+## Clues street gangsters drop (Leads): the name each is read out as.
+const CLUES := ["a matchbook", "a key tag", "a delivery slip"]
 
 static var _mat: ShaderMaterial
 
@@ -201,3 +204,20 @@ static func _flat_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
+
+
+## A clue lying on the ground: a matchbook, a key tag or a folded delivery
+## slip, life size (5 to 9 cm), shown bigger like the cash so it reads.
+static func clue(which: String) -> Node3D:
+	var st := _begin()
+	match which:
+		"a matchbook":
+			_box(st, Vector3(0.05, 0.008, 0.038), Vector3(0, 0.004, 0), {"side": "match", "top": "match"})
+		"a key tag":
+			_box(st, Vector3(0.06, 0.004, 0.028), Vector3(0, 0.002, 0), {"side": "keytag", "top": "keytag"})
+		_:
+			_box(st, Vector3(0.09, 0.004, 0.05), Vector3(0, 0.002, 0), {"side": "slip", "top": "slip"})
+	var n := _finish(st, "Clue")
+	n.scale = Vector3.ONE * 2.2
+	n.position.y = 0.08
+	return n

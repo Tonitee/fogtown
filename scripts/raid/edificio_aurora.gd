@@ -30,6 +30,9 @@ var _shutter_body: StaticBody3D
 func _build_place() -> void:
 	hideout_id = "edificio_aurora"
 	display_name = "EDIFICIO AURORA"
+	district = "downtown"
+	tier = 5
+	area_hint = "downtown, a few blocks from the main crossing"
 	var mat := EnvProps.material("aurora")
 	for i in LEVELS.size():
 		var n: String = LEVELS[i]

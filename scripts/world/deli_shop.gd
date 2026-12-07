@@ -146,6 +146,10 @@ func menu_entries() -> Array:
 		var info: Dictionary = Food.MENU[id]
 		out.append({"key": str(i + 1), "name": info.name, "price": info.price,
 				"affordable": player != null and player.cash >= info.price})
+	# the clerk hears things (Leads): a rumour once a day
+	if Leads.me and Leads.me.can_buy_rumour():
+		out.append({"key": "3", "name": "ASK ABOUT THE GANGS", "price": Leads.RUMOUR_PRICE,
+				"affordable": player != null and player.cash >= Leads.RUMOUR_PRICE})
 	return out
 
 
@@ -158,11 +162,28 @@ func menu_input(event: InputEvent) -> bool:
 			_order(Food.ORDER[0])
 		KEY_2:
 			_order(Food.ORDER[1])
+		KEY_3:
+			if not (Leads.me and Leads.me.can_buy_rumour()):
+				return false
+			_rumour()
 		KEY_E, KEY_BACKSPACE:
 			close_menu()
 		_:
 			return false
 	return true
+
+
+func _rumour() -> void:
+	var hud := get_tree().get_first_node_in_group("hud")
+	if player.cash < Leads.RUMOUR_PRICE:
+		if hud and hud.has_method("message"):
+			hud.message("NOT ENOUGH CASH")
+		return
+	player.add_cash(-Leads.RUMOUR_PRICE)
+	var said := Leads.me.rumour()
+	close_menu()
+	if hud and hud.has_method("message"):
+		hud.message(said)
 
 
 func _order(id: String) -> void:

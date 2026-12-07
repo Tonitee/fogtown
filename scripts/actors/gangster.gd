@@ -252,6 +252,17 @@ func _on_death(info: Dictionary) -> void:
 	var spare: int = data.mag_size * randi_range(1, 2)
 	WeaponPickup.spawn(self, weapon_id, in_mag, spare, global_position + Vector3(0.6, 0.0, 0.3))
 	_muzzle.get_parent().visible = false
+	# A street gangster sometimes carries a clue to a hideout (Leads).
+	if get("hideout") == null and Leads.me and randf() < CLUE_CHANCE:
+		var drop := Area3D.new()
+		drop.set_script(load("res://scripts/combat/pickup.gd"))
+		drop.set("kind", "clue")
+		drop.set("respawns", false)
+		get_tree().current_scene.add_child(drop)
+		drop.global_position = Vector3(global_position.x + 0.2, global_position.y, global_position.z - 0.5)
+
+
+const CLUE_CHANCE := 0.3          # guess
 
 
 func _on_reset() -> void:
