@@ -14,6 +14,8 @@ const PickupScript := preload("res://scripts/combat/pickup.gd")
 const RESPAWN_DELAY := 3.0
 const CONTRACTOR_SPOT := Vector3(6.1, 0.0, 8.7)
 const GAS_LOT := Vector2i(2, -1)          # city block (16 m grid) with the gas station
+const AURORA_LOTS := [Vector2i(4, 1), Vector2i(5, 1)]   # Edifício Aurora (hideout 5) stands across both
+const AURORA_AT := Vector3(68.0, 0.0, 15.0)              # its front on the avenue (z 0), courtyard behind
 
 const GROUND_SIZE := 200.0
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
@@ -38,6 +40,10 @@ func _ready() -> void:
 	_add_environment()
 	_add_ground()
 	_add_buildings()
+	var aurora := EdificioAurora.new()      # hideout 5, across two downtown lots
+	aurora.position = AURORA_AT
+	aurora.rotation.y = PI
+	add_child(aurora)
 	add_child(WorldClock.new())       # before the harbor: its neighbours keep hours
 	SaveGame.apply_clock()
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
@@ -242,10 +248,11 @@ func _add_buildings() -> void:
 				continue
 			var yaw := _lot_yaw(gx, gz, pos)
 			var colour_roll := rng.randi()
-			if parent != self:
+			if parent != self or Vector2i(gx, gz) in AURORA_LOTS:
+				rng.randf()          # the pot plants' turns: keeps every later lot as it was
 				rng.randf()
-				rng.randf()
-				parent.free()
+				if parent != self:
+					parent.free()
 				continue
 			if home:
 				_home = Apartment.new()
@@ -382,7 +389,7 @@ func _add_old_street_trees() -> void:
 				var p := Vector3(s * 5.6, 0, along + 3.0) if axis == 0 else Vector3(along + 3.0, 0, s * 5.6)
 				# Keep the gas station's driveway clear: same random draws, but
 				# whatever would stand in front of it goes into a scratch node.
-				var into: Node3D = scratch if _blocks_gas_station(p) or not _sidewalk_free(along + 3.0) else self
+				var into: Node3D = scratch if _blocks_gas_station(p) or _blocks_aurora(p) or not _sidewalk_free(along + 3.0) else self
 				_street_tree(into, rng, p, axis, s, scratch)
 	scratch.free()
 
@@ -400,9 +407,15 @@ func _add_new_street_trees() -> void:
 			for s in [-1.0, 1.0]:
 				for axis in 2:
 					var p := Vector3(l + s * 5.6, 0, t) if axis == 0 else Vector3(t, 0, l + s * 5.6)
-					var into: Node3D = scratch if _blocks_gas_station(p) else self
+					var into: Node3D = scratch if _blocks_gas_station(p) or _blocks_aurora(p) else self
 					_street_tree(into, rng, p, axis, s, scratch)
 	scratch.free()
+
+
+## Edifício Aurora's frontage: no street tree in front of its shopfronts and
+## windows (same random draws, the tree goes to scratch).
+func _blocks_aurora(p: Vector3) -> bool:
+	return absf(p.x - AURORA_AT.x) < 11.5 and p.z > AURORA_AT.z - 11.0 and p.z < AURORA_AT.z + 10.0
 
 
 ## True when a spot this far along a street is on plain sidewalk: not in a

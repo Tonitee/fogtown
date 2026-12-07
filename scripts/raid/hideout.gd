@@ -48,6 +48,7 @@ var hideout_id := "hideout"
 var display_name := "HIDEOUT"
 var alert := Alert.CALM
 var guards: Array = []
+var dogs: Array = []               # RaidDogs (not in guards: they don't take orders)
 var bells: Array[Node3D] = []
 var lights: Array[Light3D] = []
 var power := true
@@ -118,8 +119,8 @@ func _place_loot() -> void:
 
 # --------------------------------------------------------------- building helpers
 ## Static trimesh collider for a kit part (also baked into the navmesh).
-func add_solid(part: String, mat: Material = null) -> MeshInstance3D:
-	var mi := EnvProps.add(self, "hideout", part, Vector3.ZERO, 0.0, mat if mat else EnvProps.material("hideout"))
+func add_solid(part: String, mat: Material = null, kit := "hideout") -> MeshInstance3D:
+	var mi := EnvProps.add(self, kit, part, Vector3.ZERO, 0.0, mat if mat else EnvProps.material(kit))
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
 	var cs := CollisionShape3D.new()
@@ -165,12 +166,29 @@ func add_guard(g: Node, pos: Vector3, yaw: float) -> Node:
 	return g
 
 
-func add_loot(id: String, kind: String, amount: int, pos: Vector3) -> void:
+## A guard dog: at heel with its handler, or lying at a post (handler null).
+func add_dog(pos: Vector3, yaw: float, handler: Node = null) -> RaidDog:
+	var d := RaidDog.new()
+	d.hideout = self
+	d.handler = handler
+	d.top_level = true
+	d.position = to_global(pos)
+	d.rotation.y = global_rotation.y + yaw
+	if handler == null:
+		d.post = to_global(pos)
+	add_child(d)
+	dogs.append(d)
+	return d
+
+
+func add_loot(id: String, kind: String, amount: int, pos: Vector3, title := "") -> void:
 	if taken.has(id) or evidence.has(id):
 		return
 	var l := RaidLoot.new()
 	l.id = id
 	l.kind = kind
+	if title != "":
+		l.title = title
 	l.amount = amount
 	l.hideout = self
 	l.position = pos
@@ -239,7 +257,7 @@ func _physics_process(delta: float) -> void:
 	active = global_position.distance_to(player.global_position) < ACTIVE_RANGE
 	if cleared and nav_ready and not active and WorldClock.day >= cleared_day + RETAKE_DAYS:
 		retake()
-	for g in guards:
+	for g in guards + dogs:
 		if is_instance_valid(g):
 			g.set_physics_process(active or alert >= Alert.ALARM)
 	if not active or cleared:
@@ -572,6 +590,10 @@ func retake() -> void:
 		if is_instance_valid(g):
 			g.queue_free()
 	guards.clear()
+	for d in dogs:
+		if is_instance_valid(d):
+			d.queue_free()
+	dogs.clear()
 	for n in get_children():
 		if n is RaidLoot:
 			n.queue_free()
@@ -619,10 +641,11 @@ func load_state(cfg: ConfigFile) -> void:
 	if cfg.get_value("raids", hideout_id + "_cleared", false):
 		cleared = true
 		cleared_day = int(cfg.get_value("raids", hideout_id + "_cleared_day", WorldClock.day))
-		for g in guards:
+		for g in guards + dogs:
 			if is_instance_valid(g):
 				g.queue_free()
 		guards.clear()
+		dogs.clear()
 
 
 # --------------------------------------------------------------- sound

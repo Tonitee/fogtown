@@ -36,6 +36,7 @@ var hideout: Node
 var role := "post"
 var armed := true
 var surrender_chance := 0.5
+var civilian := false              # a gambler or punter: never runs for the bell, just cowers
 var idle_clip := "idle"
 var route: Array = []              # patrol: [[local pos, wait s, clip], ...]
 var seat_offset := Vector3.ZERO    # body offset while sitting / lying (local to the body)
@@ -232,7 +233,7 @@ func is_fighting() -> bool:
 
 
 func can_run_bell() -> bool:
-	return not dead and not (mode in [Mode.DOWN, Mode.CUFFED, Mode.SURRENDER, Mode.TAKEN, Mode.BELL]) \
+	return not civilian and not dead and not (mode in [Mode.DOWN, Mode.CUFFED, Mode.SURRENDER, Mode.TAKEN, Mode.BELL]) \
 			and not (role == "sleep" and mode == Mode.ROUTINE) and role != "hunter" and not _posed_busy()
 
 
@@ -275,7 +276,7 @@ func _fight() -> void:
 ## Staff (barman, cook, dealer): run for the bell if there's one to run to, else cower.
 func _staff_panic() -> void:
 	_stand_up()
-	if hideout.power and hideout.alert < Hideout.Alert.ALARM and not hideout.bells.is_empty():
+	if not civilian and hideout.power and hideout.alert < Hideout.Alert.ALARM and not hideout.bells.is_empty():
 		run_to_bell(hideout._nearest_bell(global_position))
 	else:
 		_cower()
@@ -407,7 +408,7 @@ func _surrender() -> void:
 
 # =================================================================== police tools
 func interact_prompt(p: Node3D) -> String:
-	if dead or p.get("vehicle") != null:
+	if civilian or dead or p.get("vehicle") != null:
 		return ""
 	var d := global_position.distance_to(p.global_position)
 	if d > 1.6:

@@ -332,10 +332,10 @@ func _draw_enemy_bars() -> void:
 ## hideout's alert level with the power, phone and the gang's car.
 func _draw_raid(size: Vector2) -> void:
 	var cam: Camera3D = player.camera()
-	for g in get_tree().get_nodes_in_group("raid_guards"):
+	for g in get_tree().get_nodes_in_group("raid_guards") + get_tree().get_nodes_in_group("raid_dogs"):
 		if g.suspicion < 0.05 or not g.is_watching():
 			continue
-		var head: Vector3 = g.global_position + Vector3(0, 2.25, 0)
+		var head: Vector3 = g.global_position + Vector3(0, g.get("meter_height") if g.get("meter_height") != null else 2.25, 0)
 		if cam.is_position_behind(head) or head.distance_to(cam.global_position) > 35.0:
 			continue
 		var p := _screen(head)

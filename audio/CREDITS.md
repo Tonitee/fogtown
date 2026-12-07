@@ -96,3 +96,6 @@ anyway. Rebuild with `python3 tools/audio/build_sounds.py`.
 | [Gun_Shot_87 by SignatureSoundsOrg](https://freesound.org/s/876006/) | gun_far, gun_tail | CC0 1.0 |
 | [Footsteps on Wooden Pier by sdavega](https://freesound.org/s/881591/) | step_wood | CC0 1.0 |
 | [A SPAS 12 Shotgun being shot once // has metallic sort of action // one take by serøutōnin--deprivəd](https://freesound.org/s/882375/) | shotgun | CC0 1.0 |
+| [R29-56-Large Dog Barks Outdoors.wav by craigsmith](https://freesound.org/s/479646/) | dog_bark | CC0 1.0 |
+| [dog_growling_mono_4824.wav by Mystikuum](https://freesound.org/s/401820/) | dog_growl | CC0 1.0 |
+| [R01-63-Dog Snarling and Attacking.wav by craigsmith](https://freesound.org/s/479633/) | dog_snarl | CC0 1.0 |
