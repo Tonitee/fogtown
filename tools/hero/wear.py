@@ -314,7 +314,7 @@ def tank():
         bare_arm(side, upper_from=0.0)
 
 
-STRAP_Z = 1.392    # the straps start from the panels at this height (front and back)
+STRAP_Z = 1.372    # the straps start from the panels at this height (front and back)
 
 
 def _ring_at(rings, z):
