@@ -127,26 +127,34 @@ func _col_rect(x0: float, z0: float, x1: float, z1: float, y0 := 0.0, y1 := 10.0
 
 
 func _add_water_and_land() -> void:
-	var water := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(500, 420)    # stops at the district: no river under downtown or south of it
-	plane.subdivide_width = 124       # 4 m cells, so vertex snapping never warps a big quad
-	plane.subdivide_depth = 104
 	var wm := ShaderMaterial.new()
 	wm.shader = WATER_SHADER
 	wm.set_shader_parameter("albedo_texture", load("res://models/env/ground/water.png"))
-	plane.material = wm
-	water.mesh = plane
-	water.position = Vector3(-90, WATER_Y, -50)
-	add_child(water)
+	# two pieces round the land (the river north of the quay and west of the
+	# shore), not one sheet under all of it: Bar Gaivota's cellar goes below
+	# the water line. 4 m cells, so vertex snapping never warps a big quad.
+	# (Textured in world space, so the split doesn't show.)
+	for r in [[-340.0, -260.0, 160.0, 22.0], [-340.0, 22.0, 18.0, 160.0]]:
+		var water := MeshInstance3D.new()
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(r[2] - r[0], r[3] - r[1])
+		plane.subdivide_width = int(plane.size.x / 4.0)
+		plane.subdivide_depth = int(plane.size.y / 4.0)
+		plane.material = wm
+		water.mesh = plane
+		water.position = Vector3((r[0] + r[2]) * 0.5, WATER_Y, (r[1] + r[3]) * 0.5)
+		add_child(water)
 	# the land: a 2 m slab whose edge is the quay wall; downtown's own ground
 	# continues east of x = 160
 	var quay := _ground_mat("sidewalk", Vector2(3, 3))
-	_slab(18, 22, 160, 160, quay, 0.0, 2.0)
+	# (cut round Bar Gaivota's cellar, see _add_old_town)
+	for r in _around_bar(18, 22, 160, 160):
+		_slab(r[0], r[1], r[2], r[3], quay, 0.0, 2.0)
 	# the bit of quay past the district edge lies on downtown's dirt (top 0):
 	# it needs the same 4.5 cm lift as the roads or the two z-fight
 	_slab(160, 22, 166, 34, quay, SURFACE_Y, 0.07)
-	_col_rect(18, 22, 160, 160, -2.0, 0.0)
+	for r in _around_bar(18, 22, 160, 160):
+		_col_rect(r[0], r[1], r[2], r[3], -2.0, 0.0)
 	# the quay apron (Antonio's reference photo of the old port): a smooth
 	# promenade along the water, a pipe railing, and old setts with grass
 	# in the joints from there back to the flood wall
@@ -407,6 +415,31 @@ func _add_power_station() -> void:
 
 
 # ------------------------------------------------------------------ old town
+## Bar Gaivota (layout), its 16 x 11 m footprint plus walls, open down to
+## the cellar: ground slabs are cut round it.
+const BAR_AT := Vector3(73.75, 0.0, 103.0)
+const BAR_HOLE := Rect2(68.0, 94.75, 11.5, 16.5)
+
+
+## A rectangle (layout x0, z0, x1, z1) minus the bar's hole, as up to 4 rectangles.
+func _around_bar(x0: float, z0: float, x1: float, z1: float) -> Array:
+	var h := BAR_HOLE
+	var hx1 := h.position.x + h.size.x
+	var hz1 := h.position.y + h.size.y
+	if h.position.x >= x1 or hx1 <= x0 or h.position.y >= z1 or hz1 <= z0:
+		return [[x0, z0, x1, z1]]
+	var out := []
+	if h.position.y > z0:
+		out.append([x0, z0, x1, h.position.y])
+	if hz1 < z1:
+		out.append([x0, hz1, x1, z1])
+	if h.position.x > x0:
+		out.append([x0, maxf(z0, h.position.y), h.position.x, minf(z1, hz1)])
+	if hx1 < x1:
+		out.append([hx1, maxf(z0, h.position.y), x1, minf(z1, hz1)])
+	return out
+
+
 func _house(kind: String, pos: Vector3, yaw: float) -> void:
 	_put(kind, pos, yaw, HOUSE_COLORS[_rng.randi() % HOUSE_COLORS.size()])
 	var size := Vector3(8, 14, 10) if is_zero_approx(sin(yaw)) else Vector3(10, 14, 8)
@@ -431,9 +464,17 @@ func _add_old_town() -> void:
 	_put("town_hall", Vector3(152, 0, 92), -PI / 2, TH_COLOR)
 	_col_rect(145, 80, 159, 104, 0, 12)
 	# colonial row facing the cross street at x 65
-	var kinds := ["colonial_a", "colonial_c", "colonial_b", "colonial_a", "colonial_b"]
+	var kinds := ["colonial_a", "colonial_c", "colonial_b"]
 	for i in kinds.size():
 		_house(kinds[i], Vector3(73, 0, 75 + i * 8), -PI / 2)
+	# ... and where the last two houses stood, Bar Gaivota: a harbour bar
+	# with a gang hideout in its cellar (hideout 1, scripts/raid)
+	_rng.randi()        # the two houses' colour picks: keeps every later pick as it was
+	_rng.randi()
+	var bar := BarGaivota.new()
+	bar.position = BAR_AT
+	bar.rotation.y = -PI / 2
+	add_child(bar)
 	# south of the high street: houses both sides of each block, the church
 	var row := ["colonial_a", "colonial_b", "colonial_c", "colonial_a", "colonial_b", "colonial_a", "colonial_c"]
 	var n := 0
@@ -449,7 +490,8 @@ func _add_old_town() -> void:
 	_col_rect(119, 123, 131, 147, 0, 12)
 	# paving for the squares and blocks between the buildings
 	_slab(36, 71, 62, 112, paving, 0.04)
-	_slab(68, 71, 138, 150, paving, 0.04)
+	for r in _around_bar(68, 71, 138, 150):
+		_slab(r[0], r[1], r[2], r[3], paving, 0.04)
 	_slab(36, 112, 62, 150, paving, 0.04)
 	_slab(144, 71, 160, 150, paving, 0.04)
 

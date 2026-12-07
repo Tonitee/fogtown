@@ -143,15 +143,22 @@ def paint_hideout():
     each("ceiling", ceiling)
 
     # ---------------------------------------------------------- row 1
+    wash = [(random.Random(91 + i).randint(0, 31), random.Random(53 + i).randint(0, 31),
+             random.Random(17 + i).uniform(2.0, 4.5)) for i in range(4)]
+    tones = [random.Random(7 + i).choice([(122, 70, 52), (108, 62, 46), (130, 80, 58), (98, 56, 44)]) for i in range(64)]
+
     def brick(x, y, w, h):
         row = y // 4
         off = 4 if row % 2 else 0
-        c = (120, 70, 52) if rnd.random() < 0.7 else (100, 58, 44)
+        c = tones[(row * 5 + (x + off) // 8) % len(tones)]      # one tone per brick
         if y % 4 == 3 or (x + off) % 8 == 7:
-            c = (150, 140, 120)            # mortar
-        if (x // 6 + y // 5) % 5 == 0:
-            c = mix(c, (190, 184, 168), 0.6)   # whitewash flakes
-        return shade(c, 0.9 + rnd.random() * 0.14)
+            c = (140, 130, 112)            # mortar
+        for wx, wy, r in wash:             # old whitewash, flaking in patches
+            dx = min(abs(x - wx), 32 - abs(x - wx))
+            dy = min(abs(y - wy), 32 - abs(y - wy))
+            if dx * dx + dy * dy < r * r:
+                c = mix(c, (186, 180, 164), 0.55)
+        return shade(c, 0.92 + rnd.random() * 0.1)
     each("brick", brick)
 
     def bar_front(x, y, w, h):
@@ -604,6 +611,11 @@ def paint_hideout():
     def chain(x, y, w, h):
         return (150, 154, 150) if (x + y) % 6 == 0 or (x - y) % 6 == 0 else (30, 32, 34)
     each("chain", chain)
+    cx, cy, cw, ch = HIDEOUT["chain"]
+    for y in range(ch):                     # holes see-through (drawn with the cutout material)
+        for x in range(cw):
+            if not ((x + y) % 6 == 0 or (x - y) % 6 == 0 or x < 1 or x >= cw - 1 or y < 1 or y >= ch - 1):
+                cv.alpha(cx + x, cy + y, 0)
     fill("red", (150, 40, 34), 0.06)
     fill("cream", (210, 196, 160), 0.06)
     return cv
