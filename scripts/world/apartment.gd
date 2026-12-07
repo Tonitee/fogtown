@@ -52,6 +52,10 @@ func _ready() -> void:
 	for part in ["apartment_bed", "apartment_nightstand"]:
 		EnvProps.add(self, "apartment", part, floor_pos + EnvProps.part_origin("apartment", part))
 	_add_collision()
+	var board := CaseBoard.new()      # the case on the back wall: opens the CASES page
+	board.name = "CaseBoard"
+	board.position = floor_pos + Vector3(2.6, 1.5, -2.15)
+	add_child(board)
 	var bed := Bed.new()
 	bed.name = "Bed"
 	bed.position = BED_POS + floor_pos

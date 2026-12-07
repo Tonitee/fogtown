@@ -40,12 +40,13 @@ var _cursor := Vector2.ZERO       # desktop pointer on the map, HUD pixels
 var _drag_moved := 0.0
 var _buttons: Array = []           # [{id, rect, label}]
 var _t := 0.0
-var tab := 0                       # 0 = map, 1 = character
+var tab := 0                       # 0 = map, 1 = character, 2 = cases
 var _tabs: Array = []              # [{id, rect, label}] in the navbar
 var _char: CharacterView
 
 
 func _ready() -> void:
+	add_to_group("map_screen")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -97,6 +98,12 @@ func show_map() -> void:
 	_cursor = _to_screen(_player_map()).clamp(Vector2(8, 20), get_viewport_rect().size - Vector2(8, 16))
 
 
+## Straight to the CASES page (the case board at home).
+func open_cases() -> void:
+	tab = 2
+	show_map()
+
+
 func hide_map() -> void:
 	if not open:
 		return
@@ -145,7 +152,7 @@ func _set_tab(i: int) -> void:
 	tab = i
 	_char.visible = open and tab == 1
 	_char.player = player
-	_map.visible = tab == 0
+	_map.visible = tab == 0 or tab == 2
 	_overlay.queue_redraw()
 
 
@@ -219,6 +226,8 @@ func _input(event: InputEvent) -> void:
 				_set_tab(0)
 			KEY_2:
 				_set_tab(1)
+			KEY_3:
+				_set_tab(2)
 			KEY_E, KEY_EQUAL, KEY_KP_ADD, KEY_PAGEUP:
 				_set_zoom(_zoom_i + 1)
 			KEY_Q, KEY_MINUS, KEY_KP_SUBTRACT, KEY_PAGEDOWN:
@@ -331,7 +340,7 @@ func _tab_at(pos: Vector2) -> Dictionary:
 func _tab_layout() -> Array:
 	var out := []
 	var x := 150.0
-	for t in [[0, "MAP"], [1, "CHARACTER"]]:
+	for t in [[0, "MAP"], [1, "CHARACTER"], [2, "CASES"]]:
 		var w := UIKit.width(t[1], 34, 600, 3)
 		out.append({"tab": t[0], "rect": Rect2(Vector2(x - 10, 70) / UIKit.K, Vector2(w + 20, 64) / UIKit.K), "label": t[1], "key": str(t[0] + 1)})
 		x += w + 56.0
@@ -379,6 +388,15 @@ func _draw_overlay() -> void:
 	var z := _zoom()
 	var sc := func(m: Vector2) -> Vector2: return _to_screen(m) * K
 	var ws := func(p: Vector3) -> Vector2: return _world_screen(p) * K
+	if tab == 2:
+		o.draw_rect(Rect2(Vector2.ZERO, size), Color(UIKit.DARK, 0.78))
+		_draw_cases(o, size)
+		_draw_frame(size)
+		if not TouchControls.active:
+			_draw_cursor(_cursor * K)
+		_draw_buttons()
+		UIKit.end(o)
+		return
 	if tab == 1:
 		_char.draw_page(o, size)
 		_draw_frame(size)
@@ -409,9 +427,24 @@ func _draw_overlay() -> void:
 		UIKit.spot(o, s.kind, sc.call(CityMap.to_map(s.pos)), 19.0)
 	if CityMap.has_waypoint():
 		UIKit.spot(o, "mark", sc.call(CityMap.to_map(CityMap.waypoint)), 21.0, 1.0, true)
-	# enemies
+	# hideouts: search circles (yellow) and the ones you found (red)
+	if Leads.me:
+		for h in Leads.hideouts(get_tree()):
+			var cir: Dictionary = Leads.me.circle(h.hideout_id)
+			if not cir.is_empty():
+				var cc: Vector2 = sc.call(CityMap.to_map(cir.center))
+				var rr: float = cir.radius * z * K
+				UIKit.disc(o, cc, rr, Color(UIKit.YEL, 0.10))
+				UIKit.ring(o, cc, rr, Color(UIKit.YEL, 0.85), 3.0)
+				UIKit.text(o, Vector2(cc.x, UIKit.mid(cc.y, 40)), "?", 40, UIKit.YEL, 0, 600)
+			elif not Leads.is_hidden(h):
+				var hp: Vector2 = ws.call(h.door_world())
+				UIKit.disc(o, hp, 15.0, Color(UIKit.DARK, 0.85))
+				UIKit.disc(o, hp, 10.0, UIKit.FAINT if h.cleared else UIKit.RED)
+				UIKit.text(o, Vector2(hp.x, hp.y + 44), h.display_name, 22, UIKit.TEXT, 0, 600, 2, 0.7)
+	# enemies (not the crews of hideouts you haven't found)
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if not e.dead:
+		if not e.dead and not Leads.hides(e):
 			UIKit.disc(o, ws.call(e.global_position), 6.0, UIKit.SPIRIT if e is Yurei else UIKit.RED)
 	# job targets
 	var jobs := get_tree().get_first_node_in_group("daily_jobs") as DailyJobs
@@ -478,6 +511,8 @@ func _draw_frame(size: Vector2) -> void:
 		UIKit.text(o, Vector2(150, UIKit.mid(y + 19, 24)), help, 24, Color(1, 1, 1, 0.62), -1, 500, 2)
 	elif tab == 1:
 		UIKit.hints(o, 150, y, [["1", "MAP"], ["A D", "TURN HIM"], ["TAB", "CLOSE"]])
+	elif tab == 2:
+		UIKit.hints(o, 150, y, [["1", "MAP"], ["2", "CHARACTER"], ["TAB", "CLOSE"]])
 	else:
 		UIKit.hints(o, 150, y, [["WASD", "MOVE"], ["WHEEL", "ZOOM"], ["CLICK", "SET MARKER"], ["RIGHT CLICK", "CLEAR"], ["SPACE", "YOU"], ["TAB", "CLOSE"]])
 
@@ -491,7 +526,7 @@ func _draw_legend(size: Vector2) -> void:
 		if not seen.has(s.kind):
 			seen[s.kind] = true
 			rows.append(s.kind)
-	var n := rows.size() + 5
+	var n := rows.size() + 7
 	var step := minf(40.0, (size.y - 420.0) / n)
 	var y := maxf(220.0, size.y / 2.0 - n * step / 2.0)
 	UIKit.text(o, Vector2(150, y - 40), "PLACES", 22, UIKit.DIM, -1, 600, 4)
@@ -512,6 +547,12 @@ func _draw_legend(size: Vector2) -> void:
 	UIKit.icon(o, "pin", Vector2(162, y - 8), 22, UIKit.YEL, 1.6)
 	UIKit.text(o, Vector2(192, y), "JOB TARGET", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
 	y += step
+	UIKit.ring(o, Vector2(162, y - 9), 10.0, UIKit.YEL, 2.5)
+	UIKit.text(o, Vector2(192, y), "SEARCH AREA", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
+	y += step
+	UIKit.disc(o, Vector2(162, y - 9), 8.0, UIKit.RED)
+	UIKit.text(o, Vector2(192, y), "HIDEOUT", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
+	y += step
 	UIKit.arrow(o, Vector2(162, y - 9), 10.0, UIKit.YEL)
 	UIKit.text(o, Vector2(192, y), "YOU", 24, Color(1, 1, 1, 0.75), -1, 500, 2, 0.6)
 
@@ -523,3 +564,42 @@ func _draw_cursor(c: Vector2) -> void:
 		o.draw_line(c + d * 8 + Vector2(1.5, 1.5), c + d * 22 + Vector2(1.5, 1.5), Color(0, 0, 0, 0.5), 3.0, true)
 		o.draw_line(c + d * 8, c + d * 22, Color(1, 1, 1, 0.95), 2.5, true)
 	UIKit.disc(o, c, 3.0, UIKit.YEL)
+
+
+# --- cases page ----------------------------------------------------------------------------
+## One card per hideout you have a lead on or found, newest notes at the
+## bottom; hideouts you know nothing about stay off the page.
+func _draw_cases(o: Control, size: Vector2) -> void:
+	var x0 := 150.0
+	var y := 230.0
+	UIKit.text(o, Vector2(x0, y), "CASES", 44, UIKit.WHITE, -1, 600, 4)
+	y += 30.0
+	UIKit.text(o, Vector2(x0, y + 28), "Leads come from the precinct board, questioning cuffed gang members, clues on gangsters, rumours at the deli and the ledgers you seize.",
+		22, UIKit.DIM, -1, 500, 1)
+	y += 80.0
+	if Leads.me == null:
+		return
+	var cards := 0
+	var col_w := (size.x - x0 * 2.0 - 40.0) / 2.0
+	for h in Leads.hideouts(get_tree()):
+		var c: Dictionary = Leads.me.case_of(h.hideout_id)
+		if c.state == Leads.UNKNOWN:
+			continue
+		var cx := x0 + (cards % 2) * (col_w + 40.0)
+		var cy := y + (cards / 2) * 330.0
+		cards += 1
+		UIKit.rrect(o, Rect2(cx, cy, col_w, 300), 14.0, Color(1, 1, 1, 0.06))
+		var found: bool = c.state == Leads.FOUND
+		var title: String = h.display_name if found else "UNKNOWN HIDEOUT"
+		var status := "CLEARED" if h.cleared else ("FOUND" if found else "SEARCH AREA %d M" % int(Leads.RADII[c.level]))
+		var scol := UIKit.CASH if h.cleared else (UIKit.RED if found else UIKit.YEL)
+		UIKit.text(o, Vector2(cx + 28, cy + 56), title, 32, UIKit.WHITE, -1, 600, 3)
+		UIKit.text(o, Vector2(cx + col_w - 28, cy + 56), status, 22, scol, 1, 600, 3)
+		UIKit.text(o, Vector2(cx + 28, cy + 92), h.area_hint.to_upper(), 20, UIKit.DIM, -1, 600, 2)
+		var ny := cy + 140.0
+		var notes: Array = c.notes
+		for i in range(maxi(0, notes.size() - 5), notes.size()):
+			UIKit.text(o, Vector2(cx + 28, ny), "- " + str(notes[i]), 20, UIKit.TEXT, -1, 500, 0, 0.0)
+			ny += 32.0
+	if cards == 0:
+		UIKit.text(o, Vector2(x0, y + 40), "NO LEADS YET. TRY THE PRECINCT BOARD AT THE POLICE POST.", 26, UIKit.TEXT, -1, 600, 2)

@@ -69,6 +69,11 @@ func _ready() -> void:
 ## Landmarks and names for the city map (scripts/ui/city_map.gd).
 func _add_map_spots() -> void:
 	CityMap.add_spot("police", to_world(Vector3(143, 0, 92)))     # town hall's door, west side
+	var board := CaseBoard.new()      # the precinct board by the door: the starter tip
+	board.precinct = true
+	add_child(board)
+	board.global_position = to_world(Vector3(141.2, 0, 95.2))   # layout coords are world, not ours
+	board.global_rotation.y = -PI / 2
 	CityMap.add_spot("market", to_world(Vector3(108, 0, 94.5)))
 	CityMap.add_spot("ferry", to_world(Vector3(60.5, 0, 18)))
 	CityMap.add_spot("ship", to_world(FREIGHTER_POS))

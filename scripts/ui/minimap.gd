@@ -154,9 +154,22 @@ func _draw_overlay() -> void:
 		var W := 4.5 * _zoom / ZOOM_FOOT
 		var col := Color(1, 1, 1, 0.35) if not car.get("wrecked") else Color(1, 1, 1, 0.15)
 		o.draw_colored_polygon(PackedVector2Array([c + p + f * L + r * W, c + p + f * L - r * W, c + p - f * L - r * W, c + p - f * L + r * W]), col)
-	# enemies close by
+	# search circles and found hideouts
+	if Leads.me:
+		for h in Leads.hideouts(get_tree()):
+			var cir: Dictionary = Leads.me.circle(h.hideout_id)
+			if not cir.is_empty():
+				var cp := _to_screen(cir.center) * K
+				var rr: float = cir.radius * _zoom * K
+				if cp.length() - rr < R:
+					UIKit.ring(o, c + cp, rr, Color(UIKit.YEL, 0.6), 2.0)
+			elif not Leads.is_hidden(h) and not h.cleared:
+				var hp := _to_screen(_xz(h.door_world())) * K
+				if hp.length() <= inner:
+					UIKit.disc(o, c + hp, 7.0, UIKit.RED)
+	# enemies close by (not the crews of hideouts you haven't found)
 	for e in get_tree().get_nodes_in_group("enemies"):
-		if e.dead:
+		if e.dead or Leads.hides(e):
 			continue
 		var p := _to_screen(_xz(e.global_position)) * K
 		if p.length() > R - 8.0:

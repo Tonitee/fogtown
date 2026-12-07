@@ -19,6 +19,9 @@ const C := BarGaivotaSpots.CELLAR
 func _build_place() -> void:
 	hideout_id = "bar_gaivota"
 	display_name = "BAR GAIVOTA"
+	district = "harbor"
+	tier = 1
+	area_hint = "in the harbor old town"
 	var mat := EnvProps.material("hideout")
 	add_solid("hideout_shell", mat)
 	add_solid("hideout_props", mat)

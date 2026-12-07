@@ -148,5 +148,45 @@ fill(32, 40, 16, 8, lambda x, y: (200, 208, 186) if y % 2 else (132, 150, 118))
 # --- paper band (48,40 8x8): mustard with a stamp
 fill(48, 40, 8, 8, lambda x, y: (204, 168, 70) if not (3 <= x <= 4 and 2 <= y <= 5) else (150, 60, 40))
 
+# --- clues gangsters carry (Leads) -------------------------------------------
+# matchbook cover (32,48 16x8): wine red card, a cream strip with a gull
+# (Bar Gaivota's matches), striker strip at the fold
+def match(x, y):
+    c = shade((150, 34, 40), 1.0 + (rnd.random() - 0.5) * 0.08)
+    if 2 <= y <= 5 and 3 <= x <= 12:
+        c = (232, 222, 196)
+        if (y == 3 and x in (6, 7, 9, 10)) or (y == 4 and x == 8):
+            c = (40, 40, 48)            # a little gull
+    if x >= 14:
+        c = (86, 64, 52)                # striker
+    return c
+
+
+fill(32, 48, 16, 8, match)
+
+# key tag (48,48 16x8): yellow plastic tag, a ring hole, a number in marker
+def keytag(x, y):
+    c = (226, 190, 70)
+    if x <= 2 and 3 <= y <= 4:
+        c = (40, 36, 30)                # the hole
+    if 6 <= x <= 13 and 2 <= y <= 5 and (x + y) % 3 == 0:
+        c = (40, 40, 60)                # scrawled number
+    return shade(c, 1.0 - rnd.random() * 0.06)
+
+
+fill(48, 48, 16, 8, keytag)
+
+# delivery slip (0,56 32x8): pink carbon copy, ruled lines, blue biro
+def slip(x, y):
+    c = (232, 196, 196)
+    if y in (2, 5):
+        c = (200, 150, 160)
+    if y in (1, 3, 4, 6) and 4 <= x <= 26 and rnd.random() < 0.35:
+        c = (60, 70, 150)
+    return shade(c, 1.0 - rnd.random() * 0.05)
+
+
+fill(0, 56, 32, 8, slip)
+
 img.save(sys.argv[1])
 print("wrote", sys.argv[1])

@@ -40,6 +40,7 @@ func _ready() -> void:
 	_add_environment()
 	_add_ground()
 	_add_buildings()
+	add_child(Leads.new())            # finding hideouts: before them, they ask it what's hidden
 	var aurora := EdificioAurora.new()      # hideout 5, across two downtown lots
 	aurora.position = AURORA_AT
 	aurora.rotation.y = PI

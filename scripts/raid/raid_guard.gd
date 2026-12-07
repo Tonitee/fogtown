@@ -407,6 +407,8 @@ func _surrender() -> void:
 
 
 # =================================================================== police tools
+var _questioned := false          # a cuffed man talks once (Leads)
+
 func interact_prompt(p: Node3D) -> String:
 	if civilian or dead or p.get("vehicle") != null:
 		return ""
@@ -416,6 +418,8 @@ func interact_prompt(p: Node3D) -> String:
 	match mode:
 		Mode.SURRENDER, Mode.DOWN, Mode.COWER:
 			return "E  ARREST"
+		Mode.CUFFED:
+			return "" if _questioned or Leads.me == null else "E  QUESTION"
 	if role == "sleep" and mode == Mode.ROUTINE:
 		return "E  ARREST"
 	if _can_take_down(p):
@@ -440,6 +444,12 @@ func interact(p: Node3D) -> void:
 			_take_down(p)
 		"E  ARREST":
 			_arrest(p)
+		"E  QUESTION":
+			_questioned = true
+			var said := Leads.me.question(hideout.hideout_id, display_name)
+			var hud := get_tree().get_first_node_in_group("hud")
+			if hud and hud.has_method("message"):
+				hud.message(said)
 
 
 func _take_down(p: Node3D) -> void:
