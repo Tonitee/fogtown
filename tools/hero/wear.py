@@ -271,7 +271,8 @@ def tank():
         (0.83, 0.192, 0.132), (0.90, 0.190, 0.130), (1.0, 0.188, 0.130), (1.1, 0.190, 0.132, -0.002),
         (1.2, 0.196, 0.137, -0.004),
     ] + [(z, w(z), d(z), cyf(z)) for z in zs_up] + shoulder_rings(-0.002)
-    S_IN, S_OUT = math.sin(math.radians(22.5)), math.sin(math.radians(33.75))   # strap = one column
+    # straps: two columns (~6 cm) out toward the shoulder, running straight down
+    S_IN, S_OUT = math.sin(math.radians(33.75)), math.sin(math.radians(56.25))
 
     def edge(phi):
         """Height of the cut edge at this angle (None inside the strap)."""
@@ -281,7 +282,7 @@ def tank():
             return 1.30 + 0.10 * k ** 1.5
         if sn < S_IN - 1e-6:                                         # neckline
             u = sn / S_IN
-            return (1.342 + 0.078 * u ** 2.5) if front else (1.395 + 0.035 * u ** 2.5)
+            return (1.365 + 0.06 * u ** 2.5) if front else (1.375 + 0.05 * u ** 2.5)
         return None
 
     full_z = [rings[0][0] + 0.045, rings[0][0]] + [r[0] for r in rings]
