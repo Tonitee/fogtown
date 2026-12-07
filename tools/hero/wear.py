@@ -56,6 +56,23 @@ def _thigh_follow(zs, hem, hip_z=0.92):
     return f
 
 
+# Shoulders: the trapezius rises from the shoulder tips steeply up the sides
+# of the neck, higher at the back; in front the line dips toward the
+# collarbones. Every top ends on these rings (cloth.TOP_Z tops = 1.545).
+def shoulder_rings(g=0.0, wide=0.0):
+    return [
+        (1.43, 0.228 + g + wide, 0.120 + g), (1.462, 0.198 + g + wide * 0.6, 0.112 + g, 0.004),
+        (1.492, 0.152 + g + wide * 0.2, 0.100 + g, 0.007), (1.52, 0.106 + g, 0.084 + g, 0.007),
+        (1.545, 0.076 + g * 0.5, 0.068 + g * 0.5, 0.004),
+    ]
+
+
+def neck_dip(z, phi):
+    """How far the front of a ring at height z drops (the neckline dips)."""
+    d = 0.05 * min(1.0, max(0.0, (z - 1.45) / 0.095))
+    return -d * max(0.0, -math.cos(phi)) ** 1.5
+
+
 def _trunk_weight(z):
     if z <= 0.95:
         return "hips"
@@ -87,8 +104,10 @@ def torso(cut, rings, sides=10, band_at=None, bandfun=None, cap="c:body", zfun=N
     if bandfun:
         def bf(phi, ri):
             return bandfun(phi, zs[ri], zs[ri + 1]) or bands[ri]
+    def zf(phi, ri):
+        return (zfun(phi, ri) if zfun else 0.0) + neck_dip(zs[ri], phi)
     H.loft("hips", (0, 0, hem), (0, 0, top), lr, sides=sides, bands=bands, cap1=cap,
-           ring_weights=weights, wfun=_thigh_follow(zs, hem), bandfun=bf, zfun=zfun)
+           ring_weights=weights, wfun=_thigh_follow(zs, hem), bandfun=bf, zfun=zf)
 
 
 def _arm(side):
@@ -199,17 +218,20 @@ def long_sleeve(side, cuff="rib", width=1.0, end=0.88):
            [(0, 0.031, 0.033), (1, 0.028, 0.030)], sides=6, bands=["skin"])
 
 
-def crew_collar(band="c:rib", h=0.035, r=(0.078, 0.072)):
-    H.loft("chest", (0, 0.005, 1.465), (0, 0.005, 1.465 + h), [
+def crew_collar(band="c:rib", h=0.03, r=(0.076, 0.070)):
+    """Knit collar band on the neckline: high at the back, dipping in front."""
+    z0 = 1.53
+    H.loft("chest", (0, 0.004, z0), (0, 0.004, z0 + h), [
         (0.0, r[0] + 0.006, r[1] + 0.006), (1.0, r[0], r[1]), (1.0, r[0] - 0.007, r[1] - 0.007), (0.3, r[0] - 0.007, r[1] - 0.007),
-    ], sides=10, bands=[band, band, "c:dark"])
+    ], sides=10, bands=[band, band, "c:dark"], zfun=lambda phi, ri: neck_dip(1.545, phi))
 
 
 def shirt_collar(band):
     """Turn-down shirt collar: a stand round the neck and two points in front."""
-    H.loft("chest", (0, 0.005, 1.462), (0, 0.005, 1.535), [
+    H.loft("chest", (0, 0.004, 1.50), (0, 0.004, 1.565), [
         (0.0, 0.083, 0.077), (0.55, 0.078, 0.073), (1.0, 0.076, 0.072), (1.0, 0.070, 0.066), (0.4, 0.069, 0.065),
-    ], sides=10, bands=[band, band, band, "c:dark"], phase=math.pi / 10)
+    ], sides=10, bands=[band, band, band, "c:dark"], phase=math.pi / 10,
+        zfun=lambda phi, ri: 0.9 * neck_dip(1.545, phi))
     for s in (1, -1):
         H.box("chest", (0.026 * s, -0.073, 1.505), (0.050 * s, -0.090, 1.452),
               [(0, 0.017, 0.004), (1, 0.012, 0.004)], [band], band, band)
@@ -223,8 +245,7 @@ def tee():
     torso("tee", [
         (0.83, 0.194, 0.134), (0.90, 0.192, 0.132), (1.0, 0.190, 0.132), (1.1, 0.192, 0.134, -0.002),
         (1.2, 0.198, 0.139, -0.004), (1.30, 0.218, 0.146, -0.010), (1.38, 0.240, 0.138, -0.006),
-        (1.43, 0.228, 0.120), (1.468, 0.152, 0.100), (1.49, 0.100, 0.082),
-    ])
+    ] + shoulder_rings())
     crew_collar(h=0.03)
     for side in ("L", "R"):
         short_sleeve(side)
@@ -247,9 +268,8 @@ def tank():
     torso("tank", [
         (0.83, 0.192, 0.132), (0.90, 0.190, 0.130), (1.0, 0.188, 0.130), (1.1, 0.190, 0.132, -0.002),
         (1.2, 0.196, 0.137, -0.004), (1.27, 0.207, 0.141, -0.008), (1.33, 0.220, 0.141, -0.009),
-        (1.37, 0.226, 0.137, -0.006), (1.41, 0.222, 0.127, -0.003), (1.44, 0.202, 0.115),
-        (1.465, 0.172, 0.104), (1.49, 0.128, 0.092), (1.52, 0.080, 0.074),
-    ], sides=16, bandfun=straps, cap="skin")   # top rings: trapezius sloping up into the neck
+        (1.37, 0.226, 0.137, -0.006), (1.40, 0.226, 0.126, -0.003),
+    ] + shoulder_rings(-0.002), sides=16, bandfun=straps, cap="skin")
     for side in ("L", "R"):
         bare_arm(side, upper_from=0.0)
 
@@ -260,9 +280,8 @@ def _sweat_rings(cut, grow=0.0):
     return [
         (hem, 0.186 + g, 0.126 + g), (0.92, 0.188 + g, 0.128 + g), (0.95, 0.200 + g, 0.140 + g),
         (1.0, 0.203 + g, 0.143 + g), (1.1, 0.205 + g, 0.145 + g, -0.002), (1.2, 0.208 + g, 0.148 + g, -0.004),
-        (1.30, 0.226 + g, 0.152 + g, -0.010), (1.38, 0.248 + g, 0.142 + g, -0.006), (1.43, 0.236 + g, 0.124 + g),
-        (1.468, 0.158 + g, 0.102 + g), (1.49, 0.104 + g, 0.084 + g),
-    ]
+        (1.30, 0.226 + g, 0.152 + g, -0.010), (1.38, 0.248 + g, 0.142 + g, -0.006),
+    ] + shoulder_rings(0.004 + g, 0.004)
 
 
 def sweat():
@@ -282,13 +301,13 @@ def hoodie():
     torso("hoodie", _sweat_rings("hoodie", 0.006), band_at=lambda z: "c:rib" if z < 0.92 else "c:body")
     # hood down: a thick roll of fabric round the neck, deepest at the back,
     # dipping to a V where the two sides cross in front
-    H.loft("chest", (0, 0.012, 1.43), (0, 0.012, 1.545), [
+    H.loft("chest", (0, 0.012, 1.47), (0, 0.012, 1.585), [
         (0.0, 0.112, 0.100), (0.45, 0.118, 0.108), (1.0, 0.098, 0.090), (1.0, 0.080, 0.074), (0.3, 0.076, 0.070),
     ], sides=10, bands=["c:body2", "c:body2", "c:body2", "c:dark"],
         rfun=lambda phi, ri: 1.0 + 0.30 * max(0.0, math.cos(phi)) if ri < 3 else 1.0,
         zfun=lambda phi, ri: -0.045 * max(0.0, -math.cos(phi)) ** 2 if ri >= 1 else 0.0)
     # the empty hood lying on the upper back
-    H.box("chest", (0, 0.168, 1.50), (0, 0.176, 1.29), [
+    H.box("chest", (0, 0.162, 1.53), (0, 0.176, 1.30), [
         (0.0, 0.085, 0.030), (0.35, 0.110, 0.034), (0.80, 0.090, 0.024), (1.0, 0.050, 0.014),
     ], ["c:body2", "c:body2", "c:body2"], "c:body2", "c:body2")
     # drawstrings
@@ -306,8 +325,7 @@ def shirt():
     torso("shirt", [
         (0.82, 0.192, 0.132), (0.90, 0.188, 0.128), (1.0, 0.186, 0.128), (1.1, 0.188, 0.130, -0.002),
         (1.2, 0.195, 0.136, -0.004), (1.30, 0.214, 0.143, -0.010), (1.38, 0.236, 0.136, -0.006),
-        (1.43, 0.224, 0.118), (1.468, 0.150, 0.098), (1.49, 0.100, 0.082),
-    ], zfun=lambda phi, ri: 0.035 * math.sin(phi) ** 2 if ri <= 2 else 0.0)
+    ] + shoulder_rings(-0.002), zfun=lambda phi, ri: 0.035 * math.sin(phi) ** 2 if ri <= 2 else 0.0)
     shirt_collar("c:body2")
     for side in ("L", "R"):
         long_sleeve(side, "shirt", width=0.98)
@@ -321,10 +339,10 @@ def suit():
     torso("suit", [
         (0.78, 0.206, 0.146), (0.86, 0.204, 0.144), (0.95, 0.200, 0.140), (1.05, 0.194, 0.136, -0.002),
         (1.15, 0.198, 0.140, -0.004), (1.22, 0.208, 0.146, -0.006), (1.30, 0.228, 0.152, -0.010),
-        (1.38, 0.258, 0.144, -0.006), (1.43, 0.246, 0.126), (1.468, 0.164, 0.104), (1.49, 0.106, 0.086),
-    ])
+        (1.38, 0.258, 0.144, -0.006),
+    ] + shoulder_rings(0.008, 0.012))
     # jacket collar: stands up behind the neck, folds down into the lapels in front
-    H.loft("chest", (0, 0.008, 1.44), (0, 0.008, 1.515), [
+    H.loft("chest", (0, 0.008, 1.485), (0, 0.008, 1.56), [
         (0.0, 0.100, 0.092), (1.0, 0.090, 0.082), (1.0, 0.082, 0.075), (0.4, 0.080, 0.073),
     ], sides=10, bands=["c:body2", "c:body2", "c:dark"],
         zfun=lambda phi, ri: -0.07 * max(0.0, -math.cos(phi)) ** 1.5)
