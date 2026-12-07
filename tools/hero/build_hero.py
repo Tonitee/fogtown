@@ -310,8 +310,14 @@ def build_body():
         [(0, 0.014, 0.014, 0, -0.016), (1, 0.008, 0.006, 0, -0.002)], ["skin"], "skin_shadow", "skin")
 
     # --- neck and funnel collar
-    loft("neck", (0, 0.005, 1.43), (0, 0.005, 1.56), [(0, 0.064, 0.060), (1, 0.056, 0.056)],
-         sides=8, bands=["skin_shadow"])
+    # a real neck leans forward out of the shoulders: thick at the base, the
+    # back running up under the skull, the throat dropping from the jaw
+    # toward the collarbones. Its base bends with the chest, its top with the head.
+    loft("neck", (0, 0.016, 1.42), (0, -0.010, 1.60), [
+        (0.00, 0.078, 0.066), (0.22, 0.068, 0.062), (0.45, 0.063, 0.060, 0, 0.002),
+        (0.70, 0.060, 0.059, 0, 0.004), (1.00, 0.056, 0.057, 0, 0.006),
+    ], sides=10, bands=["skin", "skin", "skin_shadow", "skin_shadow"],
+        ring_weights={0: "chest", 1: {"chest": 0.6, "neck": 0.4}, 4: {"neck": 0.4, "head": 0.6}})
     build_arms_body()
     if os.environ.get("HERO_WEAR", "1") == "1":
         import wear
