@@ -591,8 +591,8 @@ func _draw_cases(o: Control, size: Vector2) -> void:
 		UIKit.rrect(o, Rect2(cx, cy, col_w, 300), 14.0, Color(1, 1, 1, 0.06))
 		var found: bool = c.state == Leads.FOUND
 		var title: String = h.display_name if found else "UNKNOWN HIDEOUT"
-		var status := "CLEARED" if h.cleared else ("FOUND" if found else "SEARCH AREA %d M" % int(Leads.RADII[c.level]))
-		var scol := UIKit.CASH if h.cleared else (UIKit.RED if found else UIKit.YEL)
+		var status: String = ("CLEARED  " + h.best_rating) if h.cleared else ("FOUND" if found else "SEARCH AREA %d M" % int(Leads.RADII[c.level]))
+		var scol: Color = RaidReport.rating_color(h.best_rating) if h.cleared else (UIKit.RED if found else UIKit.YEL)
 		UIKit.text(o, Vector2(cx + 28, cy + 56), title, 32, UIKit.WHITE, -1, 600, 3)
 		UIKit.text(o, Vector2(cx + col_w - 28, cy + 56), status, 22, scol, 1, 600, 3)
 		UIKit.text(o, Vector2(cx + 28, cy + 92), h.area_hint.to_upper(), 20, UIKit.DIM, -1, 600, 2)
