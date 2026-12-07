@@ -8,10 +8,12 @@ one cut comes in many colourways. Bare skin a cut shows (arms under a tee,
 legs under shorts) uses the hero atlas, so it is always the wearer's skin.
 
 Cuts:
-  tops  tee, tank, sweat, hoodie, shirt (dress shirt), suit (suit jacket)
+  tops  tee, tank, sweat, hoodie, shirt (dress shirt), suit (suit jacket),
+        waistcoat (over a dress shirt), plate (armour vest over a tee),
+        coat (three-quarter overcoat), apron (cook's apron over a tee)
   legs  shorts, trousers (suit trousers)
   feet  runners, court (sport shoes), skate, boots, oxfords
-  head  cap, beanie, bucket
+  head  cap, beanie, bucket, flatcap
   eyes  sunglasses, glasses
 Character faces -Y, his left is +X, z up (Blender).
 """
@@ -33,21 +35,26 @@ def build_all(h):
     hoodie()
     shirt()
     suit()
+    waistcoat()
+    plate()
+    coat()
+    apron()
     shorts()
     trousers()
     shoes()
     hats()
+    _flatcap()
     glasses()
     H.part("body")
 
 
 # ---------------------------------------------------------------- helpers
-def _thigh_follow(zs, hem, hip_z=0.92):
+def _thigh_follow(zs, hem, hip_z=0.92, follow=0.6):
     """Weights for the hem rings: the lower edge follows each thigh a little,
     so a long stride swings the hem instead of the leg poking through."""
     def f(phi, ri):
         z = zs[ri]
-        k = 0.6 * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem)))
+        k = follow * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem)))
         if k <= 0.02:
             return None
         sn = math.sin(phi)
@@ -86,7 +93,7 @@ def _trunk_weight(z):
     return "chest"
 
 
-def torso(cut, rings, sides=10, band_at=None, bandfun=None, cap="c:body", zfun=None):
+def torso(cut, rings, sides=10, band_at=None, bandfun=None, cap="c:body", zfun=None, follow=0.6):
     """One loft from the hem to the shoulders, skinned hips -> chest.
     rings: (z, rx, ry[, cy]) from the hem up (outside surface). A turned hem
     with a dark lining is added inside. band_at(z_mid) picks each band
@@ -108,7 +115,7 @@ def torso(cut, rings, sides=10, band_at=None, bandfun=None, cap="c:body", zfun=N
     def zf(phi, ri):
         return (zfun(phi, ri) if zfun else 0.0) + neck_dip(zs[ri], phi)
     H.loft("hips", (0, 0, hem), (0, 0, top), lr, sides=sides, bands=bands, cap1=cap,
-           ring_weights=weights, wfun=_thigh_follow(zs, hem), bandfun=bf, zfun=zf)
+           ring_weights=weights, wfun=_thigh_follow(zs, hem, follow=follow), bandfun=bf, zfun=zf)
 
 
 def _arm(side):
@@ -469,6 +476,108 @@ def suit():
         long_sleeve(side, "suit", width=1.03)
 
 
+TEE_RINGS = [
+    (0.83, 0.206, 0.146), (0.90, 0.200, 0.140), (1.0, 0.194, 0.135), (1.1, 0.193, 0.134, -0.002),
+    (1.2, 0.198, 0.139, -0.004), (1.30, 0.214, 0.146, -0.010), (1.38, 0.226, 0.138, -0.006),
+]
+
+
+def waistcoat():
+    """Dress shirt with a buttoned waistcoat over it: the vest is a thin
+    shell standing off the shirt (front panels painted with the V, pockets
+    and buttons, a satin back), the shirt's collar and sleeves show."""
+    H.part("wear_waistcoat")
+    torso("waistcoat", [
+        (0.82, 0.197, 0.137), (0.90, 0.192, 0.132), (1.0, 0.189, 0.131), (1.1, 0.191, 0.133, -0.002),
+        (1.2, 0.198, 0.139, -0.004), (1.30, 0.214, 0.146, -0.010), (1.38, 0.225, 0.138, -0.006),
+    ] + shoulder_rings(-0.001))
+    shirt_collar("c:body2")
+    for side in ("L", "R"):
+        long_sleeve(side, "shirt", width=0.98)
+
+
+def plate():
+    """Plate carrier over a T-shirt: front and back plates in a nylon
+    carrier, wide shoulder straps and a cummerbund round the ribs. Built
+    rigid on the chest so it rides the torso like the real thing."""
+    H.part("wear_plate")
+    torso("plate", TEE_RINGS + shoulder_rings())
+    crew_collar(h=0.03)
+    for side in ("L", "R"):
+        short_sleeve(side)
+        bare_arm(side, upper_from=0.22)
+    # plates: thick slabs, a little wider at the chest, tapering at the belly
+    for e, y0 in ((-1, 0.152), (1, 0.140)):
+        y = e * y0 + e * 0.008
+        H.box("chest", (0, y, 1.405), (0, y - e * 0.006, 1.06), [
+            (0.0, 0.130, 0.014), (0.12, 0.145, 0.015), (0.75, 0.145, 0.015), (1.0, 0.134, 0.014),
+        ], ["c:x2", "c:x2", "c:x2"], "c:x3", "c:x3",
+            ring_weights={0: "chest", 1: "chest", 2: H.RIBS, 3: "spine"})
+    # cummerbund: a band joining the plates round the sides
+    H.loft("spine", (0, -0.004, 1.07), (0, -0.004, 1.19), [
+        (0.0, 0.206, 0.156), (1.0, 0.208, 0.158), (1.0, 0.196, 0.146), (0.0, 0.194, 0.144),
+    ], sides=10, bands=["c:x3", "c:x3", "c:x3"], ring_weights={0: "spine", 1: H.RIBS, 2: H.RIBS, 3: "spine"})
+    # shoulder straps over the trapezius, front plate to back plate
+    for s in (1, -1):
+        H.loft("chest", (0.105 * s, -0.160, 1.40), (0.105 * s, 0.150, 1.40), [
+            (0.0, 0.036, 0.012), (0.25, 0.036, 0.012), (0.5, 0.036, 0.012), (0.75, 0.036, 0.012), (1.0, 0.036, 0.012),
+        ], sides=4, bands=["c:x3"] * 4, phase=math.pi / 4,
+            zfun=lambda phi, ri: [0.0, 0.07, 0.10, 0.07, 0.0][ri])
+    # admin pouch on the front plate
+    H.box("chest", (0, -0.182, 1.30), (0, -0.188, 1.20), [(0, 0.065, 0.010), (1, 0.065, 0.010)],
+          ["c:x1"], "c:x1", "c:x1")
+
+
+def coat():
+    """Three-quarter wool overcoat to mid-thigh: broad lapels, double
+    breasted, the hem swinging with each stride. Worn over trousers."""
+    H.part("wear_coat")
+    torso("coat", [
+        (0.60, 0.232, 0.180), (0.70, 0.224, 0.170), (0.80, 0.216, 0.160), (0.90, 0.212, 0.152),
+        (1.0, 0.208, 0.148), (1.1, 0.207, 0.148, -0.002), (1.2, 0.212, 0.152, -0.004),
+        (1.30, 0.232, 0.158, -0.010), (1.38, 0.250, 0.150, -0.006),
+    ] + shoulder_rings(0.012, 0.016), follow=0.9)
+    H.loft("chest", (0, 0.008, 1.445), (0, 0.008, 1.545), [
+        (0.0, 0.106, 0.098), (1.0, 0.096, 0.088), (1.0, 0.088, 0.080), (0.4, 0.086, 0.078),
+    ], sides=10, bands=["c:body2", "c:body2", "c:dark"],
+        zfun=lambda phi, ri: -0.07 * max(0.0, -math.cos(phi)) ** 1.5)
+    for side in ("L", "R"):
+        long_sleeve(side, "suit", width=1.08)
+
+
+def apron():
+    """Cook's bib apron over a T-shirt: neck strap, the bib on the chest,
+    the skirt to the knee, waist ties knotted at the back. The skirt hangs
+    from the hips and is pushed by both thighs."""
+    H.part("wear_apron")
+    torso("apron", TEE_RINGS + shoulder_rings())
+    crew_collar(h=0.03)
+    for side in ("L", "R"):
+        short_sleeve(side)
+        bare_arm(side, upper_from=0.22)
+    # bib + skirt: one slightly curved panel down the front
+    zs = [1.36, 1.10, 1.00, 0.90, 0.75, 0.60, 0.50]
+    ys = [-0.152, -0.150, -0.150, -0.150, -0.152, -0.150, -0.146]
+    ws = [0.100, 0.115, 0.180, 0.196, 0.200, 0.200, 0.198]
+    rw = {0: "chest", 1: "spine", 2: "hips", 3: "hips",
+          4: {"hips": 0.6, "thigh.L": 0.2, "thigh.R": 0.2},
+          5: {"hips": 0.4, "thigh.L": 0.3, "thigh.R": 0.3},
+          6: {"hips": 0.3, "thigh.L": 0.35, "thigh.R": 0.35}}
+    for i in range(len(zs) - 1):
+        H.box("hips", (0, ys[i] - 0.012, zs[i]), (0, ys[i + 1] - 0.012, zs[i + 1]),
+              [(0.0, ws[i], 0.006), (1.0, ws[i + 1], 0.006)], ["c:body2"], "c:body2", "c:body2",
+              ring_weights={0: rw[i], 1: rw[i + 1]})
+    # neck strap and waist ties
+    for s in (1, -1):
+        H.box("chest", (0.08 * s, -0.150, 1.36), (0.07 * s, -0.04, 1.50), [(0, 0.008, 0.004), (1, 0.008, 0.004)],
+              ["c:trim"], "c:trim", "c:trim")
+    H.loft("hips", (0, 0, 0.98), (0, 0, 1.005), [
+        (0.0, 0.200, 0.142), (1.0, 0.200, 0.142), (1.0, 0.194, 0.136), (0.0, 0.194, 0.136),
+    ], sides=10, bands=["c:trim", "c:dark", "c:dark"], ring_weights={0: "hips", 1: "hips", 2: "hips", 3: "hips"})
+    H.box("hips", (0, 0.150, 0.99), (0, 0.150, 0.86), [(0, 0.02, 0.006), (1, 0.03, 0.006)],
+          ["c:trim"], "c:trim", "c:trim")
+
+
 # ---------------------------------------------------------------- legs
 def _seat(band="c:body2"):
     H.loft("hips", (0, 0, 0.78), (0, 0, 0.97), [
@@ -633,6 +742,25 @@ def hats():
     H.loft("head", c + Vector((0, 0, 1.718)), c + Vector((0, 0, 1.678)), [
         (0.0, bx, by), (1.0, bx + 0.058, by + 0.058), (1.0, bx + 0.054, by + 0.054), (0.0, bx - 0.004, by - 0.004),
     ], sides=12, bands=["c:body2", "c:body2", "c:dark"])
+
+
+def _flatcap():
+    """Flat cap: a low, soft crown pulled forward over a short stiff peak,
+    the top sloping down to the front."""
+    c = Vector((0, 0.004, 0))
+    H.part("wear_flatcap")
+    rings, _ = _fit_crown(1.70, 1.80, [
+        (0.10, 0.100, 0.118), (0.0, 0.103, 0.121), (0.0, 0.108, 0.127), (0.45, 0.110, 0.131),
+        (0.80, 0.104, 0.124), (1.0, 0.070, 0.086),
+    ])
+    H.loft("head", c + Vector((0, 0, 1.70)), c + Vector((0, 0, 1.80)), rings, sides=12,
+           bands=["c:dark", "c:dark", "c:body", "c:body", "c:body"], cap1="c:body",
+           zfun=lambda phi, ri: (-0.035 * max(0.0, -math.cos(phi)) - 0.010) if ri >= 3 else 0.0,
+           rfun=lambda phi, ri: 1.0 + (0.10 * max(0.0, -math.cos(phi)) if ri >= 3 else 0.0))
+    front = rings[2][2] - 0.002
+    H.box("head", (0, -front, 1.708), (0, -front - 0.062, 1.690), [
+        (0.0, 0.094, 0.005), (0.6, 0.086, 0.005), (1.0, 0.060, 0.004),
+    ], ["c:body2", "c:body2"], "c:body2", "c:body2")
 
 
 def glasses():

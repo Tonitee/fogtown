@@ -155,14 +155,17 @@ func _spawn_guards() -> void:
 	# the lookout, standing at the end of the counter with an eye on the door
 	g = _guard("pistol", "post", 1.0)
 	g.display_name = "LOOKOUT"
+	g.look = "lookout"
 	add_guard(g, Vector3(-2.3, F, 4.3), 2.4)
 	# the barman, wiping the counter
 	g = _guard("", "bar", 1.0, "counter")
 	g.display_name = "BARMAN"
+	g.look = "barman"
 	add_guard(g, S.barman, PI / 2)
 	# rounds: back corridor, a smoke in the street, down to the cellar
 	g = _guard("smg", "patrol", 0.5)
 	g.display_name = "SOLDIER"
+	g.look = "soldier"
 	g.route = [[Vector3(5.0, F, -0.5), 5.0, "idle", PI / 2],
 		[Vector3(10.2, 0.0, 1.0), 20.0, "smoke", -PI / 2],
 		[Vector3(5.0, F, -0.6), 3.0, "idle", 0.0],
@@ -172,17 +175,20 @@ func _spawn_guards() -> void:
 	# the cook at the stove
 	g = _guard("", "cook", 1.0, "counter")
 	g.display_name = "COOK"
+	g.look = "cook"
 	add_guard(g, S.cook, -PI / 2)
 	# cards: two soldiers and the dealer
 	var seats := [[S.cards[0], -PI / 2, "shotgun"], [S.cards[1], PI / 2, "pistol"], [S.cards[2], PI, ""]]
 	for s in seats:
 		g = _guard(s[2], "cards", 0.5, "sit_cards")
 		g.display_name = "DEALER" if s[2] == "" else "SOLDIER"
+		g.look = "dealer" if s[2] == "" else ("gunner" if s[2] == "shotgun" else "soldier_b")
 		g.seat_offset = Vector3(0, 0, 0.0)
 		add_guard(g, s[0], s[1])
 	# the enforcer at the counting room door
 	g = _guard("shotgun", "post", 0.0)
 	g.display_name = "ENFORCER"
+	g.look = "enforcer"
 	g.max_health = 160.0
 	add_guard(g, S.enforcer, 0.0)
 	# Tio Gaivota behind his desk
@@ -193,6 +199,7 @@ func _spawn_guards() -> void:
 	# asleep on a mattress in the old wine cellar
 	g = _guard("pistol", "sleep", 1.0, "sleep")
 	g.display_name = "SOLDIER"
+	g.look = "brute"
 	g.seat_offset = Vector3(0, -0.55, -0.51)     # "sleep" is made for a bed: hips 0.51 back, 0.67 up
 	add_guard(g, S.sleeper, PI / 2)
 

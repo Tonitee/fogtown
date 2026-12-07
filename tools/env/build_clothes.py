@@ -60,7 +60,7 @@ SIDES4 = ("-y", "+y", "+x", "-x")
 HOOK_X, HOOK_Z = -4.62, 1.98
 HOOK_YS = (-3.1, -2.4, -1.7, -1.0, -0.3)
 TABLE = (1.0, 0.25, 3.0, 1.35, 0.78)              # x0, y0, x1, y1, top
-STACK_XS = (1.25, 1.625, 2.0, 2.375, 2.75)
+STACK_XS = (1.18, 1.51, 1.84, 2.17, 2.5, 2.83)
 STACK_Y = 0.55                                     # legacy PANTS row; SHORTS row behind it
 STACK_Y2 = 1.05
 SHELF = (4.38, -2.5, 4.8, -0.5)                    # x0, y0, x1, y1
@@ -73,11 +73,15 @@ FITTING = (3.7, 3.7)                              # curtain front: x from here t
 GONDOLA_X = -1.75
 GONDOLA_YS = (0.6, 0.04, -0.52, -1.08, -1.64)
 GONDOLA_ARM = 0.30
+# Second freestanding rail across the right of the room, along x
+# (JACKETS & COATS facing the door, -y; WAISTCOATS & WORKWEAR facing the table)
+RAIL2_Y = -1.9
+RAIL2_XS = (1.1, 1.65, 2.2, 2.75, 3.3)
 # Wall rail on the back wall left of the stock shelves (SUITS & SHIRTS)
 BACK_XS = (-4.0, -3.35, -2.7, -2.05)
 BACK_ARM = 0.30
 # Hat stands and glasses on the counter (HATS & GLASSES)
-HAT_XS = (-1.22, -0.87, -0.52, -0.17)
+HAT_XS = (-1.30, -1.0, -0.7, -0.4, -0.1)      # cap, cap, beanie, bucket (box), flat cap
 HAT_Y = 3.95
 HAT_FORM_Z = 1.20                                  # widest ring of the head form
 
@@ -187,6 +191,24 @@ def build_gondola(p):
             _hanger(p, hx, hy, False)
 
 
+def build_rail2(p):
+    """The second chrome double rail: the bar runs along x, face-out arms
+    toward the door (-y) and toward the pants table (+y)."""
+    y = RAIL2_Y
+    x0, x1 = RAIL2_XS[0] - 0.35, RAIL2_XS[-1] + 0.35
+    bz = HOOK_Z + 0.12
+    p.box((x0, y - 0.015, bz), (x1, y + 0.015, bz + 0.03), {s: "chrome" for s in ("-y", "+y", "+x", "-x", "+z", "-z")})
+    for x in (x0, x1 - 0.03):
+        p.box((x, y - 0.015, 0.03), (x + 0.03, y + 0.015, bz + 0.03), {s: "chrome" for s in SIDES4})
+        p.box((x - 0.02, y - 0.35, 0.0), (x + 0.05, y + 0.35, 0.03), {s: "chrome" for s in ("-y", "+y", "+x", "-x", "+z")})
+    for i, hx in enumerate(RAIL2_XS):
+        for e in ((-1, 1) if i < 4 else (-1,)):
+            hy = y + e * GONDOLA_ARM
+            p.box((hx - 0.01, min(y, hy), HOOK_Z + 0.12), (hx + 0.01, max(y, hy), HOOK_Z + 0.14),
+                  {s: "chrome" for s in ("-y", "+y", "+z", "-z", "+x", "-x")})
+            _hanger(p, hx, hy, True)
+
+
 def build_back_rail(p):
     """Walnut backboard on the back wall with a chrome bar and arms toward
     the room: suits and dress shirts."""
@@ -203,7 +225,7 @@ def build_back_rail(p):
 
 def build_hat_stands(p):
     """Chrome stems with black head forms on the counter top (0.95)."""
-    for hx in HAT_XS[:3]:
+    for hx in HAT_XS[:3] + HAT_XS[4:]:
         p.loft([ring((hx, HAT_Y, 0.95), 0.05, 0.05, 8), ring((hx, HAT_Y, 0.965), 0.05, 0.05, 8)], "wood", cap_top="wood")
         p.box((hx - 0.008, HAT_Y - 0.008, 0.965), (hx + 0.008, HAT_Y + 0.008, 1.13), {s: "chrome" for s in SIDES4})
         z = HAT_FORM_Z
@@ -327,6 +349,7 @@ def build_interior():
     build_shoe_shelf(p)
     build_counter(p)
     build_gondola(p)
+    build_rail2(p)
     build_back_rail(p)
     build_hat_stands(p)
     build_mirror_and_fitting(p)

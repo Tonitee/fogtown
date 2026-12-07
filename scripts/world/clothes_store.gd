@@ -21,7 +21,7 @@ extends Node3D
 ## Display spots, from tools/env/build_clothes.py (Blender -> Godot: x, z, -y).
 const HOOK := Vector2(-4.62, 1.96)                       # x, height of the hanger hook
 const HOOK_ZS := [3.1, 2.4, 1.7, 1.0, 0.3]
-const STACKS := [1.25, 1.625, 2.0, 2.375, 2.75]          # x along the table, on top 0.78
+const STACKS := [1.18, 1.51, 1.84, 2.17, 2.5, 2.83]      # x along the table, on top 0.78
 const STACK_Z := -0.55                                   # PANTS row (legacy folded jeans and trousers)
 const STACK_Z2 := -1.05                                  # SHORTS & SUIT TROUSERS row
 const SHOE_ZS := [2.05, 1.5, 0.95]                       # along the right-wall shelf at x 4.6, height 1.0
@@ -34,16 +34,22 @@ const BACK_XS := [-4.0, -3.35, -2.7, -2.05]
 ## Hanger bar height (top); the shoulders of a hung top rest on it.
 const HANGER_TOP := 2.0
 ## Head forms on the counter (head form widest at 1.20), glasses on the glass.
-const HAT_XS := [-1.22, -0.87, -0.52, -0.17]
-const GLASSES_XS := [0.1, 0.3]
+const HAT_XS := [-1.30, -1.0, -0.7, -0.4, -0.1]
+const GLASSES_XS := [0.2, 0.4]
 const COUNTER_TOP := 0.95
 
 const TEES := ["team_shirt", "tee_white", "tee_black", "tank_white", "tank_grey"]
 const SWEATS := ["sweat_grey", "sweat_navy", "hoodie_black", "hoodie_grey", "hoodie_olive"]
 const SUITS := ["suit_charcoal", "suit_navy", "shirt_white", "shirt_blue"]
-const SHORTS := ["shorts_khaki", "shorts_team", "shorts_denim", "trousers_charcoal", "trousers_navy"]
+const SHORTS := ["shorts_khaki", "shorts_team", "shorts_denim", "trousers_charcoal", "trousers_navy", "trackpants_navy"]
+## Second freestanding rail (tools/env/build_clothes.py RAIL2_*), along x at
+## z 1.9: JACKETS & COATS face the door, WAISTCOATS & WORKWEAR the table.
+const JACKETS := ["leather_black", "leather_brown", "coat_charcoal", "track_navy", "cardigan_brown"]
+const WORKWEAR := ["waistcoat_black", "waistcoat_wine", "plate_black", "apron_white"]
+const RAIL2_Z := 1.9
+const RAIL2_XS := [1.1, 1.65, 2.2, 2.75, 3.3]
 const NEW_SHOES := ["runners_grey", "court_white", "skate_black", "boots_brown", "oxfords_black"]
-const HATS := ["cap_navy", "cap_team", "beanie_charcoal", "bucket_khaki"]
+const HATS := ["cap_navy", "cap_team", "beanie_charcoal", "bucket_khaki", "flatcap_tweed"]
 const GLASSES := ["sunglasses_black", "glasses_tortoise"]
 
 ## Mannequins: [x, z, facing yaw, outfit]
@@ -112,6 +118,7 @@ func _build_shell() -> void:
 		[Vector3(0.48, 0.42, 0.48), Vector3(2.75, 0.21, -2.9)],   # pouf by the mirror
 		[Vector3(0.9, 2.2, 2.9), Vector3(-1.75, 1.1, 0.52)],      # freestanding rail and its garments
 		[Vector3(2.8, 2.2, 0.5), Vector3(-3.0, 1.1, -4.55)],      # back wall rail
+		[Vector3(3.0, 2.2, 0.9), Vector3(2.2, 1.1, 1.9)],         # second rail and its garments
 	])
 
 
@@ -127,6 +134,18 @@ func _build_displays() -> void:
 	for i in TEES.size():
 		_hung(tees, TEES[i], Vector3(-1.45, 0, GONDOLA_ZS[i]), PI / 2)
 		_hung(sweats, SWEATS[i], Vector3(-2.05, 0, GONDOLA_ZS[i]), -PI / 2)
+	var jackets := _display("top", Vector3(2.2, 0, 2.9), Vector2(0.6, 3.4), Vector2(2.3, 3.4), Vector3(2.2, 2.35, 2.2),
+			"JACKETS & COATS", JACKETS)
+	var workwear := _display("top", Vector3(1.9, 0, 0.9), Vector2(0.6, 3.4), Vector2(0.4, 1.4), Vector3(1.9, 2.35, 1.6),
+			"WAISTCOATS & WORKWEAR", WORKWEAR)
+	for i in JACKETS.size():
+		var at := Vector3(RAIL2_XS[i], 0, RAIL2_Z + 0.3)
+		if Wardrobe.is_atlas_piece(JACKETS[i]):        # the leather jackets are hero-cut recolours
+			_garment(jackets, "display_jacket", JACKETS[i], Vector3(at.x, HOOK.y, at.z), 0.0)
+		else:
+			_hung(jackets, JACKETS[i], at, 0.0)
+	for i in WORKWEAR.size():
+		_hung(workwear, WORKWEAR[i], Vector3(RAIL2_XS[i], 0, RAIL2_Z - 0.3), PI)
 	var suits := _display("suit", Vector3(-3.0, 0, -3.9), Vector2(-4.3, -1.6), Vector2(-4.45, -3.45), Vector3(-3.0, 2.35, -4.5),
 			"SUITS & SHIRTS", SUITS)
 	for i in SUITS.size():
