@@ -15,8 +15,8 @@ extends Node3D
 ##           90 s apart
 ##
 ## Subclasses build the place (_build_place) and put the guards in it.
-## Clearing it (every armed guard dead, down, cuffed or surrendered) pays the
-## arrest bonus and rates the raid GHOST (never spotted), CLEAN (no alarm)
+## Each arrest pays a bonus. Clearing it (every armed guard dead, down,
+## cuffed or surrendered) rates the raid GHOST (never spotted), CLEAN (no alarm)
 ## or LOUD. Loot is one-time and the result is saved ("raids" section).
 
 signal alert_changed(level: int)
@@ -277,6 +277,20 @@ func _check_aim(delta: float) -> void:
 		g.aimed_at(player)
 
 
+## A tip for the HUD, or "": near the front door with a gun out and nobody
+## onto you yet.
+func hint() -> String:
+	if alert != Alert.CALM or not gun_drawn() or player_inside():
+		return ""
+	var door := to_global(front_door)
+	if player.global_position.distance_to(door) < 9.0:
+		return "PUT YOUR GUN AWAY TO WALK IN"
+	return ""
+
+
+var front_door := Vector3.ZERO      # local, the public way in
+
+
 func gun_drawn() -> bool:
 	var w: Dictionary = player.weapon()
 	var id: String = w.get("data", {}).get("id", "fists")
@@ -335,6 +349,9 @@ func on_spotted(by: Node) -> void:
 	spotted_ever = true
 	raise(Alert.SEARCHING)
 	# the nearest guard who isn't busy fighting runs for a bell
+	for g in guards:
+		if is_instance_valid(g) and not g.dead and g.mode == RaidGuard.Mode.BELL:
+			return                  # someone's already on his way
 	if alert < Alert.ALARM and power and not bells.is_empty():
 		var best: Node = null
 		var bd := INF
@@ -351,14 +368,16 @@ func on_spotted(by: Node) -> void:
 			best.run_to_bell(_nearest_bell(best.global_position))
 
 
+## Where a guard stands to ring the nearest bell (on the floor under it).
 func _nearest_bell(from: Vector3) -> Vector3:
 	var best := Vector3.ZERO
 	var bd := INF
 	for b in bells:
-		var d := absf(b.global_position.y - from.y) * 4.0 + b.global_position.distance_to(from)
+		var at: Vector3 = b.get_meta("stand", b.global_position)
+		var d := absf(at.y - from.y) * 4.0 + at.distance_to(from)
 		if d < bd:
 			bd = d
-			best = b.global_position
+			best = at
 	return best
 
 
@@ -440,7 +459,7 @@ func _send_wave() -> void:
 		g.role = "hunter"
 		g.display_name = "GANG CAR"
 		var p := at + side * 1.8 + fwd * (1.5 - i * 1.0)
-		add_guard(g, to_local(p), yaw)
+		add_guard(g, to_local(p), yaw - global_rotation.y)
 		g.hunt(player.global_position)
 	alert = Alert.SWARM
 	alert_changed.emit(alert)
@@ -484,7 +503,9 @@ func _send_fixer() -> void:
 			bd = d
 			best = g
 	if best:
-		best.fix_power(fuse.global_position + fuse.global_basis.z * 0.7)
+		var at := fuse.global_position + fuse.global_basis.z * 0.7
+		at.y -= 1.35                # down on the floor in front of it
+		best.fix_power(at)
 
 
 func cut_phone() -> void:
@@ -495,6 +516,8 @@ func cut_phone() -> void:
 # --------------------------------------------------------------- arrests, clearing
 func on_arrest(_g: Node) -> void:
 	arrests += 1
+	if player and player.has_method("add_cash"):
+		player.add_cash(ARREST_BONUS)          # the arrest bonus, paid as you make it
 	_check_cleared()
 
 
@@ -511,8 +534,6 @@ func _check_cleared() -> void:
 	cleared = true
 	var rating := "LOUD" if alarm_ever else ("CLEAN" if spotted_ever else "GHOST")
 	var bonus := arrests * ARREST_BONUS
-	if bonus > 0 and player and player.has_method("add_cash"):
-		player.add_cash(bonus)
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud and hud.has_method("message"):
 		hud.message("%s CLEARED - %s - %d ARRESTED (+$%d)" % [display_name, rating, arrests, bonus])

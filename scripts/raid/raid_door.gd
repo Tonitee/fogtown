@@ -61,6 +61,10 @@ func _ready() -> void:
 	_leaf.add_child(_body)
 
 
+func body() -> PhysicsBody3D:
+	return _body
+
+
 func centre() -> Vector3:
 	return global_transform * Vector3(width * 0.5, 1.0, 0)
 

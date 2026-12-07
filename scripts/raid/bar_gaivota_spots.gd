@@ -9,7 +9,7 @@ const CELLAR_CEIL := -0.3
 
 const SPOTS := {
 	"chute": Vector3(8.35, 0.0, -2.9),
-	"chute_in": Vector3(7.0, -2.6, -3.5),
+	"chute_in": Vector3(6.6, -2.6, -2.2),
 	"barman": Vector3(-0.4, 0.08, 1.9),
 	"lookout": Vector3(-2.15, 0.08, 2.75),
 	"lamp_door": Vector3(-3.4, 2.6, 6.05),
@@ -40,15 +40,15 @@ const SPOTS := {
 const DOORS := [
 	{"name": "front", "kind": "wood", "hinge": Vector3(-4.0, 0.08, 5.5), "yaw": 0.0, "width": 1.2, "height": 2.25, "open": -1.75, "locked": false},
 	{"name": "back", "kind": "metal", "hinge": Vector3(8.0, 0.08, -1.2), "yaw": -1.5708, "width": 1.1, "height": 2.1, "open": 1.6, "locked": true},
-	{"name": "wc", "kind": "wood", "hinge": Vector3(-7.0, 0.08, -1.5), "yaw": 0.0, "width": 0.85, "height": 2.1, "open": -1.6, "locked": false},
-	{"name": "store", "kind": "wood", "hinge": Vector3(-1.0, 0.08, -1.5), "yaw": 0.0, "width": 0.9, "height": 2.1, "open": -1.6, "locked": false},
-	{"name": "office", "kind": "wood", "hinge": Vector3(5.0, 0.08, -1.5), "yaw": 0.0, "width": 0.9, "height": 2.1, "open": -1.6, "locked": true},
-	{"name": "staff", "kind": "wood", "hinge": Vector3(2.0, 0.08, -1.1), "yaw": -1.5708, "width": 0.95, "height": 2.1, "open": 1.6, "locked": false},
+	{"name": "wc", "kind": "wood", "hinge": Vector3(-7.0, 0.08, -1.5), "yaw": 0.0, "width": 0.85, "height": 2.1, "open": 1.6, "locked": false},
+	{"name": "store", "kind": "wood", "hinge": Vector3(-1.0, 0.08, -1.5), "yaw": 0.0, "width": 0.9, "height": 2.1, "open": 1.6, "locked": false},
+	{"name": "office", "kind": "wood", "hinge": Vector3(5.0, 0.08, -1.5), "yaw": 0.0, "width": 0.9, "height": 2.1, "open": 1.6, "locked": true},
+	{"name": "staff", "kind": "wood", "hinge": Vector3(2.0, 0.08, -1.1), "yaw": -1.5708, "width": 0.95, "height": 2.1, "open": -1.6, "locked": false},
 	{"name": "swing", "kind": "wood", "hinge": Vector3(2.0, 0.08, 2.9), "yaw": -1.5708, "width": 0.9, "height": 2.1, "open": 1.6, "locked": false},
-	{"name": "kitchen", "kind": "wood", "hinge": Vector3(6.0, 0.08, 0.5), "yaw": 0.0, "width": 0.9, "height": 2.1, "open": 1.6, "locked": false},
+	{"name": "kitchen", "kind": "wood", "hinge": Vector3(6.0, 0.08, 0.5), "yaw": 0.0, "width": 0.9, "height": 2.1, "open": -1.6, "locked": false},
 	{"name": "counting", "kind": "wood", "hinge": Vector3(-5.5, -2.6, 0.5), "yaw": 0.0, "width": 0.9, "height": 1.95, "open": -1.6, "locked": true},
 	{"name": "armory", "kind": "gate", "hinge": Vector3(2.04, -2.6, 0.5), "yaw": 0.0, "width": 0.92, "height": 1.95, "open": -1.6, "locked": true},
-	{"name": "wine", "kind": "wood", "hinge": Vector3(5.0, -2.6, 0.5), "yaw": 0.0, "width": 0.9, "height": 1.95, "open": 1.6, "locked": false},
-	{"name": "card", "kind": "wood", "hinge": Vector3(2.0, -2.6, -1.0), "yaw": -1.5708, "width": 0.9, "height": 1.95, "open": 1.6, "locked": false},
+	{"name": "wine", "kind": "wood", "hinge": Vector3(5.0, -2.6, 0.5), "yaw": 0.0, "width": 0.9, "height": 1.95, "open": -1.6, "locked": false},
+	{"name": "card", "kind": "wood", "hinge": Vector3(2.0, -2.6, -1.0), "yaw": -1.5708, "width": 0.9, "height": 1.95, "open": -1.6, "locked": false},
 	{"name": "boiler", "kind": "metal", "hinge": Vector3(5.0, -2.6, -1.5), "yaw": 0.0, "width": 0.9, "height": 1.95, "open": 1.6, "locked": false},
 ]

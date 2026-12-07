@@ -202,8 +202,9 @@ def wall(p, axis, line, u0, u1, z0, z1, lo_bands, hi_bands, openings=(), t0=-IN_
 
 
 def door(name, kind, axis, line, a, b, height, swing, open_dir=1, locked=False, cellar=False):
-    """Doorway (a..b along the run). Leaf hinged at a, swinging toward the side
-    open_dir (+1 = hi side). Recorded for the game."""
+    """Doorway (a..b along the run). Leaf hinged at a; open_dir picks the
+    swing (+1: toward plan py- for x walls, px+ for y walls). Every door swings
+    into the room it serves, never into a corridor. Recorded for the game."""
     if axis == "x":
         hinge = G(a, line, C0 if cellar else FLOOR)
         yaw = 0.0                # leaf along +X in Godot when closed
@@ -268,7 +269,7 @@ def build_shell():
     outer("y", 16, 4, 6, PLAST(), [back_door])
     outer("y", 16, 6, 11, TILED(), [win(7.4, 9.0, 1.2, 2.4), win(8.0, 9.6, 4.2, 5.9)])
     SPOTS["chute"] = G(16.35, 2.6, 0.0)
-    SPOTS["chute_in"] = G(15.0, 2.0, C0)
+    SPOTS["chute_in"] = G(14.6, 3.3, C0)
 
     # cornice and parapet
     pbox(p, -OUT_T - 0.15, 11 + OUT_T, 16 + OUT_T + 0.15, 11 + OUT_T + 0.15, TOP - 0.25, TOP, "trim")
@@ -283,21 +284,21 @@ def build_shell():
     pbox(p, 3.8, 11 + OUT_T, 5.4, 11 + OUT_T + 0.35, 0.0, F, {"t": "ext_base", "s": "ext_base", "w": "ext_base", "e": "ext_base"})
 
     # ---- ground floor inner walls
-    wc_door = door("wc", "wood", "x", 4, 1.0, 1.85, DOOR_H, 1.6, -1)
-    store_door = door("store", "wood", "x", 4, 7.0, 7.9, DOOR_H, 1.6, -1)
+    wc_door = door("wc", "wood", "x", 4, 1.0, 1.85, DOOR_H, 1.6, 1)
+    store_door = door("store", "wood", "x", 4, 7.0, 7.9, DOOR_H, 1.6, 1)
     wall(p, "x", 4, 0, 3, F, Cg, TILED(), BAR(), [wc_door])
     wall(p, "x", 4, 3, 10, F, Cg, PLAST(), BAR(), [store_door])
-    office_door = door("office", "wood", "x", 4, 13.0, 13.9, DOOR_H, 1.6, -1, locked=True)
+    office_door = door("office", "wood", "x", 4, 13.0, 13.9, DOOR_H, 1.6, 1, locked=True)
     wall(p, "x", 4, 12, 16, F, Cg, PLAST(), PLAST(), [office_door])
     wall(p, "y", 3, 0, 4, F, Cg, TILED(), PLAST())
     # stairwell walls, cellar floor to ground ceiling, open to the cellar at the bottom
     bottom = (0.08, 0.98, C0 - 0.01, C0 + CDOOR_H)
     wall(p, "y", 10, 0, 4, C0, Cg, BRICK() + [(C1, F, "dark")] + PLAST(), BRICK(C0, F) + PLAST(), [bottom])
     wall(p, "y", 12, 0, 4, C0, Cg, BRICK(C0, F) + PLAST(), BRICK() + [(C1, F, "dark")] + PLAST(), [bottom])
-    staff = door("staff", "wood", "y", 10, 4.4, 5.35, DOOR_H, 1.6, 1)
+    staff = door("staff", "wood", "y", 10, 4.4, 5.35, DOOR_H, 1.6, -1)
     swing = door("swing", "wood", "y", 10, 8.4, 9.3, DOOR_H, 1.6, 1)
     wall(p, "y", 10, 4, 11, F, Cg, BAR(), TILED(), [staff, swing])
-    kdoor = door("kitchen", "wood", "x", 6, 14.0, 14.9, DOOR_H, 1.6, 1)
+    kdoor = door("kitchen", "wood", "x", 6, 14.0, 14.9, DOOR_H, 1.6, -1)
     wall(p, "x", 6, 10, 16, F, Cg, PLAST(), TILED(), [kdoor])
 
     # ---- cellar walls
@@ -306,11 +307,11 @@ def build_shell():
     wall(p, "x", 6, 0, 7, cz0, cz1, BRICK(), BRICK(), [counting])
     wall(p, "x", 6, 10, 11, cz0, cz1, BRICK(), BRICK(),
          [door("armory", "gate", "x", 6, 10.04, 10.96, CDOOR_H, 1.6, -1, locked=True, cellar=True)])
-    wine_door = door("wine", "wood", "x", 6, 13.0, 13.9, CDOOR_H, 1.6, 1, cellar=True)
+    wine_door = door("wine", "wood", "x", 6, 13.0, 13.9, CDOOR_H, 1.6, -1, cellar=True)
     wall(p, "x", 6, 11, 16, cz0, cz1, BRICK(), BRICK(), [wine_door])
     wall(p, "y", 7, 6, 11, cz0, cz1, BRICK(), BRICK())
     wall(p, "y", 11, 6, 11, cz0, cz1, BRICK(), BRICK())
-    card_door = door("card", "wood", "y", 10, 4.5, 5.4, CDOOR_H, 1.6, 1, cellar=True)
+    card_door = door("card", "wood", "y", 10, 4.5, 5.4, CDOOR_H, 1.6, -1, cellar=True)
     wall(p, "y", 10, 4, 6, cz0, cz1, BRICK(), BRICK(), [card_door])
     wall(p, "x", 4, 10, 12, cz0, F, BRICK(C0, F), BRICK())
     boiler_door = door("boiler", "metal", "x", 4, 13.0, 13.9, CDOOR_H, 1.6, 1, cellar=True)

@@ -65,6 +65,7 @@ func _build_place() -> void:
 
 	_add_bell(S.bell_ground, 0.0)
 	_add_bell(S.bell_cellar, PI)
+	front_door = Vector3(-3.4, F, 6.0)
 	var fuse := RaidSwitch.new()
 	fuse.name = "FuseBox"
 	fuse.part = "fuse_box"
@@ -136,6 +137,9 @@ func _add_bell(at: Vector3, yaw: float) -> void:
 	b.rotation.y = yaw
 	add_child(b)
 	EnvProps.add(b, "hideout", "alarm_bell", Vector3.ZERO, 0.0, EnvProps.material("hideout"))
+	# where a guard stands to ring it: on the floor, half a metre out from the wall
+	var floor_y := F if at.y > 0.0 else C
+	b.set_meta("stand", to_global(Vector3(at.x, floor_y, at.z) + Vector3(sin(yaw), 0, cos(yaw)) * 0.5))
 	bells.append(b)
 
 

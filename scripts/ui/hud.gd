@@ -333,7 +333,7 @@ func _draw_enemy_bars() -> void:
 func _draw_raid(size: Vector2) -> void:
 	var cam: Camera3D = player.camera()
 	for g in get_tree().get_nodes_in_group("raid_guards"):
-		if g.dead or g.suspicion < 0.05 or not g.is_threat() and not g.is_fighting():
+		if g.suspicion < 0.05 or not g.is_watching():
 			continue
 		var head: Vector3 = g.global_position + Vector3(0, 2.25, 0)
 		if cam.is_position_behind(head) or head.distance_to(cam.global_position) > 35.0:
@@ -348,12 +348,20 @@ func _draw_raid(size: Vector2) -> void:
 		var frac := 1.0 if spotted else fposmod(minf(s, 1.999), 1.0)
 		if frac > 0.0:
 			draw_arc(p, 15.0, -PI / 2, -PI / 2 + TAU * frac, 24, Color(col, a), 3.0, true)
-		UIKit.text(self, p + Vector2(0, 9), "!" if spotted else "?", 24, Color(col, a), 0, 700)
+		UIKit.text(self, p + Vector2(0, 9), "!" if spotted else "?", 24, Color(col, a), 0, 600)
 	var h: Hideout = null
 	for n in get_tree().get_nodes_in_group("hideouts"):
 		if n.active and not n.cleared:
 			h = n
-	if h == null or (h.alert == Hideout.Alert.CALM and h.power and not h.phone_cut):
+	if h == null:
+		return
+	var tip := h.hint()
+	if tip != "":
+		var tw := UIKit.width(tip, 24, 500, 1) + 40.0
+		UIKit.rrect(self, Rect2(size.x * 0.5 - tw * 0.5, 30, tw, 40), 20.0, Color(0, 0, 0, 0.45))
+		UIKit.text(self, Vector2(size.x * 0.5, 58), tip, 24, Color(1, 1, 1, 0.85), 0, 500, 1)
+		return
+	if h.alert == Hideout.Alert.CALM and h.power and not h.phone_cut:
 		return
 	var parts: Array[String] = []
 	if h.alert > Hideout.Alert.CALM:
@@ -599,6 +607,8 @@ func _prompt_row(cx: float, y: float, name: String, items: Array) -> void:
 ## Screen point (fine units) just over the thing you can interact with, or
 ## (-1, -1) when there's none, it's behind you or off screen.
 func _prompt_anchor(size: Vector2) -> Vector2:
+	if not is_instance_valid(player.interact_target):
+		return Vector2(-1, -1)          # (a pick-up just taken and freed)
 	var t := player.interact_target as Node3D
 	if t == null or player.vehicle or player.is_riding():
 		return Vector2(-1, -1)

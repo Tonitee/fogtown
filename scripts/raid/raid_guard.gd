@@ -86,6 +86,9 @@ func _build() -> void:
 func _ready() -> void:
 	super._ready()
 	player = get_tree().get_first_node_in_group("player")
+	# guards have keys and open doors as they come to them: the leaves never block them
+	for d in get_tree().get_nodes_in_group("raid_doors"):
+		add_collision_exception_with(d.body())
 
 
 # =================================================================== senses
@@ -135,11 +138,13 @@ func _sight_rate() -> float:
 	var dist := global_position.distance_to(player.global_position)
 	var k := clampf(1.7 - dist / hideout.sight_range() * 1.6, 0.35, 1.7)
 	if dist < CLOSE:
-		k = 3.0
+		k = 2.4
 	if player.get("crouching"):
 		k *= 0.7
 	if hideout.gun_drawn():
 		k *= 1.4
+	elif not player.get("crouching") and hideout.alert < Hideout.Alert.SEARCHING:
+		k *= 0.35               # a stranger who wandered in: "Hey, you can't be back here"
 	if hideout.alert >= Hideout.Alert.SEARCHING:
 		k *= 3.0
 	return 1.1 * k
@@ -211,6 +216,11 @@ func _check_bodies() -> void:
 ## Dead, out cold or cuffed: something a passing guard notices.
 func is_body() -> bool:
 	return dead or mode in [Mode.DOWN, Mode.CUFFED, Mode.SURRENDER]
+
+
+## Still watching (the HUD shows his meter).
+func is_watching() -> bool:
+	return not dead and not (mode in [Mode.DOWN, Mode.CUFFED, Mode.SURRENDER, Mode.TAKEN, Mode.COWER])
 
 
 func is_threat() -> bool:
@@ -330,6 +340,7 @@ func hunt(at: Vector3) -> void:
 
 func lights_out() -> void:
 	if mode in [Mode.ROUTINE, Mode.CURIOUS] and not (role == "sleep"):
+		_noticed = global_position + (-_body.root.global_basis.z as Vector3) * 2.0
 		suspicion = maxf(suspicion, 1.0)
 		if mode == Mode.ROUTINE:
 			_become_curious()
@@ -463,6 +474,12 @@ func _arrest(p: Node3D) -> void:
 		to = Vector3(0, 0, -1)
 	var yaw := atan2(-to.x, -to.z)
 	var at := global_position - to.normalized() * 0.6
+	if not lying:
+		# kneeling with his hands on his head: cuff him from behind
+		var back: Vector3 = _body.root.global_basis.z
+		back.y = 0.0
+		at = global_position + back.normalized() * 0.6
+		yaw = atan2(back.x, back.z)
 	at.y = p.global_position.y
 	if not p.raid_action("cuff", at, yaw, CUFF_TIME, {}, true):
 		return
@@ -476,8 +493,9 @@ func _arrest(p: Node3D) -> void:
 	get_tree().create_timer(CUFF_TIME * 0.6, false).timeout.connect(func():
 		if dead:
 			return
-		if not was_posed:
-			_play("cuffed_lie" if lying else "cuffed_kneel", 0.3)
+		if was_posed:
+			_body.root.position = Vector3.ZERO     # rolled over on the mattress
+		_play("cuffed_lie" if lying else "cuffed_kneel", 0.3)
 		Sfx.play(self, "mag_in", global_position, -6.0))
 	hideout.on_arrest(self)
 
@@ -514,10 +532,10 @@ func _think(delta: float) -> void:
 				_look_t -= delta
 				_look_around(delta)
 				if _fixing and global_position.distance_to(_noticed) < 1.5:
-					if _look_t < 1.0:
+					if _look_t < -2.0:           # fumbling with the fuses in the dark
 						hideout.set_power(true, false)
 						_fixing = false
-				if _look_t <= -3.0:
+				if _look_t <= -4.0:
 					mode = Mode.ROUTINE
 					_fixing = false
 					_go_home()
@@ -536,7 +554,8 @@ func _think(delta: float) -> void:
 				stand_down()
 		Mode.BELL:
 			move = _follow(RUN)
-			if global_position.distance_to(_bell_at) < 1.3:
+			if Vector2(global_position.x - _bell_at.x, global_position.z - _bell_at.z).length() < 0.9 \
+					and absf(global_position.y - _bell_at.y) < 1.0:
 				var rang: bool = hideout.ring_bell(_bell_at)
 				if armed:
 					_fight()
@@ -655,6 +674,8 @@ func _routine(delta: float) -> Vector3:
 
 
 var _turn_to := NAN
+var _stuck_t := 0.0
+var _stuck_at := Vector3.ZERO
 
 
 func _go_home() -> void:
@@ -682,6 +703,13 @@ func _follow(speed: float) -> Vector3:
 		_path = hideout.path(global_position, _goal)
 		_path_i = 0
 		_repath = 1.5
+	# stuck on something for a second and a half: skip to the next point
+	_stuck_t += get_physics_process_delta_time()
+	if _stuck_t > 1.5:
+		if global_position.distance_to(_stuck_at) < 0.15:
+			_path_i += 1
+		_stuck_t = 0.0
+		_stuck_at = global_position
 	while _path_i < _path.size():
 		var p := _path[_path_i]
 		var d := Vector2(p.x - global_position.x, p.z - global_position.z)
