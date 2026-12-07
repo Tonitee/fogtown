@@ -47,7 +47,7 @@ def _thigh_follow(zs, hem, hip_z=0.92):
     so a long stride swings the hem instead of the leg poking through."""
     def f(phi, ri):
         z = zs[ri]
-        k = 0.85 * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem)))
+        k = 0.6 * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem)))
         if k <= 0.02:
             return None
         sn = math.sin(phi)
@@ -472,7 +472,7 @@ def suit():
 # ---------------------------------------------------------------- legs
 def _seat(band="c:body2"):
     H.loft("hips", (0, 0, 0.78), (0, 0, 0.97), [
-        (0.0, 0.152, 0.098), (0.30, 0.174, 0.114), (1.0, 0.186, 0.128),
+        (0.0, 0.146, 0.094), (0.30, 0.166, 0.108), (1.0, 0.180, 0.122),
     ], sides=10, bands=[band, band], cap0="c:dark")
 
 
@@ -489,7 +489,7 @@ def shorts():
     for side in ("L", "R"):
         hp, kn, an = _leg(side)
         H.loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), hp + (kn - hp) * 0.86, [
-            (0.0, 0.100, 0.104), (0.25, 0.110, 0.114, 0, 0.004), (0.6, 0.113, 0.112, 0, 0.004),
+            (0.0, 0.084, 0.098), (0.25, 0.092, 0.112, 0, 0.004), (0.6, 0.113, 0.112, 0, 0.004),
             (1.0, 0.111, 0.109), (1.0, 0.103, 0.101), (0.85, 0.103, 0.101),
         ], sides=8, bands=["c:body", "c:body", "c:body", "c:dark", "c:dark"])
         # bare leg: lower thigh, knee, shin and calf
@@ -517,7 +517,7 @@ def trousers():
     for side in ("L", "R"):
         hp, kn, an = _leg(side)
         H.loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
-            (0.0, 0.095, 0.099), (0.2, 0.101, 0.105, 0, 0.004), (0.5, 0.101, 0.100, 0, 0.004),
+            (0.0, 0.082, 0.094), (0.2, 0.089, 0.103, 0, 0.004), (0.5, 0.101, 0.100, 0, 0.004),
             (0.8, 0.091, 0.091), (1.0, 0.087, 0.089, 0, 0.006),
         ], sides=8, bands=["c:body"] * 4)
         H.loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.028)), [

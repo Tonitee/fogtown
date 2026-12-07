@@ -197,4 +197,82 @@ def hoodie(L):
     L.shadow(h, 0.5, 0.95, 0.30, 0.15, 0.80)
 
 
-GARMENTS = {"tee": tee, "hoodie": hoodie}
+def _long_sleeve(L, depth=1.0, cuff=0.80):
+    s = "sleeve"
+    L.seam(s, [(0.0, 0.10), (1.0, 0.10)], depth=0.08, stitch=5)
+    for v in (0.50, 0.56, 0.62):
+        sym2(L, s, [(0.14, v), (0.22, v + 0.025), (0.32, v)], depth=0.20 * depth)
+    for v in (cuff - 0.04, cuff):
+        for u0 in (0.0, 0.5):
+            L.crease(s, [(u0 + 0.02, v), (u0 + 0.14, v + 0.012), (u0 + 0.27, v - 0.01), (u0 + 0.42, v + 0.006)],
+                     depth=0.17 * depth)
+    L.shadow(s, 0.25, 0.55, 0.12, 0.20, 0.88)
+    L.shadow(s, 0.75, 0.55, 0.12, 0.20, 0.88)
+
+
+def tank(L):
+    t = "body"
+    for u in (0.25, 0.75):
+        L.seam(t, [(u, 0.30), (u, 0.99)], depth=0.06, stitch=6)
+        L.shadow(t, u, 0.55, 0.05, 0.30, 0.90)
+    L.shadow(t, 0.5, 0.45, 0.16, 0.05, 0.93)
+    crease4(L, t, [(0.29, 0.36), (0.33, 0.44), (0.35, 0.52)], depth=0.16, soft=2)
+    crease4(L, t, [(0.42, 0.50), (0.43, 0.62), (0.41, 0.72)], depth=0.12, lit=0.05, soft=5)
+    for i, v in enumerate((0.80, 0.86)):
+        a = 0.02 * i
+        crease4(L, t, [(0.27 + a, v + 0.01), (0.34, v - 0.008), (0.41 - a, v + 0.008), (0.47, v)], depth=0.18)
+    L.stitch_row(t, 0.955)
+
+
+def sweat(L):
+    torso_common(L, waist=(0.80, 0.86), hem=0.985, heavy=1.2)
+    t = "body"
+    for v in (0.855, 0.875):
+        crease4(L, t, [(0.26, v), (0.32, v - 0.012), (0.40, v + 0.006), (0.49, v - 0.006)], depth=0.22, width=2)
+    _long_sleeve(L, 1.1)
+
+
+def shirt(L):
+    torso_common(L, waist=(0.78, 0.86), hem=0.97, heavy=0.8)
+    _long_sleeve(L, 0.85, cuff=0.78)
+
+
+def suit(L):
+    t = "body"
+    for u in (0.25, 0.75):
+        L.shadow(t, u, 0.40, 0.07, 0.20, 0.84)
+    # wool hangs smooth: only soft pulls from the armpits and at the button
+    crease4(L, t, [(0.27, 0.32), (0.32, 0.38), (0.36, 0.42)], depth=0.12, soft=4)
+    crease4(L, t, [(0.44, 0.52), (0.47, 0.56)], depth=0.10, soft=3)
+    s = "sleeve"
+    for v in (0.52, 0.58):
+        sym2(L, s, [(0.16, v), (0.24, v + 0.02), (0.32, v)], depth=0.12, soft=4)
+    L.shadow(s, 0.25, 0.55, 0.12, 0.20, 0.90)
+    L.shadow(s, 0.75, 0.55, 0.12, 0.20, 0.90)
+
+
+def legs(L, heavy=1.0, stack=True):
+    """Shorts and trousers: legs lofted downward, front at the tile edges,
+    sides at 0.25 / 0.75, back in the middle. Thigh and shin share the tile."""
+    t = "body"
+    # front: pulls from the crotch (top) and creases at the knee (bottom of the thigh)
+    for u0, sgn in ((0.0, 1), (1.0, -1)):
+        for k in range(3):
+            L.crease(t, [(u0 + sgn * 0.02, 0.06 + k * 0.05), (u0 + sgn * 0.10, 0.10 + k * 0.05),
+                         (u0 + sgn * 0.16, 0.12 + k * 0.05)], depth=0.18 * heavy)
+        for k in range(2):
+            L.crease(t, [(u0 + sgn * 0.01, 0.80 + k * 0.05), (u0 + sgn * 0.09, 0.82 + k * 0.05),
+                         (u0 + sgn * 0.15, 0.80 + k * 0.05)], depth=0.16 * heavy)
+    # back of the knee
+    for k in range(3):
+        L.crease(t, [(0.40, 0.84 + k * 0.035), (0.5, 0.85 + k * 0.035), (0.60, 0.84 + k * 0.035)],
+                 depth=0.18 * heavy)
+    for u in (0.25, 0.75):
+        L.shadow(t, u, 0.5, 0.06, 0.5, 0.92)
+    L.shadow(t, 0.5, 0.05, 0.15, 0.08, 0.85)
+    if stack:
+        L.stitch_row(t, 0.95)
+
+
+GARMENTS = {"tee": tee, "hoodie": hoodie, "tank": tank, "sweat": sweat, "shirt": shirt, "suit": suit,
+            "legs": legs, "trousers": lambda L: legs(L, 0.7)}

@@ -57,7 +57,8 @@ PARTS = {}
 # Fabric is Gouraud (smooth) shaded like PS1 clothes, so it reads soft
 # instead of faceted; skin, hands and the face stay flat. Hard creases
 # (hems, lips, collars) are kept sharp by angle in make_mesh.
-SOFT_PARTS = {"wear_tee", "wear_hoodie", "wear_jeans"}
+SOFT_PARTS = {"wear_tee", "wear_tank", "wear_sweat", "wear_hoodie", "wear_shirt", "wear_suit",
+              "wear_jeans", "wear_shorts", "wear_trousers", "wear_jacket", "wear_cap", "wear_beanie", "wear_bucket"}
 _PART = "body"
 
 
@@ -343,7 +344,7 @@ def build_body():
     # jeans seat and waistband, a separate layer inside the jacket
     part("wear_jeans")
     loft("hips", (0, 0, 0.78), (0, 0, 0.97), [
-        (0.0, 0.150, 0.096), (0.30, 0.172, 0.112), (1.0, 0.184, 0.126),
+        (0.0, 0.146, 0.094), (0.30, 0.166, 0.108), (1.0, 0.180, 0.122),
     ], sides=10, bands=["denim", "denim"], cap0="denim_dark")
     part("wear_jacket")
     # jacket skirt: an open hem turned under, with a dark lining inside. The
@@ -421,7 +422,7 @@ def build_body():
         loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
             # top of the thigh slimmer: it sits inside the jacket hem, and a wide
             # hip would poke out through the jacket's sides in a long stride
-            (0.0, 0.086, 0.094), (0.2, 0.100, 0.106, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
+            (0.0, 0.082, 0.094), (0.2, 0.090, 0.106, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
             (0.8, 0.094, 0.094), (1.0, 0.088, 0.090, 0, 0.006),
         ], sides=8, bands=["denim", "denim", "denim", "denim"])
         loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [

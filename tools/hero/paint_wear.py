@@ -578,7 +578,11 @@ PIECES = {
 
 # pieces that get the 256 px fabric pass (tools/hero/fabric_detail.py)
 DETAIL = {"team_shirt": "tee", "tee_white": "tee", "tee_black": "tee",
-          "hoodie_black": "hoodie", "hoodie_grey": "hoodie", "hoodie_olive": "hoodie"}
+          "hoodie_black": "hoodie", "hoodie_grey": "hoodie", "hoodie_olive": "hoodie",
+          "tank_white": "tank", "tank_grey": "tank", "sweat_grey": "sweat", "sweat_navy": "sweat",
+          "shirt_white": "shirt", "shirt_blue": "shirt", "suit_charcoal": "suit", "suit_navy": "suit",
+          "shorts_khaki": "legs", "shorts_team": "legs", "shorts_denim": "legs",
+          "trousers_charcoal": "trousers", "trousers_navy": "trousers"}
 
 
 def main():
