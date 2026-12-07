@@ -291,7 +291,7 @@ def tank():
     def col_edge(phi):
         zb = edge(phi)
         if zb is None:      # strap border vertices take the cut edge beside them
-            zb = min([e for e in (edge(phi - 0.02), edge(phi + 0.02)) if e is not None] or [RZ])
+            zb = min([e for e in (edge(phi - 0.02), edge(phi + 0.02)) if e is not None] or [STRAP_Z + 0.012])
         return min(zb, HI - 0.012)
 
     def snap(phi, ri):
@@ -303,12 +303,93 @@ def tank():
         return nz - z
 
     def cut(phi, z0, z1):
-        if edge(phi) is None or z0 < RZ - 1e-6:
-            return None
-        return "skin"
+        return "skin" if z0 >= RZ - 1e-6 else None
     torso("tank", rings, sides=32, bandfun=cut, cap="skin", zfun=snap)
+    # the straps: real bands of fabric lying over the top of each shoulder,
+    # joining the front panel to the back one
+    x0, x1 = S_IN * 0.219, S_OUT * 0.219
+    for sx in (1, -1):
+        _strap(rings, sx * x0, sx * x1, z_from=STRAP_Z)
     for side in ("L", "R"):
         bare_arm(side, upper_from=0.0)
+
+
+STRAP_Z = 1.392    # the straps start from the panels at this height (front and back)
+
+
+def _ring_at(rings, z):
+    """(rx, ry, cy) of the trunk at height z, interpolated between rings."""
+    for a, b in zip(rings, rings[1:]):
+        if a[0] <= z <= b[0]:
+            k = (z - a[0]) / (b[0] - a[0])
+            ca, cb = (a[3] if len(a) > 3 else 0.0), (b[3] if len(b) > 3 else 0.0)
+            return a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, ca + (cb - ca) * k
+    return None
+
+
+def _shoulder_profile(rings, x, z_from, n=14, out=0.005):
+    """Points over the top of the shoulder at a fixed x, from the front at
+    z_from, up over the trapezius, and down the back to z_from: rays from a
+    centre below, cut where they leave the trunk, pushed `out` off it."""
+    cz = 1.33
+    def inside(y, z):
+        r = _ring_at(rings, z)
+        if r is None:
+            return False
+        rx, ry, cy = r
+        if abs(x) >= rx:
+            return False
+        half = ry * math.sqrt(1 - (x / rx) ** 2)
+        return cy - half <= y <= cy + half
+    pts = []
+    # the rays sweep front (-y) to back (+y)
+    a0 = None
+    for i in range(n + 1):
+        a = math.radians(-89.5 + 179.0 * i / n)
+        dy, dz = math.sin(a), math.cos(a)
+        lo, hi = 0.0, 0.5
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            if inside(0.0 + dy * mid, cz + dz * mid):
+                lo = mid
+            else:
+                hi = mid
+        pts.append(Vector((x, dy * (lo + out), cz + dz * (lo + out))))
+    return [p for p in pts if p.z >= z_from]
+
+
+def _strap(rings, xa, xb, z_from, band="c:body"):
+    a = _shoulder_profile(rings, xa, z_from)
+    b = _shoulder_profile(rings, xb, z_from)
+    m = min(len(a), len(b))
+    # resample both edges to the same count by arc length
+    def resample(pts, k):
+        dl = [0.0]
+        for p, q in zip(pts, pts[1:]):
+            dl.append(dl[-1] + (q - p).length)
+        out = []
+        for i in range(k):
+            t = dl[-1] * i / (k - 1)
+            j = max(0, min(len(pts) - 2, next((j for j in range(len(dl) - 1) if dl[j + 1] >= t), len(pts) - 2)))
+            f = (t - dl[j]) / max(1e-9, dl[j + 1] - dl[j])
+            out.append(pts[j].lerp(pts[j + 1], f))
+        return out
+    k = max(m, 8)
+    a, b = resample(a, k), resample(b, k)
+    base = len(H.verts)
+    for p, q in zip(a, b):
+        H.verts += [p, q]
+        H.vbone += ["chest", "chest"]
+    u0, vt, u1, vb = H._tile(band)
+    vt, vb = vt + (vb - vt) * 0.3, vt + (vb - vt) * 0.55     # a mid-torso strip of the cloth: no hem shading
+    u0, u1 = u0 + (u1 - u0) * 0.42, u0 + (u1 - u0) * 0.58
+    for i in range(k - 1):
+        i0, i1 = base + 2 * i, base + 2 * (i + 1)
+        H.faces.append([i0, i1, i1 + 1, i0 + 1])
+        va, vb2 = vt + (vb - vt) * i / (k - 1), vt + (vb - vt) * (i + 1) / (k - 1)
+        H.fuv.append([(u0, va), (u0, vb2), (u1, vb2), (u1, va)])
+        H.fsmooth.append(False)
+        H.fmat.append(H._mat(band))
 
 
 def _sweat_rings(cut, grow=0.0):
