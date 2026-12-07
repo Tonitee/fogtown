@@ -47,7 +47,7 @@ def _thigh_follow(zs, hem, hip_z=0.92):
     so a long stride swings the hem instead of the leg poking through."""
     def f(phi, ri):
         z = zs[ri]
-        k = 0.6 * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem)))
+        k = 0.85 * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem)))
         if k <= 0.02:
             return None
         sn = math.sin(phi)
@@ -247,7 +247,7 @@ def tee():
     short sleeves to mid upper arm."""
     H.part("wear_tee")
     torso("tee", [
-        (0.83, 0.194, 0.134), (0.90, 0.192, 0.132), (1.0, 0.190, 0.132), (1.1, 0.192, 0.134, -0.002),
+        (0.83, 0.206, 0.146), (0.90, 0.200, 0.140), (1.0, 0.194, 0.135), (1.1, 0.193, 0.134, -0.002),
         (1.2, 0.198, 0.139, -0.004), (1.30, 0.214, 0.146, -0.010), (1.38, 0.226, 0.138, -0.006),
     ] + shoulder_rings())
     crew_collar(h=0.03)

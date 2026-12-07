@@ -24,6 +24,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
 from cloth import SIZE, TILES, ORDER, TOP_Z, swatch_px  # noqa: E402
+import fabric_detail  # noqa: E402
 
 
 def rgb(c):
@@ -575,6 +576,11 @@ PIECES = {
 }
 
 
+# pieces that get the 256 px fabric pass (tools/hero/fabric_detail.py)
+DETAIL = {"team_shirt": "tee", "tee_white": "tee", "tee_black": "tee",
+          "hoodie_black": "hoodie", "hoodie_grey": "hoodie", "hoodie_olive": "hoodie"}
+
+
 def main():
     root = sys.argv[1] if len(sys.argv) > 1 else "."
     only = sys.argv[2:]
@@ -585,7 +591,15 @@ def main():
             continue
         t = Tex(name)
         fn(t)
-        t.save(os.path.join(out, name + ".png"))
+        garment = DETAIL.get(name)
+        if garment:
+            # fabric pass at 256 px: creases, seams, stitching, soft shadow
+            t.swatches()
+            L = fabric_detail.Light(t.img)
+            fabric_detail.GARMENTS[garment](L)
+            L.save(os.path.join(out, name + ".png"))
+        else:
+            t.save(os.path.join(out, name + ".png"))
     print("painted", len(only or PIECES), "pieces into", out)
 
 

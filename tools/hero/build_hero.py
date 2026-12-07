@@ -54,9 +54,21 @@ verts, vbone, faces, fuv, fsmooth, fmat = [], [], [], [], [], []
 PARTS = {}
 
 
+# Fabric is Gouraud (smooth) shaded like PS1 clothes, so it reads soft
+# instead of faceted; skin, hands and the face stay flat. Hard creases
+# (hems, lips, collars) are kept sharp by angle in make_mesh.
+SOFT_PARTS = {"wear_tee", "wear_hoodie", "wear_jeans"}
+_PART = "body"
+
+
+def _soft(band):
+    return _PART in SOFT_PARTS and bool(band) and not band.startswith("skin")
+
+
 def part(name):
     """Everything built after this call goes into mesh object `name`."""
-    global verts, vbone, faces, fuv, fsmooth, fmat
+    global verts, vbone, faces, fuv, fsmooth, fmat, _PART
+    _PART = name
     if name not in PARTS:
         PARTS[name] = ([], [], [], [], [], [])
     verts, vbone, faces, fuv, fsmooth, fmat = PARTS[name]
@@ -151,7 +163,7 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
                 ua = u0 + (u1 - u0) * (s / sides)
                 ub = u0 + (u1 - u0) * ((s + 1) / sides)
                 fuv.append([(ua, va), (ua, vb2), (ub, vb2), (ub, va)])
-            fsmooth.append(smooth)
+            fsmooth.append(smooth or _soft(band if not uv else None))
     if cap0:
         faces.append([vid(0, s) for s in range(sides)])
         fuv.append([_swatch(cap0)] * sides)
@@ -409,15 +421,18 @@ def build_body():
         loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
             # top of the thigh slimmer: it sits inside the jacket hem, and a wide
             # hip would poke out through the jacket's sides in a long stride
-            (0.0, 0.096, 0.100), (0.2, 0.104, 0.108, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
+            (0.0, 0.086, 0.094), (0.2, 0.100, 0.106, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
             (0.8, 0.094, 0.094), (1.0, 0.088, 0.090, 0, 0.006),
         ], sides=8, bands=["denim", "denim", "denim", "denim"])
         loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [
-            (0.0, 0.088, 0.092, 0, 0.008), (0.08, 0.090, 0.094, 0, 0.011),         # knee
-            (0.30, 0.086, 0.094, 0, -0.007), (0.60, 0.080, 0.082),                # calf
-            (0.93, 0.086, 0.088), (1.0, 0.089, 0.092),
-            (1.0, 0.079, 0.082), (0.82, 0.079, 0.082),       # open hem: lip turns in, lining up inside
-        ], sides=8, bands=["denim", "denim", "denim", "denim", "denim_dark", "denim_dark", "denim_dark"])
+            (0.0, 0.088, 0.092, 0, 0.008), (0.08, 0.091, 0.095, 0, 0.011),         # knee
+            (0.16, 0.087, 0.091, 0, 0.004),                                        # crease behind the knee
+            (0.30, 0.087, 0.094, 0, -0.007), (0.60, 0.080, 0.082),                # calf
+            # the hem stacks on the shoe in a few soft rolls
+            (0.78, 0.082, 0.084), (0.84, 0.087, 0.089, 0, 0.003), (0.89, 0.083, 0.085),
+            (0.94, 0.089, 0.091, 0, -0.003), (1.0, 0.090, 0.093),
+            (1.0, 0.080, 0.083), (0.82, 0.079, 0.082),       # open hem: lip turns in, lining up inside
+        ], sides=10, bands=["denim"] * 9 + ["denim_dark", "denim_dark"])
         # knee plug: a rounded block that fills the gap when the knee bends
         loft(f"shin.{side}", kn + Vector((0, 0, 0.06)), kn + Vector((0, 0, -0.05)), [
             (0.0, 0.070, 0.070), (0.45, 0.090, 0.094, 0, 0.004), (1.0, 0.084, 0.088),
@@ -492,6 +507,9 @@ def make_mesh(atlas_path=None, char="hero", cloth_path=None):
             poly.material_index = mi
             for li, uv in zip(poly.loop_indices, uvs):
                 uvl.data[li].uv = uv
+        if any(pfsmooth):
+            # keep hems, lips and folds over ~60 degrees crisp
+            me.set_sharp_from_angle(angle=math.radians(60))
         obj = bpy.data.objects.new(f"{char}_body" if pname == "body" else pname, me)
         bpy.context.scene.collection.objects.link(obj)
         for bn_ in BONES:
