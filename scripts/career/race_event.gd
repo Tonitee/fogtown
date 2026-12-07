@@ -19,7 +19,7 @@ const BOARD_YAW := 0.0                    # faces north, toward the pit wall
 const REACH := 2.4
 const LAPS := 3
 const ENTRY := 50
-const PRIZES := [300, 150, 75, 0]
+const PRIZES := [1000, 500, 250, 0]          # Antonio, 2026-12-07
 const POINTS := [10, 6, 4, 3]
 const GRID_GAP := 8                        # samples (m) between grid rows
 ## Rival drivers: name, paint, the round they peak in.
@@ -166,7 +166,7 @@ func menu_entries() -> Array:
 	var cars: Array = career.touring_cars()
 	for i in cars.size():
 		var c: Dictionary = cars[i]
-		out.append({"key": str(i + 1), "name": "RACE THE " + str(c.name), "detail": "rating %d · entry $%d · prizes $300 / $150 / $75" % [career.rating(c), ENTRY],
+		out.append({"key": str(i + 1), "name": "RACE THE " + str(c.name), "detail": "rating %d · entry $%d · prizes $%d / $%d / $%d" % [career.rating(c), ENTRY, PRIZES[0], PRIZES[1], PRIZES[2]],
 				"price": ENTRY, "affordable": player.cash >= ENTRY})
 	if out.is_empty():
 		out.append({"key": "-", "name": "NO RACE CAR", "detail": "you need a car of your own. Max can restore one",
