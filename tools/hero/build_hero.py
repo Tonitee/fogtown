@@ -54,9 +54,22 @@ verts, vbone, faces, fuv, fsmooth, fmat = [], [], [], [], [], []
 PARTS = {}
 
 
+# Fabric is Gouraud (smooth) shaded like PS1 clothes, so it reads soft
+# instead of faceted; skin, hands and the face stay flat. Hard creases
+# (hems, lips, collars) are kept sharp by angle in make_mesh.
+SOFT_PARTS = {"wear_tee", "wear_tank", "wear_sweat", "wear_hoodie", "wear_shirt", "wear_suit",
+              "wear_jeans", "wear_shorts", "wear_trousers", "wear_jacket", "wear_cap", "wear_beanie", "wear_bucket"}
+_PART = "body"
+
+
+def _soft(band):
+    return _PART in SOFT_PARTS and bool(band) and not band.startswith("skin")
+
+
 def part(name):
     """Everything built after this call goes into mesh object `name`."""
-    global verts, vbone, faces, fuv, fsmooth, fmat
+    global verts, vbone, faces, fuv, fsmooth, fmat, _PART
+    _PART = name
     if name not in PARTS:
         PARTS[name] = ([], [], [], [], [], [])
     verts, vbone, faces, fuv, fsmooth, fmat = PARTS[name]
@@ -151,7 +164,7 @@ def loft(bone, p0, p1, rings, sides=6, bands=None, cap0=None, cap1=None,
                 ua = u0 + (u1 - u0) * (s / sides)
                 ub = u0 + (u1 - u0) * ((s + 1) / sides)
                 fuv.append([(ua, va), (ua, vb2), (ub, vb2), (ub, va)])
-            fsmooth.append(smooth)
+            fsmooth.append(smooth or _soft(band if not uv else None))
     if cap0:
         faces.append([vid(0, s) for s in range(sides)])
         fuv.append([_swatch(cap0)] * sides)
@@ -314,8 +327,8 @@ def build_body():
     # back running up under the skull, the throat dropping from the jaw
     # toward the collarbones. Its base bends with the chest, its top with the head.
     loft("neck", (0, 0.016, 1.42), (0, -0.010, 1.60), [
-        (0.00, 0.078, 0.066), (0.22, 0.068, 0.062), (0.45, 0.063, 0.060, 0, 0.002),
-        (0.70, 0.060, 0.059, 0, 0.004), (1.00, 0.056, 0.057, 0, 0.006),
+        (0.00, 0.080, 0.070), (0.22, 0.069, 0.064), (0.45, 0.066, 0.062, 0, 0.002),
+        (0.70, 0.064, 0.061, 0, 0.004), (1.00, 0.060, 0.059, 0, 0.006),
     ], sides=10, bands=["skin", "skin", "skin_shadow", "skin_shadow"],
         ring_weights={0: "chest", 1: {"chest": 0.6, "neck": 0.4}, 4: {"neck": 0.4, "head": 0.6}})
     build_arms_body()
@@ -331,7 +344,7 @@ def build_body():
     # jeans seat and waistband, a separate layer inside the jacket
     part("wear_jeans")
     loft("hips", (0, 0, 0.78), (0, 0, 0.97), [
-        (0.0, 0.150, 0.096), (0.30, 0.172, 0.112), (1.0, 0.184, 0.126),
+        (0.0, 0.146, 0.094), (0.30, 0.166, 0.108), (1.0, 0.180, 0.122),
     ], sides=10, bands=["denim", "denim"], cap0="denim_dark")
     part("wear_jacket")
     # jacket skirt: an open hem turned under, with a dark lining inside. The
@@ -356,11 +369,14 @@ def build_body():
                                              (1, 0.205, 0.145, 0, -0.004)],
          sides=10, bands=["jacket", "jacket"], ring_weights={0: WAIST, 2: RIBS})
     # V-shaped upper body: chest pushed forward, broad sloping shoulders
-    loft("chest", (0, 0, 1.20), (0, 0, 1.49), [
-        (0.0, 0.205, 0.145, 0, -0.004), (0.35, 0.226, 0.152, 0, -0.010), (0.62, 0.255, 0.144, 0, -0.006),
-        (0.80, 0.240, 0.126), (0.92, 0.160, 0.104), (1.0, 0.105, 0.085),
-    ], sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"], cap1="jacket_panel",
-       ring_weights={0: RIBS})
+    # the shoulders rise as a trapezius slope up the neck into the funnel
+    # collar, the front dipping toward the collarbones (as wear.shoulder_rings)
+    cz = [(1.20, 0.205, 0.145, -0.004), (1.30, 0.222, 0.152, -0.010), (1.38, 0.234, 0.144, -0.006),
+          (1.43, 0.222, 0.126, 0.0), (1.455, 0.196, 0.114, 0.003), (1.48, 0.150, 0.100, 0.005), (1.50, 0.100, 0.084, 0.005)]
+    loft("chest", (0, 0, 1.20), (0, 0, 1.50), [((z - 1.20) / 0.30, rx, ry, 0, cy) for z, rx, ry, cy in cz],
+         sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"],
+         cap1="jacket_panel", ring_weights={0: RIBS},
+         zfun=lambda phi, ri: -0.022 * min(1.0, max(0.0, (cz[ri][0] - 1.44) / 0.06)) * max(0.0, -math.cos(phi)) ** 1.5)
     # zipper down the front, orange pull at the top, chest pocket on the left
     box("chest", (0, -0.150, 1.20), (0, -0.150, 1.49),
         [(0, 0.007, 0.006), (0.62, 0.007, 0.006, 0, 0.008), (0.86, 0.007, 0.006, 0, 0.026),
@@ -378,10 +394,11 @@ def build_body():
         _, hn = BONE_POS[f"hand.{side}"]
         # sleeve: slate shoulder yoke, orange piping, then charcoal
         loft(f"upper_arm.{side}", sh, el, [
-            (0.0, 0.072, 0.076), (0.12, 0.084, 0.086), (0.30, 0.080, 0.082),   # deltoid
+            (-0.23, 0.028, 0.030), (-0.175, 0.058, 0.061), (-0.095, 0.076, 0.079),   # padded cap over the deltoid
+            (0.0, 0.082, 0.085), (0.12, 0.085, 0.087), (0.30, 0.080, 0.082),
             (0.34, 0.080, 0.082), (0.55, 0.078, 0.084, 0, 0.004), (0.85, 0.068, 0.070),  # bicep
             (1.0, 0.066, 0.068),
-        ], sides=8, bands=["jacket_panel", "jacket_panel", "accent", "jacket", "jacket", "jacket"],
+        ], sides=8, bands=["jacket_panel"] * 5 + ["accent", "jacket", "jacket", "jacket"],
            cap0="jacket_panel")
         loft(f"forearm.{side}", el + (el - wr) * 0.06, wr, [
             (0.0, 0.068, 0.070), (0.25, 0.073, 0.076, 0, -0.004), (0.80, 0.058, 0.060),
@@ -405,15 +422,18 @@ def build_body():
         loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
             # top of the thigh slimmer: it sits inside the jacket hem, and a wide
             # hip would poke out through the jacket's sides in a long stride
-            (0.0, 0.096, 0.100), (0.2, 0.104, 0.108, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
+            (0.0, 0.082, 0.094), (0.2, 0.090, 0.106, 0, 0.004), (0.5, 0.106, 0.104, 0, 0.004),  # quads
             (0.8, 0.094, 0.094), (1.0, 0.088, 0.090, 0, 0.006),
         ], sides=8, bands=["denim", "denim", "denim", "denim"])
         loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.025)), [
-            (0.0, 0.088, 0.092, 0, 0.008), (0.08, 0.090, 0.094, 0, 0.011),         # knee
-            (0.30, 0.086, 0.094, 0, -0.007), (0.60, 0.080, 0.082),                # calf
-            (0.93, 0.086, 0.088), (1.0, 0.089, 0.092),
-            (1.0, 0.079, 0.082), (0.82, 0.079, 0.082),       # open hem: lip turns in, lining up inside
-        ], sides=8, bands=["denim", "denim", "denim", "denim", "denim_dark", "denim_dark", "denim_dark"])
+            (0.0, 0.088, 0.092, 0, 0.008), (0.08, 0.091, 0.095, 0, 0.011),         # knee
+            (0.16, 0.087, 0.091, 0, 0.004),                                        # crease behind the knee
+            (0.30, 0.087, 0.094, 0, -0.007), (0.60, 0.080, 0.082),                # calf
+            # the hem stacks on the shoe in a few soft rolls
+            (0.78, 0.082, 0.084), (0.84, 0.087, 0.089, 0, 0.003), (0.89, 0.083, 0.085),
+            (0.94, 0.089, 0.091, 0, -0.003), (1.0, 0.090, 0.093),
+            (1.0, 0.080, 0.083), (0.82, 0.079, 0.082),       # open hem: lip turns in, lining up inside
+        ], sides=10, bands=["denim"] * 9 + ["denim_dark", "denim_dark"])
         # knee plug: a rounded block that fills the gap when the knee bends
         loft(f"shin.{side}", kn + Vector((0, 0, 0.06)), kn + Vector((0, 0, -0.05)), [
             (0.0, 0.070, 0.070), (0.45, 0.090, 0.094, 0, 0.004), (1.0, 0.084, 0.088),
@@ -488,6 +508,9 @@ def make_mesh(atlas_path=None, char="hero", cloth_path=None):
             poly.material_index = mi
             for li, uv in zip(poly.loop_indices, uvs):
                 uvl.data[li].uv = uv
+        if any(pfsmooth):
+            # keep hems, lips and folds over ~60 degrees crisp
+            me.set_sharp_from_angle(angle=math.radians(60))
         obj = bpy.data.objects.new(f"{char}_body" if pname == "body" else pname, me)
         bpy.context.scene.collection.objects.link(obj)
         for bn_ in BONES:

@@ -9,7 +9,7 @@ extends Node3D
 ##   PANTS folded on the table (front row), SHORTS & SUIT TROUSERS (back row),
 ##   SHOES on the shelf by the right wall (two shelves),
 ##   HATS & GLASSES on head forms and the glass top of the counter,
-## plus two mannequins in full outfits. Walk up to a display and press E: a
+## plus three mannequins in full outfits. Walk up to a display and press E: a
 ## menu lists only that category; moving through it tries the piece on (the
 ## camera turns round to face you), buying it puts it on for good.
 ##
@@ -22,14 +22,14 @@ extends Node3D
 const HOOK := Vector2(-4.62, 1.96)                       # x, height of the hanger hook
 const HOOK_ZS := [3.1, 2.4, 1.7, 1.0, 0.3]
 const STACKS := [1.25, 1.625, 2.0, 2.375, 2.75]          # x along the table, on top 0.78
-const STACK_Z := 2.65                                    # PANTS row (legacy folded jeans and trousers)
-const STACK_Z2 := 2.15                                   # SHORTS & SUIT TROUSERS row
+const STACK_Z := -0.55                                   # PANTS row (legacy folded jeans and trousers)
+const STACK_Z2 := -1.05                                  # SHORTS & SUIT TROUSERS row
 const SHOE_ZS := [2.05, 1.5, 0.95]                       # along the right-wall shelf at x 4.6, height 1.0
 const SHOE_ZS2 := [0.74, 1.12, 1.5, 1.88, 2.26]          # the shelf above, height 1.45
 ## Freestanding rail (tools/env/build_clothes.py GONDOLA_*): hangers at
 ## x -1.45 (T-SHIRTS, face +x) and -2.05 (SWEATS & HOODIES, face -x).
-const GONDOLA_ZS := [1.0, 1.56, 2.12, 2.68, 3.24]
-## Back wall rail: hangers at z -0.5, facing the room.
+const GONDOLA_ZS := [-0.6, -0.04, 0.52, 1.08, 1.64]
+## Back wall rail: hangers at z -4.5, facing the room.
 const BACK_XS := [-4.0, -3.35, -2.7, -2.05]
 ## Hanger bar height (top); the shoulders of a hung top rest on it.
 const HANGER_TOP := 2.0
@@ -51,11 +51,12 @@ const MANNEQUINS := [
 	[-3.2, 3.7, -1.9, {"top": "team_shirt", "legs": "shorts_team", "feet": "court_white", "head": "cap_team"}],
 	[3.75, 3.75, PI / 2 + 0.28, {"top": "suit_navy", "legs": "trousers_navy", "feet": "oxfords_black",
 		"eyes": "sunglasses_black"}],
+	[-3.0, -2.2, -2.5, {"top": "hoodie_grey", "legs": "blue_jeans", "feet": "runners_grey", "head": "beanie_charcoal"}],
 ]
 ## Open floor where the try-on camera may go (building space x, z).
-const ROOM_MIN := Vector2(-4.4, -0.2)
+const ROOM_MIN := Vector2(-4.4, -4.4)
 const ROOM_MAX := Vector2(4.4, 4.5)
-const ROOM_CENTRE := Vector3(0.0, 0.0, 2.3)
+const ROOM_CENTRE := Vector3(0.0, 0.0, 0.5)
 const CAM_DISTANCE := 2.7
 
 var brick := Color(0.42, 0.3, 0.24)
@@ -78,37 +79,39 @@ func _build_shell() -> void:
 	EnvProps.add(self, "building", "tenement_deli", Vector3.ZERO, 0.0, EnvProps.material("building", false, brick))
 	EnvProps.add(self, "building", "tenement_escape", Vector3.ZERO, 0.0, EnvProps.material("building", true))
 	EnvProps.add(self, "clothes", "clothes_interior", Vector3.ZERO, 0.0, EnvProps.material("clothes"))
-	Footsteps.add_zone(self, Vector3(0, 0, 2.0), Vector3(9.6, 1.4, 5.6), "wood")
-	Mixer.add_room(self, Vector3(0, 1.9, 2.0), Vector3(9.6, 3.8, 5.6), 0.0, 0.5)
-	for p in [Vector3(-2.4, 2.9, 1.9), Vector3(2.2, 2.9, 2.2)]:
+	Footsteps.add_zone(self, Vector3(0, 0, 0), Vector3(9.6, 1.4, 9.6), "wood")
+	Mixer.add_room(self, Vector3(0, 1.9, 0), Vector3(9.6, 3.8, 9.6), 0.0, 0.55)
+	for p in [Vector3(-2.4, 2.9, 2.4), Vector3(2.2, 2.9, 2.4), Vector3(-2.4, 2.9, -2.0), Vector3(2.2, 2.9, -2.0)]:
 		var lamp := OmniLight3D.new()
 		lamp.light_color = Color(1.0, 0.86, 0.68)
 		lamp.light_energy = 1.3
 		lamp.omni_range = 6.5
 		lamp.position = p
 		add_child(lamp)
-	# hollow ground floor (same shell as the deli), solid above and at the back
+	# hollow ground floor, the whole depth of the shell, solid above
 	EnvProps.add_collider(self, Vector3.ZERO, 0.0, [
 		[Vector3(10, 9.8, 10), Vector3(0, 8.9, 0)],
-		[Vector3(10, 4, 4.2), Vector3(0, 2, -2.9)],
-		[Vector3(0.2, 4, 6), Vector3(-4.9, 2, 2)],
-		[Vector3(0.2, 4, 6), Vector3(4.9, 2, 2)],
+		[Vector3(10, 4, 0.2), Vector3(0, 2, -4.9)],
+		[Vector3(0.2, 4, 10), Vector3(-4.9, 2, 0)],
+		[Vector3(0.2, 4, 10), Vector3(4.9, 2, 0)],
 		[Vector3(4.25, 4, 0.2), Vector3(-2.875, 2, 4.9)],
 		[Vector3(4.25, 4, 0.2), Vector3(2.875, 2, 4.9)],
 		[Vector3(1.5, 1.7, 0.2), Vector3(0, 3.15, 4.9)],
 		[Vector3(2.8, 0.3, 0.5), Vector3(-3.2, 0.15, 4.55)],      # window platform
 		[Vector3(0.5, 2.1, 3.7), Vector3(-4.55, 1.05, 1.7)],      # hanging tops
-		[Vector3(2.0, 0.95, 1.1), Vector3(2.0, 0.475, 2.4)],      # pants table
+		[Vector3(2.0, 0.95, 1.1), Vector3(2.0, 0.475, -0.8)],     # pants table
 		[Vector3(0.42, 2.25, 2.0), Vector3(4.59, 1.125, 1.5)],    # shoe shelf
 		[Vector3(0.48, 0.42, 0.48), Vector3(3.65, 0.21, 1.5)],    # fitting stool
-		[Vector3(2.8, 1.4, 0.6), Vector3(0, 0.7, 0.05)],          # counter and register
-		[Vector3(1.6, 1.5, 0.8), Vector3(-0.7, 0.75, 0.15)],      # hats on their stands (keeps the try-on camera off them)
-		[Vector3(0.08, 2.4, 1.1), Vector3(3.66, 1.2, -0.25)],     # fitting room partition
-		[Vector3(1.1, 2.3, 0.1), Vector3(4.25, 1.15, 0.3)],       # its curtain
+		[Vector3(2.8, 1.4, 0.6), Vector3(0, 0.7, -3.95)],         # counter and register
+		[Vector3(1.6, 1.5, 0.8), Vector3(-0.7, 0.75, -3.85)],      # hats on their stands (keeps the try-on camera off them)
+		[Vector3(0.08, 2.4, 1.1), Vector3(3.66, 1.2, -4.25)],     # fitting room partition
+		[Vector3(1.1, 2.3, 0.1), Vector3(4.25, 1.15, -3.7)],      # its curtain
 		[Vector3(0.6, 1.9, 0.6), Vector3(-3.2, 0.95, 3.7)],       # mannequins
 		[Vector3(0.6, 1.9, 0.6), Vector3(3.75, 0.95, 3.75)],
-		[Vector3(0.9, 2.2, 2.9), Vector3(-1.75, 1.1, 2.12)],      # freestanding rail and its garments
-		[Vector3(2.8, 2.2, 0.5), Vector3(-3.0, 1.1, -0.55)],      # back wall rail
+		[Vector3(0.6, 1.9, 0.6), Vector3(-3.0, 0.95, -2.2)],
+		[Vector3(0.48, 0.42, 0.48), Vector3(2.75, 0.21, -2.9)],   # pouf by the mirror
+		[Vector3(0.9, 2.2, 2.9), Vector3(-1.75, 1.1, 0.52)],      # freestanding rail and its garments
+		[Vector3(2.8, 2.2, 0.5), Vector3(-3.0, 1.1, -4.55)],      # back wall rail
 	])
 
 
@@ -117,22 +120,22 @@ func _build_displays() -> void:
 	for i in Wardrobe.ORDER.top.size():
 		var id: String = Wardrobe.ORDER.top[i]
 		_garment(tops, "display_jacket", id, Vector3(HOOK.x, HOOK.y, HOOK_ZS[i]), PI / 2)
-	var tees := _display("top", Vector3(-0.9, 0, 2.1), Vector2(-1.3, -0.35), Vector2(1.0, 3.55), Vector3(-1.45, 2.35, 2.1),
+	var tees := _display("top", Vector3(-0.9, 0, 0.5), Vector2(-1.3, -0.35), Vector2(-0.95, 1.95), Vector3(-1.45, 2.35, 0.52),
 			"T-SHIRTS", TEES)
-	var sweats := _display("top", Vector3(-2.6, 0, 2.1), Vector2(-3.2, -2.2), Vector2(1.0, 3.55), Vector3(-2.05, 2.35, 2.1),
+	var sweats := _display("top", Vector3(-2.6, 0, 0.5), Vector2(-3.2, -2.2), Vector2(-0.95, 1.95), Vector3(-2.05, 2.35, 0.52),
 			"SWEATS & HOODIES", SWEATS)
 	for i in TEES.size():
 		_hung(tees, TEES[i], Vector3(-1.45, 0, GONDOLA_ZS[i]), PI / 2)
 		_hung(sweats, SWEATS[i], Vector3(-2.05, 0, GONDOLA_ZS[i]), -PI / 2)
-	var suits := _display("suit", Vector3(-3.0, 0, 0.1), Vector2(-4.3, -1.6), Vector2(-0.45, 0.55), Vector3(-3.0, 2.35, -0.5),
+	var suits := _display("suit", Vector3(-3.0, 0, -3.9), Vector2(-4.3, -1.6), Vector2(-4.45, -3.45), Vector3(-3.0, 2.35, -4.5),
 			"SUITS & SHIRTS", SUITS)
 	for i in SUITS.size():
-		_hung(suits, SUITS[i], Vector3(BACK_XS[i], 0, -0.5), 0.0)
-	var pants := _display("legs", Vector3(2.0, 0, 3.2), Vector2(0.5, 3.5), Vector2(2.4, 3.6), Vector3(2.0, 1.25, STACK_Z))
+		_hung(suits, SUITS[i], Vector3(BACK_XS[i], 0, -4.5), 0.0)
+	var pants := _display("legs", Vector3(2.0, 0, 0.0), Vector2(0.5, 3.5), Vector2(-0.8, 0.4), Vector3(2.0, 1.25, STACK_Z))
 	for i in Wardrobe.ORDER.legs.size():
 		var id: String = Wardrobe.ORDER.legs[i]
 		_garment(pants, "display_pants", id, Vector3(STACKS[i], 0.78, STACK_Z), 0.0)
-	var shorts := _display("legs", Vector3(2.0, 0, 1.6), Vector2(0.5, 3.5), Vector2(1.2, 2.4), Vector3(2.0, 1.25, STACK_Z2),
+	var shorts := _display("legs", Vector3(2.0, 0, -1.6), Vector2(0.5, 3.5), Vector2(-2.0, -0.8), Vector3(2.0, 1.25, STACK_Z2),
 			"SHORTS & SUIT TROUSERS", SHORTS)
 	for i in SHORTS.size():
 		_folded(shorts, SHORTS[i], Vector3(STACKS[i], 0.78, STACK_Z2), PI)
@@ -143,12 +146,12 @@ func _build_displays() -> void:
 		_garment(shoes, "display_shoes", id, Vector3(4.6, 1.0, SHOE_ZS[i]), -PI / 2)
 	for i in NEW_SHOES.size():
 		_ghost(shoes, NEW_SHOES[i], Vector3(4.62, 1.45, SHOE_ZS2[i]), -PI / 2)
-	var hats := _display("head", Vector3(-0.6, 0, 0.6), Vector2(-1.5, 0.45), Vector2(0.5, 1.0), Vector3(-0.55, 1.6, 0.05),
+	var hats := _display("head", Vector3(-0.6, 0, -3.4), Vector2(-1.5, 0.45), Vector2(-3.5, -3.0), Vector3(-0.55, 1.6, -3.95),
 			"HATS & GLASSES", ["no_hat"] + HATS + ["no_glasses"] + GLASSES)
 	for i in HATS.size():
-		_ghost(hats, HATS[i], Vector3(HAT_XS[i], 1.20 - 1.70, 0.05), 0.0)
+		_ghost(hats, HATS[i], Vector3(HAT_XS[i], 1.20 - 1.70, -3.95), 0.0)
 	for i in GLASSES.size():
-		_ghost(hats, GLASSES[i], Vector3(GLASSES_XS[i], COUNTER_TOP - 1.652, 0.06), 0.0)
+		_ghost(hats, GLASSES[i], Vector3(GLASSES_XS[i], COUNTER_TOP - 1.652, -3.94), 0.0)
 
 
 ## A top on its hanger: the real garment mesh, shoulders on the hanger bar.
