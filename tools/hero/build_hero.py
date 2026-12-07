@@ -314,8 +314,8 @@ def build_body():
     # back running up under the skull, the throat dropping from the jaw
     # toward the collarbones. Its base bends with the chest, its top with the head.
     loft("neck", (0, 0.016, 1.42), (0, -0.010, 1.60), [
-        (0.00, 0.078, 0.066), (0.22, 0.068, 0.062), (0.45, 0.063, 0.060, 0, 0.002),
-        (0.70, 0.060, 0.059, 0, 0.004), (1.00, 0.056, 0.057, 0, 0.006),
+        (0.00, 0.080, 0.070), (0.22, 0.069, 0.064), (0.45, 0.066, 0.062, 0, 0.002),
+        (0.70, 0.064, 0.061, 0, 0.004), (1.00, 0.060, 0.059, 0, 0.006),
     ], sides=10, bands=["skin", "skin", "skin_shadow", "skin_shadow"],
         ring_weights={0: "chest", 1: {"chest": 0.6, "neck": 0.4}, 4: {"neck": 0.4, "head": 0.6}})
     build_arms_body()
@@ -359,11 +359,11 @@ def build_body():
     # the shoulders rise as a trapezius slope up the neck into the funnel
     # collar, the front dipping toward the collarbones (as wear.shoulder_rings)
     cz = [(1.20, 0.205, 0.145, -0.004), (1.30, 0.222, 0.152, -0.010), (1.38, 0.234, 0.144, -0.006),
-          (1.43, 0.212, 0.126, 0.0), (1.462, 0.182, 0.116, 0.004), (1.492, 0.146, 0.103, 0.007), (1.52, 0.106, 0.087, 0.007)]
-    loft("chest", (0, 0, 1.20), (0, 0, 1.52), [((z - 1.20) / 0.32, rx, ry, 0, cy) for z, rx, ry, cy in cz],
+          (1.43, 0.222, 0.126, 0.0), (1.455, 0.196, 0.114, 0.003), (1.48, 0.150, 0.100, 0.005), (1.50, 0.100, 0.084, 0.005)]
+    loft("chest", (0, 0, 1.20), (0, 0, 1.50), [((z - 1.20) / 0.30, rx, ry, 0, cy) for z, rx, ry, cy in cz],
          sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"],
          cap1="jacket_panel", ring_weights={0: RIBS},
-         zfun=lambda phi, ri: -0.05 * min(1.0, max(0.0, (cz[ri][0] - 1.45) / 0.095)) * max(0.0, -math.cos(phi)) ** 1.5)
+         zfun=lambda phi, ri: -0.022 * min(1.0, max(0.0, (cz[ri][0] - 1.44) / 0.06)) * max(0.0, -math.cos(phi)) ** 1.5)
     # zipper down the front, orange pull at the top, chest pocket on the left
     box("chest", (0, -0.150, 1.20), (0, -0.150, 1.49),
         [(0, 0.007, 0.006), (0.62, 0.007, 0.006, 0, 0.008), (0.86, 0.007, 0.006, 0, 0.026),

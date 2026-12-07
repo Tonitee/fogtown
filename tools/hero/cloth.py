@@ -52,6 +52,6 @@ def swatch_uv(name):
 # maps tile rows to heights with these (row 0 = top), so pockets, plackets,
 # lapels and stripes land where they belong on the body.
 TOP_Z = {          # cut: (hem, top of the shoulders)
-    "tee": (0.83, 1.545), "tank": (0.83, 1.545), "sweat": (0.85, 1.545), "hoodie": (0.84, 1.545),
-    "shirt": (0.82, 1.545), "suit": (0.78, 1.545),
+    "tee": (0.83, 1.50), "tank": (0.83, 1.50), "sweat": (0.85, 1.50), "hoodie": (0.84, 1.50),
+    "shirt": (0.82, 1.50), "suit": (0.78, 1.50),
 }
