@@ -1447,6 +1447,9 @@ ANIMS = [
     ("bed_in", pose_bed_in, 4.2), ("sleep", pose_sleep, 5.0),
     ("hang", pose_hang, 0.2),
 ]
+# hideout raids: pick-ups, takedown, arrests, lockpick, guard routines
+import raid_anims  # noqa: E402
+ANIMS += raid_anims.make(sys.modules[__name__])
 
 
 def _solve_leg(rig, side, target):
@@ -1542,6 +1545,23 @@ def export(out_path=None):
     print("exported", out_path or OUT_PATH)
 
 
+def _print_reach(rig):
+    """Where the left hand closes on the item in each pick-up clip
+    (character space: x right, forward, up), for scripts/raid/loot.gd."""
+    for name, t in raid_anims.REACH.items():
+        act = bpy.data.actions.get(name)
+        if not act:
+            continue
+        rig.animation_data.action = act
+        f0, f1 = act.frame_range
+        bpy.context.scene.frame_set(int(round(f0 + (f1 - f0) * t)))
+        bpy.context.view_layer.update()
+        for side in ("L", "R"):
+            pb = rig.pose.bones[f"hand.{side}"]
+            tip = rig.matrix_world @ ((pb.head + pb.tail) * 0.5)
+            print(f"REACH {name} {side}: x {tip.x:.3f} fwd {-tip.y:.3f} up {tip.z:.3f}")
+
+
 def main(build=None, atlas_path=None, out_path=None, name="hero"):
     """Builds a character on the shared skeleton and animation set.
     Other characters (tools/hero/build_gangster.py) pass their own build
@@ -1558,6 +1578,7 @@ def main(build=None, atlas_path=None, out_path=None, name="hero"):
         mod = o.modifiers.new("rig", "ARMATURE")
         mod.object = rig
     make_actions(rig)
+    _print_reach(rig)
     export(out_path)
     if "--render" in ARGS:
         import render_sheet

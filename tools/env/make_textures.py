@@ -1140,6 +1140,8 @@ def main():
     paint_neighbors().img.save(os.path.join(OUT, "neighbors_atlas.png"))
     from paint_clothes import paint_clothes
     paint_clothes().img.save(os.path.join(OUT, "clothes_atlas.png"))
+    from paint_hideout import paint_hideout
+    paint_hideout().img.save(os.path.join(OUT, "hideout_atlas.png"))
     print("textures written to", OUT)
 
 

@@ -1914,6 +1914,70 @@ func bed_get_up() -> float:
 	return BED_IN_TIME + 0.5
 
 
+## Hideout raids (scripts/raid): a one-off clip with the player held in
+## place: a pick-up, a takedown, cuffing someone, picking a lock. Steps to
+## `at` first (when it's close and clear) and turns to `yaw`.
+## events: {seconds into the clip: Callable}. hands_free: the gun goes away
+## for it (takedown, cuffs) and comes back out after.
+## Returns false when he's busy (car, bike, bed, another action).
+func raid_action(clip: String, at: Vector3, yaw: float, length: float, events := {}, hands_free := false) -> bool:
+	if vehicle or bike or _transition or dead or hands.holding() or menu or still:
+		return false
+	_transition = true
+	_cancel_reload()
+	_aim_toggled = false
+	_aim_held = false
+	_fire_queued = 0.0
+	_fire_held = false
+	aim_t = 0.0
+	(_body.arms as AimArms).influence = 0.0
+	if crouching:
+		_set_crouch(false)
+	_action_slot = -1
+	if hands_free and current != Weapons.SLOT_FISTS:
+		_action_slot = current
+		_select(Weapons.SLOT_FISTS, true)
+	velocity = Vector3.ZERO
+	var step := at - global_position
+	step.y = 0.0
+	var go := at if step.length() < 1.3 and _clear_at(at) else global_position
+	var lead := 0.2
+	var tw := create_tween()
+	tw.tween_property(self, "global_position", Vector3(go.x, global_position.y, go.z), lead)
+	tw.parallel().tween_property(_visual, "rotation:y", _near_angle(yaw), lead)
+	tw.tween_callback(func():
+		_anim.speed_scale = 1.0
+		_anim.play(clip, 0.12))
+	tw.tween_interval(length)
+	tw.tween_callback(_end_raid_action)
+	for t in events:
+		get_tree().create_timer(lead + float(t), false).timeout.connect(events[t])
+	return true
+
+
+var _action_slot := -1
+
+
+func _end_raid_action() -> void:
+	_anim.play("idle", 0.25)
+	_restore_on_foot()
+	if _action_slot >= 0 and _action_slot != current:
+		_select(_action_slot)
+	_action_slot = -1
+
+
+## Room for the body at `at` (nothing solid in the way).
+func _clear_at(at: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.28
+	cap.height = 1.5
+	q.shape = cap
+	q.transform = Transform3D(Basis(), at + Vector3(0, 0.95, 0))
+	q.collision_mask = Layers.WORLD
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
 func _restore_on_foot() -> void:
 	_transition = false
 	collision_layer = Layers.PLAYER

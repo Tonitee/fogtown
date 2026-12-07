@@ -200,6 +200,7 @@ func _draw() -> void:
 	var size := UIKit.begin(self)
 	_draw_vignette(size)
 	_draw_enemy_bars()
+	_draw_raid(size)
 	if not player.dead:
 		if not player.scoped() and player.vehicle == null and player.bike == null:
 			_draw_crosshair(size / 2.0)
@@ -323,6 +324,60 @@ func _draw_enemy_bars() -> void:
 		var p := _screen(head)
 		var w := 84.0
 		UIKit.bar(self, Rect2(p - Vector2(w / 2.0, 0), Vector2(w, 4)), e.health / e.max_health, UIKit.RED, Color(0, 0, 0, 0.45))
+
+
+# --- hideout raids (scripts/raid) --------------------------------------------------
+## Over each guard's head while he's noticing you: "?" filling yellow up to
+## suspicion 1, then red; "!" once he has spotted you. And at the top, the
+## hideout's alert level with the power, phone and the gang's car.
+func _draw_raid(size: Vector2) -> void:
+	var cam: Camera3D = player.camera()
+	for g in get_tree().get_nodes_in_group("raid_guards"):
+		if g.suspicion < 0.05 or not g.is_watching():
+			continue
+		var head: Vector3 = g.global_position + Vector3(0, 2.25, 0)
+		if cam.is_position_behind(head) or head.distance_to(cam.global_position) > 35.0:
+			continue
+		var p := _screen(head)
+		var s: float = g.suspicion
+		var spotted: bool = s >= 2.0 or g.is_fighting()
+		var col: Color = UIKit.RED if spotted or s >= 1.0 else UIKit.YEL
+		var a := clampf(0.35 + s, 0.0, 1.0)
+		UIKit.disc(self, p, 15.0, Color(0, 0, 0, 0.45 * a))
+		UIKit.ring(self, p, 15.0, Color(col, 0.35 * a), 2.0)
+		var frac := 1.0 if spotted else fposmod(minf(s, 1.999), 1.0)
+		if frac > 0.0:
+			draw_arc(p, 15.0, -PI / 2, -PI / 2 + TAU * frac, 24, Color(col, a), 3.0, true)
+		UIKit.text(self, p + Vector2(0, 9), "!" if spotted else "?", 24, Color(col, a), 0, 600)
+	var h: Hideout = null
+	for n in get_tree().get_nodes_in_group("hideouts"):
+		if n.active and not n.cleared:
+			h = n
+	if h == null:
+		return
+	var tip := h.hint()
+	if tip != "":
+		var tw := UIKit.width(tip, 24, 500, 1) + 40.0
+		UIKit.rrect(self, Rect2(size.x * 0.5 - tw * 0.5, 30, tw, 40), 20.0, Color(0, 0, 0, 0.45))
+		UIKit.text(self, Vector2(size.x * 0.5, 58), tip, 24, Color(1, 1, 1, 0.85), 0, 500, 1)
+		return
+	if h.alert == Hideout.Alert.CALM and h.power and not h.phone_cut:
+		return
+	var parts: Array[String] = []
+	if h.alert > Hideout.Alert.CALM:
+		parts.append(Hideout.ALERT_NAMES[h.alert])
+	var t := h.reinforcements_in()
+	if t > 0.0:
+		parts.append("GANG CAR IN %d:%02d" % [int(t) / 60, int(t) % 60])
+	if not h.power:
+		parts.append("LIGHTS OUT")
+	if h.phone_cut:
+		parts.append("PHONE CUT")
+	var line := "   ".join(parts)
+	var col2: Color = UIKit.RED if h.alert >= Hideout.Alert.SEARCHING else (UIKit.YEL if h.alert > 0 else Color(1, 1, 1, 0.8))
+	var w := UIKit.width(line, 24, 600, 2) + 40.0
+	UIKit.rrect(self, Rect2(size.x * 0.5 - w * 0.5, 30, w, 40), 20.0, Color(0, 0, 0, 0.45))
+	UIKit.text(self, Vector2(size.x * 0.5, 58), line, 24, col2, 0, 600, 2)
 
 
 # --- health & hunger: only when low ---------------------------------------------
@@ -552,6 +607,8 @@ func _prompt_row(cx: float, y: float, name: String, items: Array) -> void:
 ## Screen point (fine units) just over the thing you can interact with, or
 ## (-1, -1) when there's none, it's behind you or off screen.
 func _prompt_anchor(size: Vector2) -> Vector2:
+	if not is_instance_valid(player.interact_target):
+		return Vector2(-1, -1)          # (a pick-up just taken and freed)
 	var t := player.interact_target as Node3D
 	if t == null or player.vehicle or player.is_riding():
 		return Vector2(-1, -1)

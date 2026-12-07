@@ -86,4 +86,10 @@ func interact_prompt(player: Node3D) -> String:
 
 
 func interact(player: Node3D) -> void:
+	# hideout guns are picked up by hand (scripts/raid): reach, grab, take
+	if has_meta("hand_pick") and player.has_method("raid_action"):
+		if not RaidLoot.reach_for(player, global_position, "pickup_long" if gun_id != "pistol" else "",
+				func(): if is_instance_valid(self): player.take_weapon(self)):
+			player.take_weapon(self)
+		return
 	player.take_weapon(self)
