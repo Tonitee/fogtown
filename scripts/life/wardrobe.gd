@@ -37,6 +37,13 @@ const ATLASES := {
 	"contractor": preload("res://models/hero/contractor_atlas.png"),
 	"motorist_a": preload("res://models/hero/motorist_a_atlas.png"),
 	"motorist_b": preload("res://models/hero/motorist_b_atlas.png"),
+	# raid crew faces (scripts/raid/crew_looks.gd); a and b also give the leather jackets
+	"crew_a": preload("res://models/hero/crew_a_atlas.png"),
+	"crew_b": preload("res://models/hero/crew_b_atlas.png"),
+	"crew_c": preload("res://models/hero/crew_c_atlas.png"),
+	"crew_d": preload("res://models/hero/crew_d_atlas.png"),
+	"crew_e": preload("res://models/hero/crew_e_atlas.png"),
+	"crew_f": preload("res://models/hero/crew_f_atlas.png"),
 }
 const CLOTH_DIR := "res://models/hero/clothes/"
 
@@ -83,6 +90,24 @@ const CATALOG := {
 		"with": "trousers_charcoal", "detail": "Jacket and trousers, white shirt, wine tie"},
 	"suit_navy": {"name": "NAVY SUIT", "slot": "top", "price": 260, "cut": "suit",
 		"with": "trousers_navy", "detail": "Jacket and trousers, white shirt, silver tie"},
+	"leather_black": {"name": "BLACK LEATHER JACKET", "slot": "top", "price": 140, "atlas": "crew_a",
+		"detail": "Black leather, steel zip"},
+	"leather_brown": {"name": "BROWN LEATHER JACKET", "slot": "top", "price": 140, "atlas": "crew_b",
+		"detail": "Brown leather, brass zip"},
+	"waistcoat_black": {"name": "WAISTCOAT AND SHIRT", "slot": "top", "price": 95, "cut": "waistcoat",
+		"detail": "Black waistcoat, blue shirt, navy tie"},
+	"waistcoat_wine": {"name": "DEALER'S WAISTCOAT", "slot": "top", "price": 95, "cut": "waistcoat",
+		"detail": "Wine waistcoat, white shirt, bow tie"},
+	"plate_black": {"name": "PLATE CARRIER", "slot": "top", "price": 220, "cut": "plate",
+		"detail": "Black armour vest over an olive T-shirt"},
+	"coat_charcoal": {"name": "CHARCOAL OVERCOAT", "slot": "top", "price": 190, "cut": "coat",
+		"detail": "Double-breasted wool, three-quarter length"},
+	"apron_white": {"name": "COOK'S APRON", "slot": "top", "price": 25, "cut": "apron",
+		"detail": "Canvas bib apron over a white T-shirt"},
+	"track_navy": {"name": "TRACK JACKET", "slot": "top", "price": 55, "cut": "sweat",
+		"detail": "Navy, white stripes, full zip"},
+	"cardigan_brown": {"name": "CARDIGAN", "slot": "top", "price": 50, "cut": "sweat",
+		"detail": "Brown knit over a shirt and tie"},
 	# legs
 	"blue_jeans": {"name": "BLUE JEANS", "slot": "legs", "price": 45, "atlas": "hero",
 		"detail": "Straight leg, mid blue"},
@@ -104,6 +129,8 @@ const CATALOG := {
 		"detail": "Pressed crease, black belt"},
 	"trousers_navy": {"name": "NAVY SUIT TROUSERS", "slot": "legs", "price": 90, "cut": "trousers",
 		"detail": "Pressed crease, black belt"},
+	"trackpants_navy": {"name": "TRACK PANTS", "slot": "legs", "price": 40, "cut": "trousers",
+		"detail": "Navy, white side stripes"},
 	# feet
 	"black_sneakers": {"name": "BLACK SNEAKERS", "slot": "feet", "price": 55, "atlas": "hero",
 		"detail": "Chunky sole"},
@@ -131,6 +158,8 @@ const CATALOG := {
 		"detail": "Charcoal rib knit"},
 	"bucket_khaki": {"name": "BUCKET HAT", "slot": "head", "price": 20, "cut": "bucket",
 		"detail": "Khaki canvas"},
+	"flatcap_tweed": {"name": "FLAT CAP", "slot": "head", "price": 30, "cut": "flatcap",
+		"detail": "Brown tweed"},
 	# eyes
 	"no_glasses": {"name": "NO GLASSES", "slot": "eyes", "price": 0, "cut": "", "detail": "Take them off"},
 	"sunglasses_black": {"name": "SUNGLASSES", "slot": "eyes", "price": 40, "cut": "sunglasses",
@@ -285,11 +314,12 @@ static func prepare(hero: Node, mat: ShaderMaterial) -> Dictionary:
 
 ## Puts an outfit ({slot: id}; missing slots = what you wear, or the
 ## starting outfit on a mannequin) on a body built by Humanoid.build.
-static func dress(body: Dictionary, outfit := {}, mannequin := false) -> void:
+## `base` is the atlas the face, hair and skin come from (an NPC's own).
+static func dress(body: Dictionary, outfit := {}, mannequin := false, base := "hero") -> void:
 	load_wardrobe()
 	var o: Dictionary = (START if mannequin else worn).duplicate()
 	o.merge(outfit, true)
-	(body.material as ShaderMaterial).set_shader_parameter("albedo_texture", texture(o, mannequin))
+	(body.material as ShaderMaterial).set_shader_parameter("albedo_texture", texture(o, mannequin, base))
 	if not body.has("wear"):
 		return
 	var cuts := {}
@@ -307,19 +337,19 @@ static func dress(body: Dictionary, outfit := {}, mannequin := false) -> void:
 
 ## The hero's atlas wearing `outfit`, made once per combination. Only the
 ## atlas pieces change it; cloth pieces have their own textures.
-static func texture(outfit: Dictionary, mannequin := false) -> Texture2D:
+static func texture(outfit: Dictionary, mannequin := false, base := "hero") -> Texture2D:
 	var ids := []
 	for slot in SLOT_MATERIALS:
 		var id: String = outfit[slot]
 		ids.append(id if is_atlas_piece(id) else START[slot])
-	var key := "%s|%s" % [mannequin, "|".join(ids)]
+	var key := "%s|%s|%s" % [mannequin, base, "|".join(ids)]
 	if _textures.has(key):
 		return _textures[key]
 	var tex: Texture2D
-	if not mannequin and ids == [START.top, START.legs, START.feet]:
+	if not mannequin and base == "hero" and ids == [START.top, START.legs, START.feet]:
 		tex = ATLASES.hero
 	else:
-		var img: Image = (_mannequin_image() if mannequin else _image("hero")).duplicate()
+		var img: Image = (_mannequin_image() if mannequin else _image(base)).duplicate()
 		var i := 0
 		for slot in SLOT_MATERIALS:
 			var src := _image(CATALOG[ids[i]].atlas)

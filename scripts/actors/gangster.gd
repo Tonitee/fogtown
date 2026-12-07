@@ -13,6 +13,8 @@ const STRAFE_ANIM_SPEED := 1.5     # tools/hero/gait.py STRAFE
 const WALK_ANIM_SPEED := 1.9       # tools/hero/gait.py WALK
 
 @export var weapon_id := "pistol"
+## A raid crew look (CrewLooks.LOOKS); "" = the gangster's own suit model.
+@export var look := ""
 
 enum State { IDLE, COMBAT, SEARCH }
 
@@ -48,7 +50,10 @@ func _build() -> void:
 	shape.shape = capsule
 	shape.position.y = 0.9
 	add_child(shape)
-	_body = Humanoid.build(self, ATLAS, BODY)   # own suit + fedora mesh, hero rig
+	if look != "":
+		_body = CrewLooks.build(self, look)     # crew face + wardrobe pieces
+	else:
+		_body = Humanoid.build(self, ATLAS, BODY)   # own suit + fedora mesh, hero rig
 	_w = Weapons.ENEMY[weapon_id]
 	_mag = _w.mag
 	_muzzle = Humanoid.add_gun(_body.hand_r, weapon_id)
@@ -69,7 +74,7 @@ func _is_headshot(pos: Vector3) -> bool:
 
 func _set_flash(c: Color) -> void:
 	if _body:
-		_body.material.set_shader_parameter("flash", c)
+		Humanoid.set_flash(_body, c)
 
 
 func _on_hurt(info: Dictionary) -> void:

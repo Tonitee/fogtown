@@ -100,6 +100,33 @@ VARIANTS = {
         "shoe":         (0.06, 0.06, 0.07),
     },
 }
+
+# Raid crews (scripts/raid/crew_looks.gd): faces for the gang, worn with
+# wardrobe pieces. crew_a / crew_b also give the black and brown leather
+# jackets (atlas pieces, sold in the clothes store).
+def _stubble(skin, hair, k=0.30):
+    return tuple(s * (1 - k) + h * k for s, h in zip(skin, hair))
+
+
+def _crew(skin, hair, beard, lip=None, **kw):
+    d = {"skin": skin, "skin_shadow": tuple(c * 0.84 for c in skin), "hair": hair, "beard": beard,
+         "lip": lip or tuple(c * 0.78 for c in skin), "watch_band": (0.08, 0.08, 0.09)}
+    d.update(kw)
+    return d
+
+
+VARIANTS.update({
+    "crew_a": _crew((0.80, 0.60, 0.48), (0.06, 0.05, 0.05), _stubble((0.80, 0.60, 0.48), (0.06, 0.05, 0.05), 0.35),
+                    jacket=(0.08, 0.07, 0.07), jacket_panel=(0.14, 0.13, 0.12), jacket_dark=(0.04, 0.04, 0.04),
+                    accent=(0.22, 0.21, 0.20), zipper=(0.58, 0.58, 0.56)),
+    "crew_b": _crew((0.42, 0.28, 0.20), (0.05, 0.04, 0.04), _stubble((0.42, 0.28, 0.20), (0.05, 0.04, 0.04), 0.25),
+                    jacket=(0.30, 0.18, 0.11), jacket_panel=(0.36, 0.23, 0.14), jacket_dark=(0.20, 0.12, 0.07),
+                    accent=(0.16, 0.10, 0.06), zipper=(0.62, 0.52, 0.34)),
+    "crew_c": _crew((0.66, 0.47, 0.35), (0.18, 0.12, 0.08), (0.22, 0.16, 0.11)),
+    "crew_d": _crew((0.90, 0.72, 0.60), (0.42, 0.22, 0.12), _stubble((0.90, 0.72, 0.60), (0.42, 0.22, 0.12), 0.35)),
+    "crew_e": _crew((0.34, 0.22, 0.16), (0.04, 0.04, 0.04), _stubble((0.34, 0.22, 0.16), (0.04, 0.04, 0.04), 0.15)),
+    "crew_f": _crew((0.84, 0.66, 0.56), (0.55, 0.55, 0.53), (0.64, 0.63, 0.60)),
+})
 INDEX = {name: i for i, (name, _) in enumerate(SWATCHES)}
 
 # The gangster has his own mesh (tools/hero/build_gangster.py) and atlas

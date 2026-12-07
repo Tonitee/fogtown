@@ -478,6 +478,7 @@ func _send_wave() -> void:
 		g.weapon_id = guns[i % guns.size()]
 		g.role = "hunter"
 		g.display_name = "GANG CAR"
+		g.look = ["soldier", "gunner", "brute", "soldier_b"][i % 4]
 		var p := at + side * 1.8 + fwd * (1.5 - i * 1.0)
 		add_guard(g, to_local(p), yaw - global_rotation.y)
 		g.hunt(player.global_position)

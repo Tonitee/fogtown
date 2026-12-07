@@ -537,6 +537,234 @@ def glasses(frame, lens=None, tortoise=False):
     return paint
 
 
+# ---------------------------------------------------------------- crew pieces (raid enemies; also sold)
+def _v_opening(t, cut, z_v, fill, edge=0.62, z_top=1.49):
+    """A V from the shoulders down to z_v at the front centre (x 32),
+    filled by fill(x, y, z) -> colour; dark line on each edge."""
+    z1, z0 = TOP_Z[cut][1], TOP_Z[cut][0]
+    y_v = row(cut, z_v)
+    for y in range(0, y_v + 1):
+        z = z1 - y / 63 * (z1 - z0)
+        half = max(0, int(round(9 * (z - z_v) / (z_top - z_v))))
+        for x in range(32 - half, 32 + half + 1):
+            t.dot("body", x, y, fill(x, y, z))
+        for e in (-1, 1):
+            t.dot("body", 32 + e * (half + 1), y, None, edge)
+
+
+def waistcoat(vest, shirt_col, back, tie=None, bow=None):
+    """Waistcoat over a dress shirt: the body tile is the vest (front panels
+    wool, back satin), the sleeves, collar and shoulders are the shirt."""
+    def paint(t):
+        dress_shirt(shirt_col)(t)                         # sleeves, collar, cuffs
+        shirt_c = rgb(shirt_col)
+        t.tile("body", vest, "wool", folds=3, light=(1.14, 0.40))
+        # satin back panel (behind: body tile edges) with a sheen stripe
+        for y in range(64):
+            for x in list(range(0, 12)) + list(range(53, 64)):
+                f = 1.0 + 0.10 * math.cos((x if x < 32 else x - 64) * 0.4)
+                t.dot("body", x, y, shade(rgb(back), f * (1.1 - 0.3 * y / 63)))
+        for x in (12, 52):
+            t.line_v("body", x, 0.7)
+        # the shirt shows above the vest at the shoulders and in the armholes
+        for y in range(0, row("waistcoat", 1.43)):
+            for x in range(64):
+                if abs(x - 32) > 7:
+                    t.dot("body", x, y, shade(shirt_c, 1.12 - 0.2 * y / 10))
+
+        def v_fill(x, y, z):
+            if (tie or bow) and abs(x - 32) <= 1 and z > 1.30:
+                return shade(rgb(tie or bow), 1.05)
+            return shade(shirt_c, 1.10 - 0.25 * y / 30)
+        _v_opening(t, "waistcoat", 1.24, v_fill)
+        if bow:                                           # bow tie at the collar
+            yb = row("waistcoat", 1.465)
+            for x in range(29, 36):
+                t.dot("body", x, yb, shade(rgb(bow), 1.0 if x != 32 else 0.8))
+                t.dot("body", x, yb + 1, shade(rgb(bow), 0.85))
+        # buttons down the front, welt pockets, pointed front hem
+        for z in (1.21, 1.13, 1.05, 0.97, 0.90):
+            y = row("waistcoat", z)
+            t.dot("body", 32, y, (30, 28, 26) if sum(rgb(vest)) > 200 else (150, 140, 120))
+            t.line_v("body", 32, 0.7, y0=y + 1, y1=y + 3)
+        for e in (-1, 1):
+            yw = row("waistcoat", 0.99)
+            for x in range(32 + e * 6, 32 + e * 13, e):
+                t.dot("body", x, yw, None, 0.62)
+            yh = row("waistcoat", 0.88)
+            for k in range(0, 10):
+                t.dot("body", 32 + e * k, min(63, yh + max(0, 4 - k // 2)), None, 0.66)
+        t.tile("body2", shirt_col, "cotton", folds=0)
+    return paint
+
+
+def plate_carrier(tee_col, nylon):
+    """T-shirt torso and sleeves; the carrier (x2 plates, x3 cummerbund and
+    straps, x1 admin pouch) in nylon webbing with MOLLE rows."""
+    def paint(t):
+        tee(tee_col)(t)
+        n = rgb(nylon)
+        t.tile("x2", n, "canvas", folds=0, light=(1.12, 0.35))
+        for y in range(4, 32, 4):                         # MOLLE webbing rows
+            t.line_h("x2", y, 0.70)
+            t.line_h("x2", y + 1, 1.08, every=3)
+        t.line_v("x2", 0, 0.7)
+        t.line_v("x2", 15, 0.7)
+        t.tile("x3", shade(n, 0.92), "canvas", folds=0, light=(1.05, 0.2))
+        for y in range(2, 32, 6):
+            t.line_h("x3", y, 0.72)
+        t.tile("x1", shade(n, 1.05), "canvas", folds=0)
+        t.line_h("x1", 2, 0.6)                            # pouch flap
+        t.dot("x1", 8, 5, (40, 40, 40))
+    return paint
+
+
+def overcoat(col, lining):
+    """Three-quarter double-breasted wool coat: wide lapels to a high V,
+    two rows of three buttons, flap pockets, a back vent."""
+    def paint(t):
+        t.tile("body", col, "wool", folds=6, light=(1.16, 0.44))
+        t.tile("sleeve", col, "wool", folds=4, light=(1.16, 0.44))
+        t.tile("body2", shade(rgb(col), 0.94), "wool", folds=0)
+        t.tile("dark", rgb(lining), "cotton", folds=0)
+        t.tile("x1", (0.86, 0.86, 0.84), "cotton", folds=0)  # shirt cuff
+        scarf = shade(rgb(col), 0.55)
+
+        def v_fill(x, y, z):
+            return shade(scarf, 1.15 - 0.2 * y / 20)         # dark knit scarf in the V
+        _v_opening(t, "coat", 1.27, v_fill)
+        z1, z0 = TOP_Z["coat"][1], TOP_Z["coat"][0]
+        y_v = row("coat", 1.27)
+        for y in range(0, y_v + 1):                           # lapels
+            z = z1 - y / 63 * (z1 - z0)
+            half = max(0, int(round(9 * (z - 1.27) / (1.49 - 1.27))))
+            for e in (-1, 1):
+                for k in (2, 3, 4):
+                    t.dot("body", 32 + e * (half + k), y, None, 1.12)
+                t.dot("body", 32 + e * (half + 5), y, None, 0.72)
+        for y in range(y_v, 64):                              # overlap edge, off centre
+            t.dot("body", 36, y, None, 0.6)
+            t.dot("body", 37, y, None, 1.08)
+        for z in (1.22, 1.10, 0.98):
+            y = row("coat", z)
+            for x in (27, 37):
+                t.dot("body", x, y, (24, 22, 20))
+        for e in (-1, 1):                                     # flap pockets
+            yf = row("coat", 0.86)
+            for x in range(32 + e * 8, 32 + e * 18, e):
+                t.dot("body", x, yf, None, 0.62)
+                t.dot("body", x, yf + 3, None, 0.80)
+        t.line_v("body", 0, 0.55, y0=row("coat", 0.82))      # back vent
+        t.line_v("body", 63, 0.55, y0=row("coat", 0.82))
+        for k in range(3):
+            t.dot("sleeve", 15 + k, 58, (24, 22, 20))
+        for name in ("rib", "trim", "x2", "x3", "x4", "x5"):
+            t.tile(name, col, "wool", folds=0)
+    return paint
+
+
+def cook_apron(tee_col, apron_col, tape):
+    def paint(t):
+        tee(tee_col)(t)
+        a = rgb(apron_col)
+        t.tile("body2", a, "canvas", folds=5, light=(1.10, 0.30))
+        tx, ty, w, h = (96, 0, 32, 64)
+        r = random.Random(7)
+        for _ in range(14):                                   # grease and sauce marks
+            x, y = r.randint(3, 28), r.randint(18, 60)
+            c = shade(a, 0.80) if r.random() < 0.6 else (150, 92, 70)
+            for k in range(r.randint(1, 3)):
+                t.dot("body2", x + k, y + (k % 2), c)
+        t.line_v("body2", 1, 0.8)
+        t.line_v("body2", 30, 0.8)
+        yp = 30                                               # front pocket
+        t.line_h("body2", yp, 0.72, 8, 24)
+        t.line_v("body2", 16, 0.82, y0=yp, y1=yp + 10)
+        t.tile("trim", tape, "canvas", folds=0)
+    return paint
+
+
+def track_jacket(col, stripe, zip_col=(0.75, 0.75, 0.72)):
+    """Zip-up track top on the sweatshirt cut: two stripes down each sleeve,
+    full zip, contrast collar band."""
+    def paint(t):
+        sweat(col)(t)
+        t.tile("body", col, "knit", folds=5)
+        t.tile("sleeve", col, "knit", folds=3)
+        st = rgb(stripe)
+        for y in range(64):
+            for x in (4, 6, 26, 28):                          # stripes on the outer arm
+                t.dot("sleeve", x, y, shade(st, 1.08 - 0.25 * y / 63))
+        for y in range(1, 64):
+            t.dot("body", 32, y, shade(rgb(zip_col), 1.05 - 0.2 * y / 63))
+            t.dot("body", 31, y, None, 0.75)
+        t.dot("body", 33, 4, shade(rgb(zip_col), 1.2))          # zip pull
+        t.dot("body", 33, 5, shade(rgb(zip_col), 1.0))
+        t.tile("rib", shade(rgb(col), 0.9), "rib", folds=0)
+        for y in range(0, 32, 8):
+            t.line_h("rib", y, col=st)
+        for e in (-1, 1):                                     # zipped hand pockets
+            for y in range(row("sweat", 1.05), row("sweat", 0.93)):
+                t.dot("body", 32 + e * 12 + (y // 6) * e, y, None, 0.70)
+    return paint
+
+
+def cardigan(col, button):
+    """Knit cardigan on the sweatshirt cut: V-neck over a shirt, five
+    buttons, two patch pockets."""
+    def paint(t):
+        sweat(col)(t)
+        t.tile("body", col, "knit", folds=4)
+        t.tile("sleeve", col, "knit", folds=2)
+        for x in range(0, 64, 2):                              # cable/rib knit texture
+            t.line_v("body", x, 0.94)
+
+        def v_fill(x, y, z):
+            if abs(x - 32) <= 1 and z > 1.34:
+                return (110, 40, 40)                            # tie
+            return shade((220, 220, 212), 1.08 - 0.2 * y / 20)
+        _v_opening(t, "sweat", 1.22, v_fill)
+        for z in (1.18, 1.10, 1.02, 0.95, 0.88):
+            y = row("sweat", z)
+            t.dot("body", 32, y, rgb(button))
+        for y in range(row("sweat", 1.22), 64):
+            t.dot("body", 33, y, None, 0.72)
+        for e in (-1, 1):
+            y0, y1 = row("sweat", 1.04), row("sweat", 0.93)
+            t.line_h("body", y0, 0.72, 32 + e * 8 if e > 0 else 32 - 18, 32 + 18 if e > 0 else 32 - 8)
+            for y in range(y0, y1):
+                t.dot("body", 32 + e * 8, y, None, 0.80)
+                t.dot("body", 32 + e * 18, y, None, 0.80)
+    return paint
+
+
+def track_pants(col, stripe):
+    def paint(t):
+        _legwear(t, col, "knit", side_stripe=stripe, waist=shade(rgb(col), 0.9))
+        for y in range(56, 64):                                 # elastic ankle cuff
+            t.line_h("body", y, 0.92 if y % 2 else 1.0)
+    return paint
+
+
+def flatcap(col, check=None):
+    def paint(t):
+        c = rgb(col)
+
+        def tweed(x, y, w, h):
+            f = 1.0 + (0.08 if (x // 4 + y // 4) % 2 == 0 else -0.04)
+            if check and (x % 8 == 0 or y % 8 == 0):
+                return shade(rgb(check), 1.0)
+            return shade(c, f)
+        t.tile("body", col, "wool", folds=1, light=(1.15, 0.35), pattern=tweed)
+        t.tile("body2", col, "wool", folds=0, light=(1.1, 0.25), pattern=tweed)
+        t.line_h("body2", 0, 0.7)
+        t.line_v("body", 32, 0.78)                               # front seam
+        t.tile("dark", shade(c, 0.45), "wool", folds=0)
+        for name in ("sleeve", "rib", "trim", "x1", "x2", "x3", "x4", "x5"):
+            t.tile(name, col, "wool", folds=0)
+    return paint
+
+
 PIECES = {
     # tops
     "team_shirt": team_shirt,
@@ -570,6 +798,16 @@ PIECES = {
     "cap_team": cap((0.07, 0.07, 0.08), (0.40, 0.68, 0.88), (0.92, 0.92, 0.90)),
     "beanie_charcoal": beanie((0.20, 0.20, 0.22)),
     "bucket_khaki": bucket((0.62, 0.55, 0.40)),
+    # crew pieces (raid enemies)
+    "waistcoat_black": waistcoat((0.10, 0.10, 0.11), (0.62, 0.72, 0.84), (0.30, 0.30, 0.34), tie=(0.12, 0.13, 0.20)),
+    "waistcoat_wine": waistcoat((0.36, 0.09, 0.11), (0.88, 0.88, 0.86), (0.12, 0.11, 0.12), bow=(0.08, 0.08, 0.09)),
+    "plate_black": plate_carrier((0.34, 0.35, 0.30), (0.10, 0.10, 0.11)),
+    "coat_charcoal": overcoat((0.21, 0.21, 0.23), (0.32, 0.12, 0.12)),
+    "apron_white": cook_apron((0.86, 0.86, 0.84), (0.90, 0.89, 0.85), (0.30, 0.28, 0.26)),
+    "track_navy": track_jacket((0.10, 0.13, 0.30), (0.92, 0.92, 0.90)),
+    "cardigan_brown": cardigan((0.36, 0.26, 0.17), (0.70, 0.62, 0.48)),
+    "trackpants_navy": track_pants((0.10, 0.13, 0.30), (0.92, 0.92, 0.90)),
+    "flatcap_tweed": flatcap((0.38, 0.33, 0.25), check=(0.31, 0.26, 0.20)),
     # eyes
     "sunglasses_black": glasses((0.06, 0.06, 0.07), (0.10, 0.13, 0.12)),
     "glasses_tortoise": glasses((0.30, 0.17, 0.08), tortoise=True),
@@ -582,7 +820,9 @@ DETAIL = {"team_shirt": "tee", "tee_white": "tee", "tee_black": "tee",
           "tank_white": "tank", "tank_grey": "tank", "sweat_grey": "sweat", "sweat_navy": "sweat",
           "shirt_white": "shirt", "shirt_blue": "shirt", "suit_charcoal": "suit", "suit_navy": "suit",
           "shorts_khaki": "legs", "shorts_team": "legs", "shorts_denim": "legs",
-          "trousers_charcoal": "trousers", "trousers_navy": "trousers"}
+          "trousers_charcoal": "trousers", "trousers_navy": "trousers",
+          "waistcoat_black": "shirt", "waistcoat_wine": "shirt", "plate_black": "tee", "coat_charcoal": "suit",
+          "apron_white": "tee", "track_navy": "sweat", "cardigan_brown": "sweat", "trackpants_navy": "legs"}
 
 
 def main():

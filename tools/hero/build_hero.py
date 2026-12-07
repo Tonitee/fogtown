@@ -58,7 +58,8 @@ PARTS = {}
 # instead of faceted; skin, hands and the face stay flat. Hard creases
 # (hems, lips, collars) are kept sharp by angle in make_mesh.
 SOFT_PARTS = {"wear_tee", "wear_tank", "wear_sweat", "wear_hoodie", "wear_shirt", "wear_suit",
-              "wear_jeans", "wear_shorts", "wear_trousers", "wear_jacket", "wear_cap", "wear_beanie", "wear_bucket"}
+              "wear_jeans", "wear_shorts", "wear_trousers", "wear_jacket", "wear_cap", "wear_beanie", "wear_bucket",
+              "wear_waistcoat", "wear_plate", "wear_coat", "wear_apron", "wear_flatcap"}
 _PART = "body"
 
 

@@ -54,4 +54,5 @@ def swatch_uv(name):
 TOP_Z = {          # cut: (hem, top of the shoulders)
     "tee": (0.83, 1.50), "tank": (0.83, 1.50), "sweat": (0.85, 1.50), "hoodie": (0.84, 1.50),
     "shirt": (0.82, 1.50), "suit": (0.78, 1.50),
+    "waistcoat": (0.82, 1.50), "plate": (0.83, 1.50), "coat": (0.60, 1.50), "apron": (0.83, 1.50),
 }
