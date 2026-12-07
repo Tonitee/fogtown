@@ -1,0 +1,526 @@
+"""The clothing cuts beyond the hero's own jacket, jeans and sneakers. Each cut
+is its own mesh object in hero.glb ("wear_<cut>"), skinned to the same rig,
+so the game shows the cuts someone wears and hides the rest
+(scripts/life/wardrobe.gd). Built by build_hero.py (build_all).
+
+Faces banded "c:<tile>" use the piece's own texture (layout in cloth.py), so
+one cut comes in many colourways. Bare skin a cut shows (arms under a tee,
+legs under shorts) uses the hero atlas, so it is always the wearer's skin.
+
+Cuts:
+  tops  tee, tank, sweat, hoodie, shirt (dress shirt), suit (suit jacket)
+  legs  shorts, trousers (suit trousers)
+  feet  runners, court (sport shoes), skate, boots, oxfords
+  head  cap, beanie, bucket
+  eyes  sunglasses, glasses
+Character faces -Y, his left is +X, z up (Blender).
+"""
+import math
+
+from mathutils import Vector
+
+from cloth import TOP_Z
+
+H = None   # the build_hero module (loft, box, part, BONE_POS, WAIST, RIBS)
+
+
+def build_all(h):
+    global H
+    H = h
+    tee()
+    tank()
+    sweat()
+    hoodie()
+    shirt()
+    suit()
+    shorts()
+    trousers()
+    shoes()
+    hats()
+    glasses()
+    H.part("body")
+
+
+# ---------------------------------------------------------------- helpers
+def _thigh_follow(zs, hem, hip_z=0.92):
+    """Weights for the hem rings: the lower edge follows each thigh a little,
+    so a long stride swings the hem instead of the leg poking through."""
+    def f(phi, ri):
+        z = zs[ri]
+        k = 0.6 * min(1.0, max(0.0, (hip_z - z) / (hip_z - hem)))
+        if k <= 0.02:
+            return None
+        sn = math.sin(phi)
+        wl = 0.5 + 0.5 * math.copysign(min(1.0, abs(sn) * 3.2), sn)
+        return {"hips": 1 - k, "thigh.L": k * wl, "thigh.R": k * (1 - wl)}
+    return f
+
+
+def _trunk_weight(z):
+    if z <= 0.95:
+        return "hips"
+    if z < 1.05:
+        return H.WAIST
+    if z < 1.15:
+        return "spine"
+    if z < 1.25:
+        return H.RIBS
+    return "chest"
+
+
+def torso(cut, rings, sides=10, band_at=None, bandfun=None, cap="c:body", zfun=None):
+    """One loft from the hem to the shoulders, skinned hips -> chest.
+    rings: (z, rx, ry[, cy]) from the hem up (outside surface). A turned hem
+    with a dark lining is added inside. band_at(z_mid) picks each band
+    (default c:body); bandfun(phi, z_lo, z_hi) can override per face."""
+    hem, top = TOP_Z[cut]
+    assert abs(rings[0][0] - hem) < 1e-6 and abs(rings[-1][0] - top) < 1e-6
+    r0 = rings[0]
+    full = [(hem + 0.045, r0[1] - 0.010, r0[2] - 0.010), (hem, r0[1] - 0.006, r0[2] - 0.006)] + list(rings)
+    zs = [r[0] for r in full]
+    lr = [((z - hem) / (top - hem), rx, ry, 0.0, r[3] if len(r) > 3 else 0.0) for r in full for z, rx, ry in [r[:3]]]
+    bands = ["c:dark", "c:dark"]
+    for a, b in zip(rings, rings[1:]):
+        bands.append(band_at((a[0] + b[0]) / 2) if band_at else "c:body")
+    weights = {i: _trunk_weight(z) for i, z in enumerate(zs) if z > 0.95}
+    bf = None
+    if bandfun:
+        def bf(phi, ri):
+            return bandfun(phi, zs[ri], zs[ri + 1]) or bands[ri]
+    H.loft("hips", (0, 0, hem), (0, 0, top), lr, sides=sides, bands=bands, cap1=cap,
+           ring_weights=weights, wfun=_thigh_follow(zs, hem), bandfun=bf, zfun=zfun)
+
+
+def _arm(side):
+    sh, el = H.BONE_POS[f"upper_arm.{side}"]
+    _, wr = H.BONE_POS[f"forearm.{side}"]
+    return sh, el, wr
+
+
+def _limb_weights(t, t_el=0.52):
+    """One loft runs shoulder -> wrist; rings near the elbow are shared by
+    both bones (and the top ring with the chest) so the arm bends in one
+    piece, like the waist does, instead of two blocks meeting at a plug."""
+    if t <= 0.001:
+        return {"chest": 0.35, "upper_arm": 0.65}
+    k = (t - (t_el - 0.09)) / 0.18           # 0 above the elbow zone, 1 below it
+    if k <= 0.0:
+        return "upper_arm"
+    if k >= 1.0:
+        return "forearm"
+    k = k * k * (3 - 2 * k)
+    return {"upper_arm": 1 - k, "forearm": k}
+
+
+def arm_loft(side, rings, bands, cap0=None):
+    """Loft along the whole arm (shoulder to just past the wrist) with
+    blended elbow weights. rings: (t, rx, ry[, cx, cy]) along that line."""
+    sh, el, wr = _arm(side)
+    end = wr + (wr - el) * 0.03
+    t_el = (el - sh).length / (end - sh).length
+    sd = f".{side}"
+    weights = {}
+    for i, r in enumerate(rings):
+        w = _limb_weights(r[0], t_el)
+        if isinstance(w, dict):
+            w = {(k + sd if k != "chest" else k): v for k, v in w.items()}
+        else:
+            w = w + sd
+        weights[i] = w
+    H.loft(f"upper_arm{sd}", sh, end, rings, sides=8, bands=bands, cap0=cap0, ring_weights=weights)
+
+
+# Bare arm, shoulder to wrist: deltoid, bicep, a narrow elbow, the forearm
+# full just below the elbow and tapering to a slim wrist.
+BARE_ARM = [
+    (0.0, 0.050, 0.054), (0.06, 0.054, 0.057), (0.20, 0.050, 0.053), (0.34, 0.046, 0.050, 0, 0.004),
+    (0.45, 0.040, 0.042), (0.52, 0.036, 0.039), (0.58, 0.038, 0.040), (0.66, 0.042, 0.043, 0, -0.003),
+    (0.80, 0.036, 0.037), (0.94, 0.029, 0.031), (1.0, 0.028, 0.030),
+]
+
+
+def bare_arm(side, upper_from=None):
+    """Skin from `upper_from` (0..1 of the whole arm; 0 = from the shoulder,
+    None = forearm only, under a long sleeve's cuff) to the wrist."""
+    start = 0.0 if upper_from is None else upper_from
+    rings = [r for r in BARE_ARM if r[0] >= start - 1e-6]
+    if rings[0][0] > start + 1e-6:
+        rings = [(start, 0.047, 0.050)] + rings
+    arm_loft(side, rings, ["skin"] * (len(rings) - 1), cap0="skin" if start == 0 else None)
+
+
+def short_sleeve(side, end=0.52, width=1.0):
+    sh, el, _ = _arm(side)
+    k = width
+    H.loft(f"upper_arm.{side}", sh, el, [
+        (0.0, 0.070 * k, 0.074 * k), (0.12, 0.080 * k, 0.083 * k), (0.35, 0.078 * k, 0.081 * k),
+        (end, 0.076 * k, 0.079 * k), (end, 0.068 * k, 0.071 * k), (end - 0.12, 0.068 * k, 0.071 * k),
+    ], sides=8, bands=["c:sleeve", "c:sleeve", "c:sleeve", "c:dark", "c:dark"], cap0="c:sleeve")
+
+
+def long_sleeve(side, cuff="rib", width=1.0, end=0.88):
+    """cuff: 'rib' (knit cuff, sweats), 'shirt' (buttoned cuff), 'suit'
+    (tailored sleeve with the shirt cuff showing past it). One loft from the
+    shoulder to the cuff, the elbow blended like the bare arm."""
+    sh, el, wr = _arm(side)
+    k = width
+    tip = wr + (wr - el) * 0.03
+    te = (el - sh).length / (tip - sh).length
+
+    def up(f):
+        return f * te
+
+    def lo(f):
+        return te + f / 1.03 * (1 - te)
+    rings = [
+        (up(0.0), 0.070 * k, 0.074 * k), (up(0.12), 0.081 * k, 0.084 * k), (up(0.35), 0.078 * k, 0.081 * k),
+        (up(0.6), 0.075 * k, 0.079 * k, 0, 0.004), (up(0.85), 0.068 * k, 0.070 * k), (te, 0.066 * k, 0.068 * k),
+        (lo(0.25), 0.069 * k, 0.072 * k, 0, -0.004),
+    ]
+    bands = ["c:sleeve"] * 6
+    if cuff == "rib":
+        rings += [(lo(0.70), 0.056, 0.058), (lo(0.74), 0.046, 0.048), (lo(end), 0.043, 0.045),
+                  (lo(end), 0.038, 0.040), (lo(end - 0.08), 0.038, 0.040)]
+        bands += ["c:sleeve", "c:sleeve", "c:rib", "c:dark", "c:dark"]
+    elif cuff == "shirt":
+        rings += [(lo(0.76), 0.052, 0.054), (lo(0.78), 0.047, 0.049), (lo(end), 0.046, 0.048),
+                  (lo(end), 0.040, 0.042), (lo(end - 0.08), 0.040, 0.042)]
+        bands += ["c:sleeve", "c:sleeve", "c:rib", "c:dark", "c:dark"]
+    else:   # suit
+        rings += [(lo(0.80), 0.057, 0.059), (lo(0.80), 0.052, 0.054), (lo(0.68), 0.052, 0.054)]
+        bands += ["c:sleeve", "c:dark", "c:dark"]
+    arm_loft(side, rings, bands, cap0="c:sleeve")
+    if cuff == "suit":
+        # the shirt's cuff, a finger's width past the jacket sleeve
+        H.loft(f"forearm.{side}", el + (wr - el) * 0.76, el + (wr - el) * 0.885,
+               [(0, 0.047, 0.049), (1, 0.046, 0.048), (1, 0.040, 0.042)], sides=8, bands=["c:x1", "c:x1"])
+    # bare wrist under the cuff
+    H.loft(f"forearm.{side}", el + (wr - el) * 0.80, wr + (wr - el) * 0.02,
+           [(0, 0.031, 0.033), (1, 0.028, 0.030)], sides=6, bands=["skin"])
+
+
+def crew_collar(band="c:rib", h=0.035, r=(0.078, 0.072)):
+    H.loft("chest", (0, 0.005, 1.465), (0, 0.005, 1.465 + h), [
+        (0.0, r[0] + 0.006, r[1] + 0.006), (1.0, r[0], r[1]), (1.0, r[0] - 0.007, r[1] - 0.007), (0.3, r[0] - 0.007, r[1] - 0.007),
+    ], sides=10, bands=[band, band, "c:dark"])
+
+
+def shirt_collar(band):
+    """Turn-down shirt collar: a stand round the neck and two points in front."""
+    H.loft("chest", (0, 0.005, 1.462), (0, 0.005, 1.535), [
+        (0.0, 0.083, 0.077), (0.55, 0.078, 0.073), (1.0, 0.076, 0.072), (1.0, 0.070, 0.066), (0.4, 0.069, 0.065),
+    ], sides=10, bands=[band, band, band, "c:dark"], phase=math.pi / 10)
+    for s in (1, -1):
+        H.box("chest", (0.026 * s, -0.073, 1.505), (0.050 * s, -0.090, 1.452),
+              [(0, 0.017, 0.004), (1, 0.012, 0.004)], [band], band, band)
+
+
+# ---------------------------------------------------------------- tops
+def tee():
+    """Crew-neck T-shirt (the team shirt is one): straight, loose cotton,
+    short sleeves to mid upper arm."""
+    H.part("wear_tee")
+    torso("tee", [
+        (0.83, 0.194, 0.134), (0.90, 0.192, 0.132), (1.0, 0.190, 0.132), (1.1, 0.192, 0.134, -0.002),
+        (1.2, 0.198, 0.139, -0.004), (1.30, 0.218, 0.146, -0.010), (1.38, 0.240, 0.138, -0.006),
+        (1.43, 0.228, 0.120), (1.468, 0.152, 0.100), (1.49, 0.100, 0.082),
+    ])
+    crew_collar(h=0.03)
+    for side in ("L", "R"):
+        short_sleeve(side)
+        bare_arm(side, upper_from=0.22)
+
+
+def tank():
+    """Tank top: ribbed cotton, scoop neck, straps over bare shoulders."""
+    H.part("wear_tank")
+
+    def straps(phi, z0, z1):
+        if z0 < 1.30:
+            return None
+        sn, front = abs(math.sin(phi)), math.cos(phi) < 0
+        if 0.40 < sn < 0.70:
+            return None                      # strap
+        if sn >= 0.70:
+            return "skin" if z0 >= 1.37 else None    # armhole
+        return "skin" if z0 >= (1.37 if front else 1.41) else None
+    torso("tank", [
+        (0.83, 0.192, 0.132), (0.90, 0.190, 0.130), (1.0, 0.188, 0.130), (1.1, 0.190, 0.132, -0.002),
+        (1.2, 0.196, 0.137, -0.004), (1.27, 0.207, 0.141, -0.008), (1.33, 0.220, 0.141, -0.009),
+        (1.37, 0.226, 0.137, -0.006), (1.41, 0.222, 0.127, -0.003), (1.44, 0.202, 0.115),
+        (1.465, 0.172, 0.104), (1.49, 0.128, 0.092), (1.52, 0.080, 0.074),
+    ], sides=16, bandfun=straps, cap="skin")   # top rings: trapezius sloping up into the neck
+    for side in ("L", "R"):
+        bare_arm(side, upper_from=0.0)
+
+
+def _sweat_rings(cut, grow=0.0):
+    hem = TOP_Z[cut][0]
+    g = grow
+    return [
+        (hem, 0.186 + g, 0.126 + g), (0.92, 0.188 + g, 0.128 + g), (0.95, 0.200 + g, 0.140 + g),
+        (1.0, 0.203 + g, 0.143 + g), (1.1, 0.205 + g, 0.145 + g, -0.002), (1.2, 0.208 + g, 0.148 + g, -0.004),
+        (1.30, 0.226 + g, 0.152 + g, -0.010), (1.38, 0.248 + g, 0.142 + g, -0.006), (1.43, 0.236 + g, 0.124 + g),
+        (1.468, 0.158 + g, 0.102 + g), (1.49, 0.104 + g, 0.084 + g),
+    ]
+
+
+def sweat():
+    """Crew-neck sweatshirt: fleece-backed, knit band at the hem that the
+    body blouses over, ribbed cuffs and collar."""
+    H.part("wear_sweat")
+    torso("sweat", _sweat_rings("sweat"), band_at=lambda z: "c:rib" if z < 0.92 else "c:body")
+    crew_collar(h=0.035)
+    for side in ("L", "R"):
+        long_sleeve(side, "rib", width=1.02)
+
+
+def hoodie():
+    """Pullover hoodie: like the sweatshirt, roomier, with the hood down on
+    the back, drawstrings and a kangaroo pocket (painted)."""
+    H.part("wear_hoodie")
+    torso("hoodie", _sweat_rings("hoodie", 0.006), band_at=lambda z: "c:rib" if z < 0.92 else "c:body")
+    # hood down: a thick roll of fabric round the neck, deepest at the back,
+    # dipping to a V where the two sides cross in front
+    H.loft("chest", (0, 0.012, 1.43), (0, 0.012, 1.545), [
+        (0.0, 0.112, 0.100), (0.45, 0.118, 0.108), (1.0, 0.098, 0.090), (1.0, 0.080, 0.074), (0.3, 0.076, 0.070),
+    ], sides=10, bands=["c:body2", "c:body2", "c:body2", "c:dark"],
+        rfun=lambda phi, ri: 1.0 + 0.30 * max(0.0, math.cos(phi)) if ri < 3 else 1.0,
+        zfun=lambda phi, ri: -0.045 * max(0.0, -math.cos(phi)) ** 2 if ri >= 1 else 0.0)
+    # the empty hood lying on the upper back
+    H.box("chest", (0, 0.168, 1.50), (0, 0.176, 1.29), [
+        (0.0, 0.085, 0.030), (0.35, 0.110, 0.034), (0.80, 0.090, 0.024), (1.0, 0.050, 0.014),
+    ], ["c:body2", "c:body2", "c:body2"], "c:body2", "c:body2")
+    # drawstrings
+    for s in (1, -1):
+        H.box("chest", (0.034 * s, -0.138, 1.462), (0.040 * s, -0.196, 1.30),
+              [(0, 0.004, 0.004), (1, 0.004, 0.004)], ["c:trim"], "c:trim", "c:trim")
+    for side in ("L", "R"):
+        long_sleeve(side, "rib", width=1.05)
+
+
+def shirt():
+    """Dress shirt: slim, long sleeves with buttoned cuffs, turn-down
+    collar, worn out with a curved shirt tail. Placket and buttons painted."""
+    H.part("wear_shirt")
+    torso("shirt", [
+        (0.82, 0.192, 0.132), (0.90, 0.188, 0.128), (1.0, 0.186, 0.128), (1.1, 0.188, 0.130, -0.002),
+        (1.2, 0.195, 0.136, -0.004), (1.30, 0.214, 0.143, -0.010), (1.38, 0.236, 0.136, -0.006),
+        (1.43, 0.224, 0.118), (1.468, 0.150, 0.098), (1.49, 0.100, 0.082),
+    ], zfun=lambda phi, ri: 0.035 * math.sin(phi) ** 2 if ri <= 2 else 0.0)
+    shirt_collar("c:body2")
+    for side in ("L", "R"):
+        long_sleeve(side, "shirt", width=0.98)
+
+
+def suit():
+    """Single-breasted suit jacket: padded shoulders, suppressed waist, hip
+    length. The shirt and tie in the V, lapels, buttons and pocket flaps are
+    painted; the shirt collar and cuffs are real."""
+    H.part("wear_suit")
+    torso("suit", [
+        (0.78, 0.206, 0.146), (0.86, 0.204, 0.144), (0.95, 0.200, 0.140), (1.05, 0.194, 0.136, -0.002),
+        (1.15, 0.198, 0.140, -0.004), (1.22, 0.208, 0.146, -0.006), (1.30, 0.228, 0.152, -0.010),
+        (1.38, 0.258, 0.144, -0.006), (1.43, 0.246, 0.126), (1.468, 0.164, 0.104), (1.49, 0.106, 0.086),
+    ])
+    # jacket collar: stands up behind the neck, folds down into the lapels in front
+    H.loft("chest", (0, 0.008, 1.44), (0, 0.008, 1.515), [
+        (0.0, 0.100, 0.092), (1.0, 0.090, 0.082), (1.0, 0.082, 0.075), (0.4, 0.080, 0.073),
+    ], sides=10, bands=["c:body2", "c:body2", "c:dark"],
+        zfun=lambda phi, ri: -0.07 * max(0.0, -math.cos(phi)) ** 1.5)
+    shirt_collar("c:x1")
+    for side in ("L", "R"):
+        long_sleeve(side, "suit", width=1.03)
+
+
+# ---------------------------------------------------------------- legs
+def _seat(band="c:body2"):
+    H.loft("hips", (0, 0, 0.78), (0, 0, 0.97), [
+        (0.0, 0.152, 0.098), (0.30, 0.174, 0.114), (1.0, 0.186, 0.128),
+    ], sides=10, bands=[band, band], cap0="c:dark")
+
+
+def _leg(side):
+    hp, kn = H.BONE_POS[f"thigh.{side}"]
+    _, an = H.BONE_POS[f"shin.{side}"]
+    return hp, kn, an
+
+
+def shorts():
+    """Knee-length shorts over bare legs, with low socks."""
+    H.part("wear_shorts")
+    _seat()
+    for side in ("L", "R"):
+        hp, kn, an = _leg(side)
+        H.loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), hp + (kn - hp) * 0.86, [
+            (0.0, 0.100, 0.104), (0.25, 0.110, 0.114, 0, 0.004), (0.6, 0.113, 0.112, 0, 0.004),
+            (1.0, 0.111, 0.109), (1.0, 0.103, 0.101), (0.85, 0.103, 0.101),
+        ], sides=8, bands=["c:body", "c:body", "c:body", "c:dark", "c:dark"])
+        # bare leg: lower thigh, knee, shin and calf
+        H.loft(f"thigh.{side}", hp + (kn - hp) * 0.6, kn, [
+            (0.0, 0.074, 0.078), (0.6, 0.064, 0.066), (1.0, 0.056, 0.058),
+        ], sides=8, bands=["skin", "skin"])
+        H.loft(f"shin.{side}", kn + Vector((0, 0, 0.05)), kn + Vector((0, 0, -0.05)), [
+            (0.0, 0.050, 0.052), (0.45, 0.058, 0.060, 0, 0.004), (1.0, 0.054, 0.056),
+        ], sides=8, bands=["skin", "skin"], cap0="skin")
+        H.loft(f"shin.{side}", kn, an + Vector((0, 0, 0.02)), [
+            (0.0, 0.054, 0.057, 0, 0.005), (0.08, 0.056, 0.059, 0, 0.007), (0.30, 0.057, 0.065, 0, -0.010),
+            (0.60, 0.047, 0.050), (0.90, 0.039, 0.041), (1.0, 0.038, 0.040),
+        ], sides=8, bands=["skin"] * 5)
+        # low sports sock above the shoe collar
+        H.loft(f"shin.{side}", an + Vector((0, 0, 0.075)), an + Vector((0, 0, -0.02)), [
+            (0.0, 0.041, 0.043), (0.12, 0.043, 0.045), (1.0, 0.043, 0.045),
+        ], sides=8, bands=["c:x1", "c:x1"], cap0="c:x1")
+
+
+def trousers():
+    """Suit trousers: straight, a little slimmer than the jeans, pressed
+    crease (painted), plain hem with a slight break over the shoe."""
+    H.part("wear_trousers")
+    _seat()
+    for side in ("L", "R"):
+        hp, kn, an = _leg(side)
+        H.loft(f"thigh.{side}", hp + Vector((0, 0, 0.02)), kn + Vector((0, 0, -0.03)), [
+            (0.0, 0.095, 0.099), (0.2, 0.101, 0.105, 0, 0.004), (0.5, 0.101, 0.100, 0, 0.004),
+            (0.8, 0.091, 0.091), (1.0, 0.087, 0.089, 0, 0.006),
+        ], sides=8, bands=["c:body"] * 4)
+        H.loft(f"shin.{side}", kn + Vector((0, 0, 0.03)), an + Vector((0, 0, -0.028)), [
+            (0.0, 0.087, 0.091, 0, 0.008), (0.08, 0.088, 0.092, 0, 0.010), (0.30, 0.084, 0.090, 0, -0.004),
+            (0.60, 0.079, 0.081), (0.93, 0.083, 0.086), (1.0, 0.085, 0.090, 0, -0.004),
+            (1.0, 0.077, 0.081), (0.84, 0.077, 0.081),
+        ], sides=8, bands=["c:body"] * 4 + ["c:dark"] * 3)
+        H.loft(f"shin.{side}", kn + Vector((0, 0, 0.06)), kn + Vector((0, 0, -0.05)), [
+            (0.0, 0.070, 0.070), (0.45, 0.089, 0.093, 0, 0.004), (1.0, 0.083, 0.087),
+        ], sides=8, bands=["c:body", "c:body"], cap0="c:body")
+
+
+# ---------------------------------------------------------------- feet
+def _shoe(side, height, rings, bands, cap1="c:dark"):
+    _, _, an = _leg(side)
+    x = an.x
+    H.box(f"foot.{side}", (x, 0, 0.0), (x, 0, height), [(z / height,) + tuple(r) for z, *r in rings],
+          bands, "c:x2", cap1)
+
+
+def shoes():
+    for side in ("L", "R"):
+        # running shoes: thick foam midsole, rubber outsole, mesh upper
+        H.part("wear_runners")
+        _shoe(side, 0.112, [
+            (0.000, 0.056, 0.146, 0, -0.052), (0.010, 0.059, 0.150, 0, -0.052), (0.036, 0.060, 0.150, 0, -0.052),
+            (0.036, 0.055, 0.144, 0, -0.050), (0.062, 0.055, 0.135, 0, -0.046), (0.088, 0.050, 0.098, 0, -0.018),
+            (0.112, 0.044, 0.072, 0, 0.004),
+        ], ["c:x2", "c:x3", "c:x3", "c:body", "c:body", "c:body"])
+        # sport shoes: low leather court trainers on a stitched cupsole
+        H.part("wear_court")
+        _shoe(side, 0.108, [
+            (0.000, 0.057, 0.146, 0, -0.052), (0.026, 0.060, 0.150, 0, -0.052),
+            (0.026, 0.056, 0.145, 0, -0.051), (0.054, 0.056, 0.136, 0, -0.047), (0.084, 0.052, 0.098, 0, -0.020),
+            (0.108, 0.047, 0.074, 0, 0.003),
+        ], ["c:x3", "c:x3", "c:body", "c:body", "c:body"])
+        # skate shoes: wide, flat vulcanised gum sole with a foxing stripe, suede
+        H.part("wear_skate")
+        _shoe(side, 0.112, [
+            (0.000, 0.062, 0.150, 0, -0.054), (0.018, 0.064, 0.153, 0, -0.054), (0.032, 0.064, 0.153, 0, -0.054),
+            (0.032, 0.061, 0.148, 0, -0.052), (0.060, 0.061, 0.141, 0, -0.048), (0.090, 0.058, 0.104, 0, -0.020),
+            (0.112, 0.055, 0.080, 0, 0.003),
+        ], ["c:x3", "c:trim", "c:trim", "c:body", "c:body", "c:body"])
+        # boots: leather lace-up work boots, lug sole, shaft on the shin
+        H.part("wear_boots")
+        _shoe(side, 0.13, [
+            (0.000, 0.060, 0.150, 0, -0.054), (0.026, 0.062, 0.153, 0, -0.054),
+            (0.026, 0.058, 0.147, 0, -0.052), (0.065, 0.058, 0.138, 0, -0.048), (0.098, 0.056, 0.104, 0, -0.024),
+            (0.130, 0.054, 0.084, 0, -0.004),
+        ], ["c:x2", "c:x2", "c:body", "c:body", "c:body"])
+        _, _, an = _leg(side)
+        H.loft(f"shin.{side}", an + Vector((0, 0, -0.01)), an + Vector((0, 0, 0.15)), [
+            (0.0, 0.058, 0.068), (0.5, 0.055, 0.062), (0.92, 0.056, 0.061), (1.0, 0.057, 0.062),
+            (1.0, 0.050, 0.055), (0.8, 0.050, 0.055),
+        ], sides=8, bands=["c:sleeve", "c:sleeve", "c:trim", "c:dark", "c:dark"])
+        # oxfords: black leather dress shoes, thin sole, sleek toe
+        H.part("wear_oxfords")
+        _shoe(side, 0.096, [
+            (0.000, 0.054, 0.150, 0, -0.056), (0.012, 0.055, 0.152, 0, -0.056),
+            (0.012, 0.052, 0.148, 0, -0.054), (0.042, 0.052, 0.140, 0, -0.050), (0.072, 0.048, 0.100, 0, -0.022),
+            (0.096, 0.044, 0.072, 0, 0.002),
+        ], ["c:x2", "c:x2", "c:body", "c:body", "c:body"])
+
+
+# ---------------------------------------------------------------- head
+def _fit_crown(z0, z1, rings, cy=0.004, margin=1.05):
+    """Grows a hat's crown rings so the hair locks (built before the clothes,
+    in the body part) stay inside it: the hat sits on the hair instead of the
+    hair poking through. Rings are (t, rx, ry) along z0 -> z1."""
+    hair = [v for v, b in zip(H.PARTS["body"][0], H.PARTS["body"][1]) if b == "head" and v.z > z0 - 0.005]
+    top = max(v.z for v in hair)
+    out = []
+    for r in rings:
+        t, rx, ry = r[:3]
+        z = z0 + t * (z1 - z0)
+        need = 0.0
+        for v in hair:
+            if v.z >= z - 0.012:
+                need = max(need, math.hypot(v.x / rx, (v.y - cy) / ry))
+        k = max(1.0, need * margin) if t < 0.999 else 1.0
+        out.append((t, rx * k, ry * k) + tuple(r[3:]))
+    return out, top
+
+
+def hats():
+    c = Vector((0, 0.004, 0))
+    # baseball cap: six-panel crown, curved peak, button on top
+    H.part("wear_cap")
+    rings, top = _fit_crown(1.695, 1.83, [
+        (0.15, 0.098, 0.116), (0.0, 0.100, 0.118), (0.0, 0.106, 0.124), (0.30, 0.106, 0.124),
+        (0.60, 0.094, 0.112), (0.85, 0.066, 0.080), (1.0, 0.022, 0.026),
+    ])
+    H.loft("head", c + Vector((0, 0, 1.695)), c + Vector((0, 0, 1.83)), rings, sides=12, bands=["c:dark", "c:dark", "c:body", "c:body", "c:body", "c:body"], cap1="c:trim")
+    front = rings[2][2] - 0.004
+    H.box("head", (0, -front, 1.702), (0, -front - 0.095, 1.686), [
+        (0.0, 0.092, 0.006), (0.55, 0.088, 0.006), (1.0, 0.066, 0.005),
+    ], ["c:body2", "c:body2"], "c:body2", "c:body2")
+    # beanie: ribbed knit, turned-up cuff
+    H.part("wear_beanie")
+    rings, _ = _fit_crown(1.685, 1.85, [
+        (0.12, 0.096, 0.114), (0.0, 0.100, 0.118), (0.0, 0.110, 0.128), (0.24, 0.110, 0.128),
+        (0.24, 0.104, 0.122), (0.45, 0.104, 0.122), (0.70, 0.090, 0.106), (0.88, 0.062, 0.074), (1.0, 0.025, 0.030),
+    ])
+    H.loft("head", c + Vector((0, 0, 1.685)), c + Vector((0, 0, 1.85)), rings, sides=12, bands=["c:dark", "c:rib", "c:rib", "c:rib", "c:body", "c:body", "c:body", "c:body"], cap1="c:body")
+    # bucket hat: soft crown, brim sloping down all round
+    H.part("wear_bucket")
+    rings, _ = _fit_crown(1.715, 1.845, [
+        (0.10, 0.100, 0.118), (0.0, 0.104, 0.122), (0.0, 0.108, 0.126), (0.70, 0.105, 0.121),
+        (0.88, 0.097, 0.113), (1.0, 0.090, 0.106),
+    ])
+    H.loft("head", c + Vector((0, 0, 1.715)), c + Vector((0, 0, 1.845)), rings, sides=12, bands=["c:dark", "c:dark", "c:body", "c:body", "c:body"], cap1="c:body")
+    bx, by = rings[2][1], rings[2][2]
+    H.loft("head", c + Vector((0, 0, 1.718)), c + Vector((0, 0, 1.678)), [
+        (0.0, bx, by), (1.0, bx + 0.058, by + 0.058), (1.0, bx + 0.054, by + 0.054), (0.0, bx - 0.004, by - 0.004),
+    ], sides=12, bands=["c:body2", "c:body2", "c:dark"])
+
+
+def glasses():
+    """Rims round each eye (eyes at x +-0.027, z 1.668), a bridge over the
+    nose and temples back to the ears."""
+    for cut, lens in (("sunglasses", True), ("glasses", False)):
+        H.part(f"wear_{cut}")
+        y = -0.113
+        for s in (1, -1):
+            x = 0.031 * s
+            hw, hh, t = 0.023, 0.015, 0.0035
+            if lens:
+                H.box("head", (x, y, 1.669 - hh), (x, y, 1.669 + hh), [(0, hw, 0.002), (1, hw + 0.002, 0.002)],
+                      ["c:x1"], "c:x1", "c:x1")
+            # rim: top bar (thicker), bottom bar, outer and inner sides
+            H.box("head", (x - hw * s * 1.05, y, 1.669 + hh - 0.001), (x + hw * s * 1.08, y, 1.669 + hh + 0.001),
+                  [(0, t, 0.004), (1, t, 0.004)], ["c:body"], "c:body", "c:body")
+            H.box("head", (x - hw * s, y, 1.669 - hh), (x + hw * s, y, 1.669 - hh),
+                  [(0, 0.0025, 0.0035), (1, 0.0025, 0.0035)], ["c:body"], "c:body", "c:body")
+            for e in (-1, 1):
+                H.box("head", (x + e * hw, y, 1.669 - hh), (x + e * hw, y, 1.669 + hh),
+                      [(0, 0.0025, 0.0035), (1, 0.0025, 0.0035)], ["c:body"], "c:body", "c:body")
+            # temple from the hinge back to the ear
+            H.box("head", (0.056 * s, y + 0.004, 1.680), (0.087 * s, 0.0, 1.674),
+                  [(0, 0.0025, 0.004), (1, 0.0025, 0.0035)], ["c:body"], "c:body", "c:body")
+        H.box("head", (-0.009, y, 1.676), (0.009, y, 1.676), [(0, 0.003, 0.003), (1, 0.003, 0.003)],
+              ["c:body"], "c:body", "c:body")

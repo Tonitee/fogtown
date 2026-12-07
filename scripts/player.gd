@@ -223,7 +223,7 @@ func _ready() -> void:
 	_visual = Node3D.new()
 	add_child(_visual)
 	_body = Humanoid.build(_visual, HERO_ATLAS)
-	Wardrobe.dress(_body.material)       # the clothes you bought (scripts/life/wardrobe.gd)
+	Wardrobe.dress(_body)       # the clothes you bought (scripts/life/wardrobe.gd)
 	_anim = _body.anim
 	# on a bike: the whole body by IK, after the arm modifiers, before hit flinches
 	_rider = BikeRider.new()
@@ -286,6 +286,11 @@ func camera() -> Camera3D:
 ## The body's material (the clothes store swaps its atlas to try things on).
 func body_material() -> ShaderMaterial:
 	return _body.material
+
+
+## The body dictionary from Humanoid.build (for Wardrobe.dress).
+func body() -> Dictionary:
+	return _body
 
 
 ## Which way he faces (yaw of the body), and turning him on the spot.
@@ -511,7 +516,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_animation()
 	_footsteps()
-	_body.material.set_shader_parameter("flash", Color(1, 0.2, 0.2, _flash))
+	Humanoid.set_flash(_body, Color(1, 0.2, 0.2, _flash))
 
 
 func _tick_timers(delta: float) -> void:

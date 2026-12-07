@@ -1,7 +1,7 @@
 class_name ClothingDisplay
 extends Node3D
-## One display in the clothes store (ClothesStore builds three): the hangers
-## of tops, the table of folded trousers or the shoe shelf. E opens a menu
+## One display in the clothes store (ClothesStore builds them): a rail of
+## hangers, a row of folded trousers, the shoe shelf, the hats on the counter. E opens a menu
 ## with only that category. Moving through the list tries the piece on: you
 ## turn to face a camera in the middle of the shop and see it on you, A / D
 ## turn you round. Buying puts it on for good; a piece you own is free to
@@ -13,9 +13,15 @@ extends Node3D
 
 const TURN_SPEED := 2.6              # rad/s while you hold A or D
 ## Try-on camera per category: [camera height, height it looks at (metres), fov].
-const FRAMING := {"top": [1.35, 1.0, 46.0], "legs": [1.1, 0.72, 46.0], "feet": [0.75, 0.42, 30.0]}
+const FRAMING := {"top": [1.35, 1.0, 46.0], "legs": [1.1, 0.72, 46.0], "feet": [0.75, 0.42, 30.0],
+	"suit": [1.3, 0.95, 54.0], "head": [1.62, 1.58, 24.0]}
 
+## Framing key (FRAMING) and, without a title, the slot whose title shows.
 var slot := "top"
+## Menu title ("" = the slot's) and the pieces on this display ([] = the
+## slot's Wardrobe.ORDER).
+var title := ""
+var list: Array = []
 var store: ClothesStore
 ## The area in front of the display where the prompt shows (store space x, z).
 var reach_min := Vector2.ZERO
@@ -38,7 +44,7 @@ func _ready() -> void:
 
 
 func items() -> Array:
-	return Wardrobe.ORDER[slot]
+	return list if not list.is_empty() else Wardrobe.ORDER[slot]
 
 
 func _in_reach(p: Node3D) -> bool:
@@ -55,7 +61,7 @@ func interact_prompt(p: Node3D) -> String:
 	player = p
 	if menu_open or not _in_reach(p):
 		return ""
-	return "E  " + Wardrobe.SLOT_TITLE[slot]
+	return "E  " + menu_title()
 
 
 func interact(p: Node3D) -> void:
@@ -73,7 +79,11 @@ func interact(p: Node3D) -> void:
 	_aim_camera()
 	store.camera.make_current()
 	# start on what you're wearing from this category
-	_sel = maxi(items().find(Wardrobe.worn[slot]), 0)
+	_sel = 0
+	for i in items().size():
+		if Wardrobe.wearing(items()[i]):
+			_sel = i
+			break
 	_preview()
 	if not TouchControls.active:
 		_mouse_was = Input.mouse_mode
@@ -86,7 +96,7 @@ func close_menu() -> void:
 		return
 	menu_open = false
 	if player:
-		Wardrobe.dress(player.body_material())       # back to what you own and wear
+		Wardrobe.dress(player.body())       # back to what you own and wear
 		player.still = false
 		if player.menu == self:
 			player.menu = null
@@ -136,7 +146,7 @@ func _aim_camera() -> void:
 
 # --- menu ------------------------------------------------------------------------
 func menu_title() -> String:
-	return Wardrobe.SLOT_TITLE[slot]
+	return title if title != "" else Wardrobe.SLOT_TITLE[slot]
 
 
 func menu_footer() -> String:
@@ -239,7 +249,7 @@ func _select(i: int) -> void:
 
 func _preview() -> void:
 	if _sel >= 0 and player:
-		Wardrobe.dress(player.body_material(), Wardrobe.outfit_with(items()[_sel]))
+		Wardrobe.dress(player.body(), Wardrobe.outfit_with(items()[_sel]))
 
 
 func _buy() -> void:
