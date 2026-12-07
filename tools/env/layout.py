@@ -418,3 +418,87 @@ CLOTHES = {
     "rug":         (80, 112, 32, 16),   # worn runner
     "steel":       (112, 112, 16, 16),
 }
+
+# Gang hideouts (hideout 1: Bar Gaivota, a harbor bar with the gang's back
+# room in the cellar). One shared atlas for shells, furniture and clutter,
+# painted by tools/env/paint_hideout.py; geometry tools/env/build_hideout.py.
+HIDEOUT_SIZE = 256
+HIDEOUT = {
+    # row 0: walls and floors
+    "ext":        (0, 0, 32, 32),      # faded ochre plaster, outside
+    "ext_base":   (32, 0, 32, 32),     # grey stone plinth, outside
+    "boards":     (64, 0, 32, 32),     # dark bar floorboards
+    "checker":    (96, 0, 32, 32),     # black and white kitchen / WC tiles
+    "concrete":   (128, 0, 32, 32),    # stained cellar concrete
+    "plaster":    (160, 0, 32, 32),    # nicotine-yellow inside plaster
+    "wainscot":   (192, 0, 32, 16),    # dark varnished panelling
+    "trim":       (192, 16, 32, 16),   # dado rail
+    "ceiling":    (224, 0, 32, 32),    # smoke-stained ceiling
+    # row 1
+    "brick":      (0, 32, 32, 32),     # old cellar brick, whitewash flaking
+    "bar_front":  (32, 32, 64, 32),    # bar counter front: panels + brass foot rail
+    "bottles":    (96, 32, 64, 32),    # back-bar shelves of bottles
+    "mirror":     (160, 32, 32, 32),   # foggy back-bar mirror
+    "door_wood":  (192, 32, 32, 64),   # old panelled door
+    "door_metal": (224, 32, 32, 64),   # grey steel back door
+    # row 2
+    "window":     (0, 64, 32, 32),     # bar window, lit amber glass and mullions
+    "shutter":    (32, 64, 32, 32),    # closed green shutters (upper floor)
+    "sign":       (64, 64, 96, 16),    # BAR GAIVOTA
+    "awning":     (64, 80, 96, 16),    # faded red-and-cream awning stripes
+    "jukebox":    (160, 64, 32, 32),
+    # row 3
+    "pinball":    (0, 96, 32, 32),
+    "slot":       (32, 96, 32, 32),    # slot machine front
+    "felt":       (64, 96, 32, 32),    # green baize
+    "crate":      (96, 96, 32, 32),    # wooden crate slats
+    "carton":     (128, 96, 32, 32),   # cardboard cartons, taped
+    "keg":        (160, 96, 32, 32),   # steel keg / gas bottle bands
+    "metal":      (192, 96, 32, 32),   # grey painted steel
+    "dark":       (224, 96, 32, 32),   # near-black (TV backs, coal shade, gaps)
+    # row 4: wall clutter
+    "poster_a":   (0, 128, 32, 32),    # football team poster
+    "poster_b":   (32, 128, 32, 32),   # beer advert, girl in a swimsuit (old ad)
+    "calendar":   (64, 128, 32, 32),
+    "pennants":   (96, 128, 64, 16),   # club pennants on a string
+    "dartboard":  (96, 144, 16, 16),
+    "clock":      (112, 144, 16, 16),
+    "citymap":    (128, 144, 32, 16),  # city map with pins
+    "tv":         (160, 128, 32, 32),  # CRT showing a football match
+    "radio":      (192, 128, 32, 16),
+    "news":       (192, 144, 32, 16),  # newspaper stack
+    "photo":      (224, 128, 32, 32),  # framed team photo
+    # row 5: kitchen, WC, soft things
+    "stove":      (0, 160, 32, 32),
+    "fridge":     (32, 160, 32, 32),
+    "sink":       (64, 160, 32, 16),
+    "steel":      (64, 176, 32, 16),
+    "porcelain":  (96, 160, 32, 32),
+    "wtile":      (128, 160, 32, 32),  # white wall tiles
+    "fabric":     (160, 160, 32, 32),  # worn red sofa fabric
+    "mattress":   (192, 160, 32, 32),  # stained ticking
+    "leather":    (224, 160, 32, 32),  # brown leather
+    # row 6: the gang's things
+    "cash":       (0, 192, 32, 32),    # bundles of notes
+    "safe":       (32, 192, 32, 32),
+    "counter_mc": (64, 192, 32, 32),   # money counting machine front
+    "gunrack":    (96, 192, 32, 32),   # pegboard behind the rack
+    "wine":       (128, 192, 32, 32),  # dusty wine rack, bottle ends
+    "boiler":     (160, 192, 32, 32),
+    "coal":       (192, 192, 32, 32),
+    "ammo":       (224, 192, 32, 32),  # olive ammo box with stencil
+    # row 7: small bits
+    "ledger":     (0, 224, 16, 16),
+    "papers":     (16, 224, 16, 16),
+    "lamp":       (32, 224, 16, 16),   # glowing shade / bulb
+    "brass":      (48, 224, 16, 16),
+    "rug":        (64, 224, 32, 32),
+    "wood":       (96, 224, 32, 32),   # table wood
+    "chrome":     (128, 224, 32, 32),
+    "fusebox":    (160, 224, 32, 32),
+    "bell":       (192, 224, 16, 16),  # red alarm bell
+    "phonebox":   (208, 224, 16, 16),  # grey telephone junction box
+    "chain":      (224, 224, 32, 32),  # chain-link (drawn on a dark cage frame)
+    "red":        (192, 240, 16, 16),
+    "cream":      (208, 240, 16, 16),
+}
