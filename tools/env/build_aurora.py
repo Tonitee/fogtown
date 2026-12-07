@@ -246,7 +246,7 @@ def build_level_g(p, dc, rp):
     # ---- inner walls
     s_bet = door("stash_bet", "wood", "x", 6, 5.0, 6.0, z, 1.6, -1, locked=True)
     wall(p, "x", 6, 0, 8, z, zc, CO(z, zc), WD(z, zc), [s_bet])
-    s_lob = door("stash_lobby", "wood", "y", 8, 5.1, 5.9, z, 1.6, -1)
+    s_lob = door("stash_lobby", "wood", "y", 8, 5.0, 6.0, z, 1.6, -1)
     wall(p, "y", 8, 5, 6, z, zc, CO(z, zc), LB(z, zc), [s_lob])
     b_lob = door("bet_lobby", "wood", "y", 8, 9.0, 10.0, z, 1.6, -1, locked=True)
     wall(p, "y", 8, 6, 12, z, zc, WD(z, zc), LB(z, zc), [b_lob])

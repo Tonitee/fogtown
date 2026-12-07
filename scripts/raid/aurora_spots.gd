@@ -88,7 +88,7 @@ const DOORS := [
 	{"name": "stash_yard", "kind": "metal", "hinge": Vector3(-8.0, 0.08, -4.0), "yaw": 0.0, "width": 1.2, "height": 2.1, "open": -1.6, "locked": true},
 	{"name": "garage_yard", "kind": "metal", "hinge": Vector3(8.6, 0.08, -4.0), "yaw": 0.0, "width": 1.1, "height": 2.1, "open": -1.6, "locked": true},
 	{"name": "stash_bet", "kind": "wood", "hinge": Vector3(-5.0, 0.08, 2.0), "yaw": 0.0, "width": 1.0, "height": 2.1, "open": -1.6, "locked": true},
-	{"name": "stash_lobby", "kind": "wood", "hinge": Vector3(-2.0, 0.08, 1.1), "yaw": -1.5708, "width": 0.8, "height": 2.1, "open": -1.6, "locked": false},
+	{"name": "stash_lobby", "kind": "wood", "hinge": Vector3(-2.0, 0.08, 1.0), "yaw": -1.5708, "width": 1.0, "height": 2.1, "open": -1.6, "locked": false},
 	{"name": "bet_lobby", "kind": "wood", "hinge": Vector3(-2.0, 0.08, 5.0), "yaw": -1.5708, "width": 1.0, "height": 2.1, "open": -1.6, "locked": true},
 	{"name": "garage_lobby", "kind": "metal", "hinge": Vector3(2.0, 0.08, 2.4), "yaw": -1.5708, "width": 1.0, "height": 2.1, "open": 1.6, "locked": false},
 	{"name": "dormA", "kind": "wood", "hinge": Vector3(-2.0, 3.38, 1.0), "yaw": -1.5708, "width": 0.9, "height": 2.1, "open": -1.6, "locked": false},
