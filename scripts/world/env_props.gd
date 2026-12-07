@@ -21,6 +21,7 @@ const KITS := {
 	"bike": [preload("res://models/env/bike.glb"), preload("res://models/env/bike_atlas.png")],
 	"clothes": [preload("res://models/env/clothes.glb"), preload("res://models/env/clothes_atlas.png")],
 	"hideout": [preload("res://models/env/hideout.glb"), preload("res://models/env/hideout_atlas.png")],
+	"aurora": [preload("res://models/env/aurora.glb"), preload("res://models/env/aurora_atlas.png")],
 }
 ## Night window masks (tools/env/make_glow.py) for the kits with windows.
 const GLOWS := {

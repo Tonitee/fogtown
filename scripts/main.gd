@@ -14,6 +14,8 @@ const PickupScript := preload("res://scripts/combat/pickup.gd")
 const RESPAWN_DELAY := 3.0
 const CONTRACTOR_SPOT := Vector3(6.1, 0.0, 8.7)
 const GAS_LOT := Vector2i(2, -1)          # city block (16 m grid) with the gas station
+const AURORA_LOTS := [Vector2i(4, 1), Vector2i(5, 1)]   # Edifício Aurora (hideout 5) stands across both
+const AURORA_AT := Vector3(68.0, 0.0, 15.0)              # its front on the avenue (z 0), courtyard behind
 
 const GROUND_SIZE := 200.0
 const TALL_TREES := ["tree_tall_a", "tree_tall_b", "tree_tall_c", "tree_tall_d"]
@@ -38,6 +40,10 @@ func _ready() -> void:
 	_add_environment()
 	_add_ground()
 	_add_buildings()
+	var aurora := EdificioAurora.new()      # hideout 5, across two downtown lots
+	aurora.position = AURORA_AT
+	aurora.rotation.y = PI
+	add_child(aurora)
 	add_child(WorldClock.new())       # before the harbor: its neighbours keep hours
 	SaveGame.apply_clock()
 	add_child(HarborDistrict.new())   # west of downtown, along the avenue
@@ -242,10 +248,11 @@ func _add_buildings() -> void:
 				continue
 			var yaw := _lot_yaw(gx, gz, pos)
 			var colour_roll := rng.randi()
-			if parent != self:
+			if parent != self or Vector2i(gx, gz) in AURORA_LOTS:
+				rng.randf()          # the pot plants' turns: keeps every later lot as it was
 				rng.randf()
-				rng.randf()
-				parent.free()
+				if parent != self:
+					parent.free()
 				continue
 			if home:
 				_home = Apartment.new()

@@ -22,6 +22,7 @@ signal taken(loot: RaidLoot)
 var hideout: Node
 var id := ""
 var kind := "cash"          # cash, brick, ammo, ledger
+var title := "THE LEDGER"   # what a ledger-kind piece of evidence is called
 var amount := 0
 var _mesh: MeshInstance3D
 var _busy := false
@@ -39,7 +40,7 @@ func label() -> String:
 			return "$%d" % amount
 		"ammo":
 			return "AMMO"
-	return "THE LEDGER"
+	return title
 
 
 func interact_prompt(player: Node3D) -> String:
@@ -108,7 +109,7 @@ func _give(player: Node3D) -> void:
 		"ledger":
 			Sfx.play(player, "pickup")
 			if player.has_method("_hud_message"):
-				player._hud_message("EVIDENCE: THE GANG'S LEDGER")
+				player._hud_message("EVIDENCE: THE GANG'S LEDGER" if title == "THE LEDGER" else "EVIDENCE: " + title)
 	if hideout:
 		hideout.noise(global_position, 1.0, player)
 	taken.emit(self)

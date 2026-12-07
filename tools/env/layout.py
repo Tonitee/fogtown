@@ -502,3 +502,92 @@ HIDEOUT = {
     "red":        (192, 240, 16, 16),
     "cream":      (208, 240, 16, 16),
 }
+
+# Hideout 5: Edifício Aurora, a 60s downtown block taken over by the gang
+# (tools/env/build_aurora.py, painted by tools/env/paint_aurora.py). Tiles
+# marked "copy" are taken as they are from the HIDEOUT atlas.
+AURORA_SIZE = 256
+AURORA = {
+    # row 0: walls and floors
+    "ext":        (0, 0, 32, 32),      # faded blue-grey pastilha mosaic, outside
+    "ext_base":   (32, 0, 32, 32),     # dark granite plinth
+    "lobby":      (64, 0, 32, 32),     # worn terrazzo, cracked
+    "boards":     (96, 0, 32, 32),     # copy
+    "checker":    (128, 0, 32, 32),    # copy
+    "concrete":   (160, 0, 32, 32),    # copy
+    "plaster":    (192, 0, 32, 32),    # copy
+    "ceiling":    (224, 0, 32, 32),    # copy
+    # row 1
+    "brick":      (0, 32, 32, 32),     # copy (courtyard walls)
+    "wtile":      (32, 32, 32, 32),    # copy
+    "carpet":     (64, 32, 32, 32),    # wine-red carpet, worn paths
+    "lino":       (96, 32, 32, 32),    # brown-green linoleum
+    "roof":       (128, 32, 32, 32),   # tar paper and gravel
+    "terrace":    (160, 32, 32, 32),   # terracotta tiles
+    "wallpaper":  (192, 32, 32, 32),   # 70s brown and orange wallpaper
+    "wainscot":   (224, 32, 32, 16),   # copy
+    "trim":       (224, 48, 32, 16),   # copy
+    # row 2
+    "window":     (0, 64, 32, 32),     # copy (lit)
+    "window_dk":  (32, 64, 32, 32),    # unlit window, curtains
+    "sign":       (64, 64, 96, 16),    # EDIFICIO AURORA
+    "sign_bet":   (64, 80, 96, 16),    # APOSTAS
+    "rolldoor":   (160, 64, 32, 32),   # garage roller shutter
+    "mailbox":    (192, 64, 32, 32),   # brass mailboxes
+    "chalk":      (224, 64, 32, 32),   # chalkboard: today's numbers
+    # row 3
+    "felt":       (0, 96, 32, 32),     # copy
+    "crate":      (32, 96, 32, 32),    # copy
+    "carton":     (64, 96, 32, 32),    # copy
+    "keg":        (96, 96, 32, 32),    # copy
+    "metal":      (128, 96, 32, 32),   # copy
+    "dark":       (160, 96, 32, 32),   # copy
+    "slot":       (192, 96, 32, 32),   # copy
+    "jukebox":    (224, 96, 32, 32),   # copy
+    # row 4: wall clutter
+    "poster_a":   (0, 128, 32, 32),    # copy
+    "poster_b":   (32, 128, 32, 32),   # copy
+    "calendar":   (64, 128, 32, 32),   # copy
+    "tv":         (96, 128, 32, 32),   # copy
+    "radio":      (128, 128, 32, 16),  # copy
+    "news":       (128, 144, 32, 16),  # copy
+    "citymap":    (160, 128, 32, 16),  # copy
+    "scanner":    (160, 144, 32, 16),  # police scanner, green LEDs
+    "photo":      (192, 128, 32, 32),  # copy
+    "art":        (224, 128, 32, 32),  # loud abstract painting (penthouse)
+    # row 5: kitchen, bath, soft things
+    "stove":      (0, 160, 32, 32),    # copy
+    "fridge":     (32, 160, 32, 32),   # copy
+    "sink":       (64, 160, 32, 16),   # copy
+    "steel":      (64, 176, 32, 16),   # copy
+    "porcelain":  (96, 160, 32, 32),   # copy
+    "fabric":     (128, 160, 32, 32),  # copy
+    "mattress":   (160, 160, 32, 32),  # copy
+    "leather":    (192, 160, 32, 32),  # copy
+    "blanket":    (224, 160, 32, 32),  # army-green blanket
+    # row 6: the gang's things, cars
+    "cash":       (0, 192, 32, 32),    # copy
+    "safe":       (32, 192, 32, 32),   # copy
+    "ammo":       (64, 192, 32, 32),   # copy
+    "water":      (96, 192, 32, 32),   # aquarium / jacuzzi water
+    "leaves":     (128, 192, 32, 32),  # potted plants
+    "tyre":       (160, 192, 32, 32),
+    "car_red":    (192, 192, 32, 32),  # stolen car body
+    "van":        (224, 192, 32, 32),  # off-white van body
+    # row 7: small bits
+    "ledger":     (0, 224, 16, 16),    # copy
+    "papers":     (16, 224, 16, 16),   # copy
+    "lamp":       (32, 224, 16, 16),   # copy
+    "brass":      (48, 224, 16, 16),   # copy
+    "bottles":    (0, 240, 32, 16),    # bottle glass (green, amber, clear)
+    "pigeon":     (32, 240, 32, 16),   # grey pigeon feathers
+    "rug":        (64, 224, 32, 32),   # copy
+    "wood":       (96, 224, 32, 32),   # copy
+    "chrome":     (128, 224, 32, 32),  # copy
+    "gold":       (160, 224, 16, 16),
+    "glass":      (176, 224, 16, 16),  # dark car / table glass
+    "red":        (160, 240, 16, 16),  # copy
+    "cream":      (176, 240, 16, 16),  # copy
+    "chain":      (192, 224, 32, 32),  # copy (cutout)
+    "fusebox":    (224, 224, 32, 32),  # copy
+}

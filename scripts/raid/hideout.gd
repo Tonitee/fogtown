@@ -119,8 +119,8 @@ func _place_loot() -> void:
 
 # --------------------------------------------------------------- building helpers
 ## Static trimesh collider for a kit part (also baked into the navmesh).
-func add_solid(part: String, mat: Material = null) -> MeshInstance3D:
-	var mi := EnvProps.add(self, "hideout", part, Vector3.ZERO, 0.0, mat if mat else EnvProps.material("hideout"))
+func add_solid(part: String, mat: Material = null, kit := "hideout") -> MeshInstance3D:
+	var mi := EnvProps.add(self, kit, part, Vector3.ZERO, 0.0, mat if mat else EnvProps.material(kit))
 	var body := StaticBody3D.new()
 	body.collision_layer = Layers.WORLD
 	var cs := CollisionShape3D.new()
@@ -181,12 +181,14 @@ func add_dog(pos: Vector3, yaw: float, handler: Node = null) -> RaidDog:
 	return d
 
 
-func add_loot(id: String, kind: String, amount: int, pos: Vector3) -> void:
+func add_loot(id: String, kind: String, amount: int, pos: Vector3, title := "") -> void:
 	if taken.has(id) or evidence.has(id):
 		return
 	var l := RaidLoot.new()
 	l.id = id
 	l.kind = kind
+	if title != "":
+		l.title = title
 	l.amount = amount
 	l.hideout = self
 	l.position = pos

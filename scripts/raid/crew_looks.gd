@@ -32,9 +32,20 @@ const LOOKS := {
 		"outfit": {"top": "waistcoat_wine", "legs": "black_trousers", "feet": "oxfords_black", "head": "no_hat", "eyes": "no_glasses"}},
 	"barman": {"title": "BARMAN", "face": "crew_f", "scale": 1.0,
 		"outfit": {"top": "shirt_white", "legs": "black_trousers", "feet": "brown_shoes", "head": "no_hat", "eyes": "no_glasses"}},
+	# civilians in the gang's places (Edifício Aurora): don't shoot them
+	"gambler": {"title": "GAMBLER (CIVILIAN)", "face": "crew_f", "scale": 1.02,
+		"outfit": {"top": "suit_navy", "legs": "trousers_navy", "feet": "brown_shoes", "head": "no_hat", "eyes": "no_glasses"}},
+	"gambler_b": {"title": "GAMBLER (CIVILIAN)", "face": "crew_c", "scale": 0.98,
+		"outfit": {"top": "shirt_blue", "legs": "grey_slacks", "feet": "oxfords_black", "head": "no_hat", "eyes": "glasses_tortoise"}},
+	"punter": {"title": "PUNTER (CIVILIAN)", "face": "crew_e", "scale": 0.98,
+		"outfit": {"top": "team_shirt", "legs": "shorts_denim", "feet": "court_white", "head": "cap_team", "eyes": "no_glasses"}},
+	"punter_b": {"title": "PUNTER (CIVILIAN)", "face": "crew_b", "scale": 1.0,
+		"outfit": {"top": "work_shirt", "legs": "blue_jeans", "feet": "black_sneakers", "head": "bucket_khaki", "eyes": "no_glasses"}},
+	"packer": {"title": "PACKER", "face": "crew_d", "scale": 0.97,
+		"outfit": {"top": "tank_grey", "legs": "trackpants_navy", "feet": "runners_grey", "head": "no_hat", "eyes": "no_glasses"}},
 }
 const ORDER := ["lookout", "soldier", "soldier_b", "gunner", "enforcer", "brute", "marksman", "handler",
-	"cook", "accountant", "dealer", "barman"]
+	"cook", "accountant", "dealer", "barman", "gambler", "gambler_b", "punter", "punter_b", "packer"]
 
 
 ## Builds the dressed body for `look` under `parent` (see Humanoid.build).
