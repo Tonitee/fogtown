@@ -389,7 +389,7 @@ func _add_old_street_trees() -> void:
 				var p := Vector3(s * 5.6, 0, along + 3.0) if axis == 0 else Vector3(along + 3.0, 0, s * 5.6)
 				# Keep the gas station's driveway clear: same random draws, but
 				# whatever would stand in front of it goes into a scratch node.
-				var into: Node3D = scratch if _blocks_gas_station(p) or not _sidewalk_free(along + 3.0) else self
+				var into: Node3D = scratch if _blocks_gas_station(p) or _blocks_aurora(p) or not _sidewalk_free(along + 3.0) else self
 				_street_tree(into, rng, p, axis, s, scratch)
 	scratch.free()
 
@@ -407,9 +407,15 @@ func _add_new_street_trees() -> void:
 			for s in [-1.0, 1.0]:
 				for axis in 2:
 					var p := Vector3(l + s * 5.6, 0, t) if axis == 0 else Vector3(t, 0, l + s * 5.6)
-					var into: Node3D = scratch if _blocks_gas_station(p) else self
+					var into: Node3D = scratch if _blocks_gas_station(p) or _blocks_aurora(p) else self
 					_street_tree(into, rng, p, axis, s, scratch)
 	scratch.free()
+
+
+## Edifício Aurora's frontage: no street tree in front of its shopfronts and
+## windows (same random draws, the tree goes to scratch).
+func _blocks_aurora(p: Vector3) -> bool:
+	return absf(p.x - AURORA_AT.x) < 11.5 and p.z > AURORA_AT.z - 11.0 and p.z < AURORA_AT.z + 10.0
 
 
 ## True when a spot this far along a street is on plain sidewalk: not in a
