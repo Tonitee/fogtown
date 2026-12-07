@@ -358,8 +358,8 @@ def build_body():
     # V-shaped upper body: chest pushed forward, broad sloping shoulders
     # the shoulders rise as a trapezius slope up the neck into the funnel
     # collar, the front dipping toward the collarbones (as wear.shoulder_rings)
-    cz = [(1.20, 0.205, 0.145, -0.004), (1.30, 0.226, 0.152, -0.010), (1.38, 0.255, 0.144, -0.006),
-          (1.43, 0.240, 0.126, 0.0), (1.462, 0.205, 0.116, 0.004), (1.492, 0.158, 0.103, 0.007), (1.52, 0.106, 0.087, 0.007)]
+    cz = [(1.20, 0.205, 0.145, -0.004), (1.30, 0.222, 0.152, -0.010), (1.38, 0.234, 0.144, -0.006),
+          (1.43, 0.212, 0.126, 0.0), (1.462, 0.182, 0.116, 0.004), (1.492, 0.146, 0.103, 0.007), (1.52, 0.106, 0.087, 0.007)]
     loft("chest", (0, 0, 1.20), (0, 0, 1.52), [((z - 1.20) / 0.32, rx, ry, 0, cy) for z, rx, ry, cy in cz],
          sides=10, bands=["jacket", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel", "jacket_panel"],
          cap1="jacket_panel", ring_weights={0: RIBS},
@@ -381,10 +381,11 @@ def build_body():
         _, hn = BONE_POS[f"hand.{side}"]
         # sleeve: slate shoulder yoke, orange piping, then charcoal
         loft(f"upper_arm.{side}", sh, el, [
-            (0.0, 0.072, 0.076), (0.12, 0.084, 0.086), (0.30, 0.080, 0.082),   # deltoid
+            (-0.23, 0.028, 0.030), (-0.175, 0.058, 0.061), (-0.095, 0.076, 0.079),   # padded cap over the deltoid
+            (0.0, 0.082, 0.085), (0.12, 0.085, 0.087), (0.30, 0.080, 0.082),
             (0.34, 0.080, 0.082), (0.55, 0.078, 0.084, 0, 0.004), (0.85, 0.068, 0.070),  # bicep
             (1.0, 0.066, 0.068),
-        ], sides=8, bands=["jacket_panel", "jacket_panel", "accent", "jacket", "jacket", "jacket"],
+        ], sides=8, bands=["jacket_panel"] * 5 + ["accent", "jacket", "jacket", "jacket"],
            cap0="jacket_panel")
         loft(f"forearm.{side}", el + (el - wr) * 0.06, wr, [
             (0.0, 0.068, 0.070), (0.25, 0.073, 0.076, 0, -0.004), (0.80, 0.058, 0.060),
