@@ -4,7 +4,8 @@ extends Node3D
 ## an ammo can, the gang's ledger. E picks it up by hand with the pick-up
 ## clip that fits its height (floor, table) and the thing goes into the
 ## left hand, so a drawn gun stays in the right one.
-## Loot is one-time: the hideout remembers what was taken (save).
+## The hideout remembers what was taken (save) and restocks it when the
+## gang retakes the place (evidence such as the ledger only once).
 
 const REACH := 1.5
 ## Where the left hand gets to in each clip (character space: x left,
