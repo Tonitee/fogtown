@@ -5,7 +5,7 @@ models/env/clothes.glb.
 
 The interior fits inside the ground floor of the "tenement_deli" building
 shell (same origin, shop front facing -Y in Blender = +Z in Godot), but uses
-the whole width: x -4.8..4.8, y -4.8..0.8, 3.7 m high. Oak floor with a
+the whole ground floor: x -4.8..4.8, y -4.8..4.8, 3.7 m high. Oak floor with a
 runner from the door, green panelling under plaster, a walnut counter with a
 brass register in front of shelves of folded stock, a tall mirror, a
 curtained fitting room in the back right corner, and three displays:
@@ -14,7 +14,7 @@ curtained fitting room in the back right corner, and three displays:
   PANTS  a walnut table, centre right, five folded stacks on it
   SHOES  a shelf unit on the right wall (x 4.8), three pairs on its middle shelf
 
-plus two mannequin plinths (window and front right) and a sign board that
+plus three mannequin plinths (window, front right, middle left) and a sign board that
 covers the shell's own sign. scripts/world/clothes_store.gd places the
 garments on the spots listed in SPOTS below and dresses the mannequins.
 
@@ -48,7 +48,7 @@ from meshkit import Part, ring, reset_scene, atlas_material, export  # noqa: E40
 import palette  # noqa: E402
 
 X0, X1 = -4.8, 4.8         # room extent (inner wall faces)
-Y0, Y1 = -4.8, 0.8
+Y0, Y1 = -4.8, 4.8
 CEIL = 3.7
 FLOOR_Z = 0.02
 DOOR = (-0.75, 0.75, 2.3)          # doorway in the front wall (x0, x1, top)
@@ -59,26 +59,26 @@ SIDES4 = ("-y", "+y", "+x", "-x")
 # Display spots (Blender coords). Keep in step with scripts/world/clothes_store.gd.
 HOOK_X, HOOK_Z = -4.62, 1.98
 HOOK_YS = (-3.1, -2.4, -1.7, -1.0, -0.3)
-TABLE = (1.0, -2.95, 3.0, -1.85, 0.78)            # x0, y0, x1, y1, top
+TABLE = (1.0, 0.25, 3.0, 1.35, 0.78)              # x0, y0, x1, y1, top
 STACK_XS = (1.25, 1.625, 2.0, 2.375, 2.75)
-STACK_Y = -2.65                                    # legacy PANTS row; SHORTS row at -2.15
-STACK_Y2 = -2.15
+STACK_Y = 0.55                                     # legacy PANTS row; SHORTS row behind it
+STACK_Y2 = 1.05
 SHELF = (4.38, -2.5, 4.8, -0.5)                    # x0, y0, x1, y1
 SHELF_ZS = (0.12, 0.55, 1.0, 1.45, 1.9)
 SHOE_YS = (-2.05, -1.5, -0.95)
 SHOE_Z = 1.0
-PLINTHS = ((-3.3, -4.05), (3.75, -3.75))
-FITTING = (3.7, -0.3)                              # curtain front: x from here to X1, at y
+PLINTHS = ((-3.3, -4.05), (3.75, -3.75), (-3.0, 2.2))
+FITTING = (3.7, 3.7)                              # curtain front: x from here to X1, at y
 # Freestanding double rail (T-SHIRTS on its +x side, SWEATS & HOODIES on -x)
 GONDOLA_X = -1.75
-GONDOLA_YS = (-1.0, -1.56, -2.12, -2.68, -3.24)
+GONDOLA_YS = (0.6, 0.04, -0.52, -1.08, -1.64)
 GONDOLA_ARM = 0.30
 # Wall rail on the back wall left of the stock shelves (SUITS & SHIRTS)
 BACK_XS = (-4.0, -3.35, -2.7, -2.05)
 BACK_ARM = 0.30
 # Hat stands and glasses on the counter (HATS & GLASSES)
 HAT_XS = (-1.22, -0.87, -0.52, -0.17)
-HAT_Y = -0.05
+HAT_Y = 3.95
 HAT_FORM_Z = 1.20                                  # widest ring of the head form
 
 
@@ -112,11 +112,11 @@ def layered_wall(p, a, b, segs):
 
 
 def build_room(p):
-    grid(p, X0, X1, Y0, Y1, FLOOR_Z, 6, 4, "floor")
-    grid(p, X0, X1, Y0, Y1, CEIL, 6, 4, "ceiling", down=True)
-    layered_wall(p, (X0, Y1, 0), (X0, Y0, 0), 4)            # left
+    grid(p, X0, X1, Y0, Y1, FLOOR_Z, 6, 6, "floor")
+    grid(p, X0, X1, Y0, Y1, CEIL, 6, 6, "ceiling", down=True)
+    layered_wall(p, (X0, Y1, 0), (X0, Y0, 0), 7)            # left
     layered_wall(p, (X1, Y1, 0), (X0, Y1, 0), 7)            # back
-    layered_wall(p, (X1, Y0, 0), (X1, Y1, 0), 4)            # right
+    layered_wall(p, (X1, Y0, 0), (X1, Y1, 0), 7)            # right
     dx0, dx1, dtop = DOOR
     wx0, wx1, wz0, wz1 = WINDOW
     fy = Y0
@@ -132,9 +132,13 @@ def build_room(p):
     # window sill and display platform behind the glass
     p.box((wx0, fy, 0), (wx1, fy + 0.5, 0.3), {"-y": "wood", "+y": "wood", "+x": "wood", "-x": "wood", "+z": "wood"})
     # runner from the door to the counter
-    z = FLOOR_Z + 0.006
-    p.quad(Vector((-0.6, Y0 + 0.1, z)), Vector((0.6, Y0 + 0.1, z)),
-           Vector((0.6, -0.55, z)), Vector((-0.6, -0.55, z)), "rug")
+    z = FLOOR_Z + 0.015
+    # in 1 m pieces (one long quad wobbles under the vertex snap), one rug tile stretched over them
+    ra, rb, n = Y0 + 0.1, 3.35, 8
+    for j in range(n):
+        ya, yb = ra + (rb - ra) * j / n, ra + (rb - ra) * (j + 1) / n
+        p.quad(Vector((-0.6, ya, z)), Vector((0.6, ya, z)), Vector((0.6, yb, z)), Vector((-0.6, yb, z)), "rug",
+               sub=(0, j / n, 1, (j + 1) / n))
 
 
 def build_tops(p):
@@ -249,10 +253,11 @@ def build_shoe_shelf(p):
 
 
 def build_counter(p):
-    p.box((-1.4, -0.35, 0), (1.4, 0.25, 0.95),
+    cy = Y1 - 0.85                                   # middle of the counter
+    p.box((-1.4, cy - 0.3, 0), (1.4, cy + 0.3, 0.95),
           {"-y": "counter", "+z": "counter_top", "+x": "wood", "-x": "wood"})
-    p.box((0.45, -0.25, 0.95), (1.0, 0.15, 1.2), {"-y": "register", "+z": "wood", "+x": "wood", "-x": "wood"})
-    p.box((0.5, -0.2, 1.2), (0.95, 0.1, 1.34), {"-y": "register", "+z": "wood", "+x": "wood", "-x": "wood"})
+    p.box((0.45, cy - 0.2, 0.95), (1.0, cy + 0.2, 1.2), {"-y": "register", "+z": "wood", "+x": "wood", "-x": "wood"})
+    p.box((0.5, cy - 0.15, 1.2), (0.95, cy + 0.15, 1.34), {"-y": "register", "+z": "wood", "+x": "wood", "-x": "wood"})
     # stock shelves on the back wall behind the counter
     p.quad(Vector((-1.6, Y1 - 0.02, 1.15)), Vector((1.6, Y1 - 0.02, 1.15)),
            Vector((1.6, Y1 - 0.02, 2.75)), Vector((-1.6, Y1 - 0.02, 2.75)), "stock")
@@ -266,6 +271,9 @@ def build_mirror_and_fitting(p):
     # tall mirror on the back wall, walnut frame painted in the tile
     p.quad(Vector((2.2, Y1 - 0.03, 0.15)), Vector((3.3, Y1 - 0.03, 0.15)),
            Vector((3.3, Y1 - 0.03, 2.35)), Vector((2.2, Y1 - 0.03, 2.35)), "mirror")
+    # a pouf in front of the mirror
+    p.loft([ring((2.75, 2.9, 0.0), 0.24, 0.24, 8), ring((2.75, 2.9, 0.42), 0.24, 0.24, 8)],
+           "pouf", cap_top="pouf")
     fx, fy = FITTING
     # partition wall on its left, curtain across the front on a brass rail
     p.box((fx - 0.08, fy, 0), (fx, Y1, 2.4), {"-x": "wall", "+x": "wall", "-y": "wood", "+z": "wood"})
@@ -289,7 +297,7 @@ def build_plinths(p):
 
 
 def build_lamps(p):
-    for lx, ly in ((-2.6, -1.7), (0.0, -2.6), (2.0, -2.4), (0.0, -0.3)):
+    for lx, ly in ((-2.9, -2.4), (0.0, -2.9), (2.3, -2.4), (-2.6, 1.2), (0.0, 0.6), (2.0, 0.8), (0.0, 3.0), (-2.9, 3.4)):
         p.box((lx - 0.01, ly - 0.01, CEIL - 0.7), (lx + 0.01, ly + 0.01, CEIL), {s: "chrome" for s in SIDES4})
         p.loft([ring((lx, ly, CEIL - 0.95), 0.26, 0.26, 8), ring((lx, ly, CEIL - 0.7), 0.1, 0.1, 8)],
                "lamp", cap_bottom="lamp")
