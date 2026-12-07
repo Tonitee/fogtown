@@ -438,17 +438,22 @@ def build_arms_body():
             mid = (wa + wb) / 2
             box("forearm.L", mid + Vector((0.034, 0, 0)), mid + Vector((0.046, 0, 0)),
                 [(0, 0.014, 0.014), (1, 0.013, 0.013)], ["watch_band"], None, "watch_face")
-        # big blocky hand: palm, then fingers curled in toward the leg, and a thumb
-        pe = wr + Vector((0, -0.004, -0.065))
+        # hand: a slim palm facing the thigh, four fingers in two joints each,
+        # relaxed and curling in toward the palm, and a thumb in front
+        pe = wr + Vector((0, -0.004, -0.082))
         box(f"hand.{side}", wr + Vector((0, 0, 0.01)), pe, [
-            (0.0, 0.024, 0.046), (1.0, 0.029, 0.055),
-        ], ["skin"], None, None)
-        box(f"hand.{side}", pe, hn + Vector((-0.014 * s, -0.014, 0.006)), [
-            (0.0, 0.026, 0.054), (1.0, 0.019, 0.045),
-        ], ["skin"], "skin", "skin_shadow")
-        tb = wr + Vector((-0.014 * s, -0.036, -0.018))
-        loft(f"hand.{side}", tb, tb + Vector((-0.012 * s, -0.014, -0.052)),
-             [(0, 0.015, 0.015), (1, 0.011, 0.011)], sides=4, bands=["skin"], cap1="skin_shadow")
+            (0.0, 0.017, 0.038), (0.55, 0.019, 0.044), (1.0, 0.017, 0.043),
+        ], ["skin", "skin"], None, "skin_shadow")
+        for fy, l1, l2 in ((-0.029, 0.040, 0.032), (-0.010, 0.044, 0.035), (0.009, 0.041, 0.032), (0.027, 0.032, 0.026)):
+            f0 = pe + Vector((0, fy, 0.004))
+            f1 = f0 + Vector((-0.005 * s, -0.002, -l1))
+            f2 = f1 + Vector((-0.020 * s, -0.003, -l2 * 0.85))
+            box(f"hand.{side}", f0, f1, [(0, 0.0085, 0.0085), (1, 0.0080, 0.0080)], ["skin"], None, None)
+            box(f"hand.{side}", f1 + (f0 - f1).normalized() * 0.006, f2, [(0, 0.0080, 0.0080), (1, 0.0068, 0.0070)],
+                ["skin"], None, "skin_shadow")
+        tb = wr + Vector((-0.012 * s, -0.034, -0.020))
+        loft(f"hand.{side}", tb, tb + Vector((-0.012 * s, -0.016, -0.050)),
+             [(0, 0.013, 0.013), (1, 0.009, 0.009)], sides=4, bands=["skin"], cap1="skin_shadow")
 
 
 def make_mesh(atlas_path=None, char="hero", cloth_path=None):

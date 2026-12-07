@@ -97,24 +97,56 @@ def _arm(side):
     return sh, el, wr
 
 
-def bare_arm(side, upper_from=None):
-    """Skin from `upper_from` (0..1 down the upper arm; None = none) to the
-    wrist, with an elbow plug. The hand and watch are on the body."""
+def _limb_weights(t, t_el=0.52):
+    """One loft runs shoulder -> wrist; rings near the elbow are shared by
+    both bones (and the top ring with the chest) so the arm bends in one
+    piece, like the waist does, instead of two blocks meeting at a plug."""
+    if t <= 0.001:
+        return {"chest": 0.35, "upper_arm": 0.65}
+    k = (t - (t_el - 0.09)) / 0.18           # 0 above the elbow zone, 1 below it
+    if k <= 0.0:
+        return "upper_arm"
+    if k >= 1.0:
+        return "forearm"
+    k = k * k * (3 - 2 * k)
+    return {"upper_arm": 1 - k, "forearm": k}
+
+
+def arm_loft(side, rings, bands, cap0=None):
+    """Loft along the whole arm (shoulder to just past the wrist) with
+    blended elbow weights. rings: (t, rx, ry[, cx, cy]) along that line."""
     sh, el, wr = _arm(side)
-    if upper_from is not None:
-        rings = [(0.0, 0.054, 0.058), (0.12, 0.058, 0.061), (0.35, 0.053, 0.056), (0.6, 0.049, 0.053, 0, 0.004),
-                 (0.85, 0.044, 0.046), (1.0, 0.042, 0.044)]
-        if upper_from > 0:
-            rings = [(upper_from, 0.052, 0.055)] + [r for r in rings if r[0] > upper_from + 0.02]
-        H.loft(f"upper_arm.{side}", sh, el, rings, sides=8, bands=["skin"] * (len(rings) - 1),
-               cap0="skin" if upper_from == 0 else None)
-    H.loft(f"forearm.{side}", el + (el - wr) * 0.04, wr + (wr - el) * 0.02, [
-        (0.0, 0.042, 0.044), (0.25, 0.045, 0.047, 0, -0.003), (0.75, 0.034, 0.036), (1.0, 0.030, 0.032),
-    ], sides=8, bands=["skin"] * 3)
-    dn = (wr - el).normalized()
-    H.loft(f"forearm.{side}", el - dn * 0.05, el + dn * 0.05, [
-        (0.0, 0.037, 0.039), (0.45, 0.043, 0.045), (1.0, 0.042, 0.044),
-    ], sides=8, bands=["skin", "skin"], cap0="skin")
+    end = wr + (wr - el) * 0.03
+    t_el = (el - sh).length / (end - sh).length
+    sd = f".{side}"
+    weights = {}
+    for i, r in enumerate(rings):
+        w = _limb_weights(r[0], t_el)
+        if isinstance(w, dict):
+            w = {(k + sd if k != "chest" else k): v for k, v in w.items()}
+        else:
+            w = w + sd
+        weights[i] = w
+    H.loft(f"upper_arm{sd}", sh, end, rings, sides=8, bands=bands, cap0=cap0, ring_weights=weights)
+
+
+# Bare arm, shoulder to wrist: deltoid, bicep, a narrow elbow, the forearm
+# full just below the elbow and tapering to a slim wrist.
+BARE_ARM = [
+    (0.0, 0.050, 0.054), (0.06, 0.054, 0.057), (0.20, 0.050, 0.053), (0.34, 0.046, 0.050, 0, 0.004),
+    (0.45, 0.040, 0.042), (0.52, 0.036, 0.039), (0.58, 0.038, 0.040), (0.66, 0.042, 0.043, 0, -0.003),
+    (0.80, 0.036, 0.037), (0.94, 0.029, 0.031), (1.0, 0.028, 0.030),
+]
+
+
+def bare_arm(side, upper_from=None):
+    """Skin from `upper_from` (0..1 of the whole arm; 0 = from the shoulder,
+    None = forearm only, under a long sleeve's cuff) to the wrist."""
+    start = 0.0 if upper_from is None else upper_from
+    rings = [r for r in BARE_ARM if r[0] >= start - 1e-6]
+    if rings[0][0] > start + 1e-6:
+        rings = [(start, 0.047, 0.050)] + rings
+    arm_loft(side, rings, ["skin"] * (len(rings) - 1), cap0="skin" if start == 0 else None)
 
 
 def short_sleeve(side, end=0.52, width=1.0):
@@ -128,38 +160,43 @@ def short_sleeve(side, end=0.52, width=1.0):
 
 def long_sleeve(side, cuff="rib", width=1.0, end=0.88):
     """cuff: 'rib' (knit cuff, sweats), 'shirt' (buttoned cuff), 'suit'
-    (tailored sleeve with the shirt cuff showing past it)."""
+    (tailored sleeve with the shirt cuff showing past it). One loft from the
+    shoulder to the cuff, the elbow blended like the bare arm."""
     sh, el, wr = _arm(side)
     k = width
-    H.loft(f"upper_arm.{side}", sh, el, [
-        (0.0, 0.070 * k, 0.074 * k), (0.12, 0.081 * k, 0.084 * k), (0.35, 0.078 * k, 0.081 * k),
-        (0.6, 0.075 * k, 0.079 * k, 0, 0.004), (0.85, 0.067 * k, 0.069 * k), (1.0, 0.065 * k, 0.067 * k),
-    ], sides=8, bands=["c:sleeve"] * 5, cap0="c:sleeve")
-    p0 = el + (el - wr) * 0.06
+    tip = wr + (wr - el) * 0.03
+    te = (el - sh).length / (tip - sh).length
+
+    def up(f):
+        return f * te
+
+    def lo(f):
+        return te + f / 1.03 * (1 - te)
+    rings = [
+        (up(0.0), 0.070 * k, 0.074 * k), (up(0.12), 0.081 * k, 0.084 * k), (up(0.35), 0.078 * k, 0.081 * k),
+        (up(0.6), 0.075 * k, 0.079 * k, 0, 0.004), (up(0.85), 0.068 * k, 0.070 * k), (te, 0.066 * k, 0.068 * k),
+        (lo(0.25), 0.069 * k, 0.072 * k, 0, -0.004),
+    ]
+    bands = ["c:sleeve"] * 6
     if cuff == "rib":
-        rings = [(0.0, 0.066 * k, 0.068 * k), (0.25, 0.069 * k, 0.072 * k, 0, -0.004), (0.70, 0.056, 0.058),
-                 (0.74, 0.046, 0.048), (end, 0.043, 0.045), (end, 0.038, 0.040), (end - 0.08, 0.038, 0.040)]
-        bands = ["c:sleeve", "c:sleeve", "c:sleeve", "c:rib", "c:dark", "c:dark"]
+        rings += [(lo(0.70), 0.056, 0.058), (lo(0.74), 0.046, 0.048), (lo(end), 0.043, 0.045),
+                  (lo(end), 0.038, 0.040), (lo(end - 0.08), 0.038, 0.040)]
+        bands += ["c:sleeve", "c:sleeve", "c:rib", "c:dark", "c:dark"]
     elif cuff == "shirt":
-        rings = [(0.0, 0.064 * k, 0.066 * k), (0.25, 0.066 * k, 0.069 * k, 0, -0.004), (0.76, 0.052, 0.054),
-                 (0.78, 0.047, 0.049), (end, 0.046, 0.048), (end, 0.040, 0.042), (end - 0.08, 0.040, 0.042)]
-        bands = ["c:sleeve", "c:sleeve", "c:sleeve", "c:rib", "c:dark", "c:dark"]
+        rings += [(lo(0.76), 0.052, 0.054), (lo(0.78), 0.047, 0.049), (lo(end), 0.046, 0.048),
+                  (lo(end), 0.040, 0.042), (lo(end - 0.08), 0.040, 0.042)]
+        bands += ["c:sleeve", "c:sleeve", "c:rib", "c:dark", "c:dark"]
     else:   # suit
-        rings = [(0.0, 0.067 * k, 0.069 * k), (0.25, 0.069 * k, 0.072 * k, 0, -0.004), (0.80, 0.057, 0.059),
-                 (0.80, 0.052, 0.054), (0.68, 0.052, 0.054)]
-        bands = ["c:sleeve", "c:sleeve", "c:dark", "c:dark"]
-    H.loft(f"forearm.{side}", p0, wr, rings, sides=8, bands=bands)
+        rings += [(lo(0.80), 0.057, 0.059), (lo(0.80), 0.052, 0.054), (lo(0.68), 0.052, 0.054)]
+        bands += ["c:sleeve", "c:dark", "c:dark"]
+    arm_loft(side, rings, bands, cap0="c:sleeve")
     if cuff == "suit":
         # the shirt's cuff, a finger's width past the jacket sleeve
         H.loft(f"forearm.{side}", el + (wr - el) * 0.76, el + (wr - el) * 0.885,
                [(0, 0.047, 0.049), (1, 0.046, 0.048), (1, 0.040, 0.042)], sides=8, bands=["c:x1", "c:x1"])
-    dn = (wr - el).normalized()
-    H.loft(f"forearm.{side}", el - dn * 0.055, el + dn * 0.05, [
-        (0.0, 0.052 * k, 0.054 * k), (0.45, 0.066 * k, 0.068 * k), (1.0, 0.064 * k, 0.066 * k),
-    ], sides=8, bands=["c:sleeve", "c:sleeve"], cap0="c:sleeve")
     # bare wrist under the cuff
     H.loft(f"forearm.{side}", el + (wr - el) * 0.80, wr + (wr - el) * 0.02,
-           [(0, 0.033, 0.035), (1, 0.030, 0.032)], sides=6, bands=["skin"])
+           [(0, 0.031, 0.033), (1, 0.028, 0.030)], sides=6, bands=["skin"])
 
 
 def crew_collar(band="c:rib", h=0.035, r=(0.074, 0.068)):
@@ -191,7 +228,7 @@ def tee():
     crew_collar(h=0.03)
     for side in ("L", "R"):
         short_sleeve(side)
-        bare_arm(side, upper_from=0.40)
+        bare_arm(side, upper_from=0.22)
 
 
 def tank():
