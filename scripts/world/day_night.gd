@@ -37,6 +37,8 @@ const BLACKOUT_DIM := 0.8
 
 ## How dark it is right now (0 day .. 1 night), the same value as night_glow.
 static var night := 0.0
+## The player is indoors: no sun/moon shadow pass (player.gd sets it).
+static var indoors := false
 
 var env: Environment
 var sun: DirectionalLight3D
@@ -80,6 +82,7 @@ func apply(h: float) -> void:
 	sun.rotation_degrees = Vector3(-maxf(elev, SHADOW_MIN_ELEVATION), yaw, 0.0)
 	sun.light_color = k[1]
 	sun.light_energy = k[2] * smoothstep(0.0, 7.0, elev)
+	sun.shadow_enabled = not indoors
 	env.ambient_light_color = k[3]
 	env.ambient_light_energy = k[4] * (1.0 - BLACKOUT_DIM * Hideout.blackout)
 	env.fog_light_color = k[5]

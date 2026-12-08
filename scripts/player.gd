@@ -92,6 +92,8 @@ const CAM_FOV := Vector2(62.0, 42.0)
 const CAM_INDOOR_DISTANCE := 2.0
 const CAM_INDOOR_SHOULDER := 0.42
 const CAM_INDOOR_EASE := 0.7
+const OUTDOOR_FAR := 120.0      # m the camera draws outside
+const INDOOR_FAR := 30.0        # m indoors (the fog has hidden most by then)
 
 const HERO_ATLAS := preload("res://models/hero/hero_atlas.png")
 
@@ -294,7 +296,7 @@ func _ready() -> void:
 	_cam = Camera3D.new()
 	_cam.doppler_tracking = Camera3D.DOPPLER_TRACKING_PHYSICS_STEP
 	_cam.fov = CAM_FOV.x
-	_cam.far = 120
+	_cam.far = OUTDOOR_FAR
 	_spring.add_child(_cam)
 	_cam.make_current()
 
@@ -623,6 +625,12 @@ func _update_camera(delta: float) -> void:
 	_cam_h = lerpf(_cam_h, CAM_HEIGHT.y if crouching else CAM_HEIGHT.x, minf(1.0, delta * 10.0))
 	_pivot.global_position = global_position + Vector3(0, _cam_h, 0)
 	_cam_in = move_toward(_cam_in, 1.0 if Footsteps.indoors(global_position) else 0.0, delta / CAM_INDOOR_EASE)
+	# Indoors the walls hide the city: stop drawing it past the fog and drop
+	# the sun/moon shadow pass (it re-draws every roof around). About a third
+	# of the draw calls in Bar Gaivota.
+	var inside := _cam_in > 0.5 and vehicle == null
+	_cam.far = INDOOR_FAR if inside else OUTDOOR_FAR
+	DayNight.indoors = inside
 	var n := _cam_in * _cam_in * (3.0 - 2.0 * _cam_in)
 	var far := lerpf(CAM_DISTANCE.x, CAM_INDOOR_DISTANCE, n)
 	var side := lerpf(CAM_SHOULDER.x, CAM_INDOOR_SHOULDER, n)
