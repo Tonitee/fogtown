@@ -522,6 +522,7 @@ func _physics_process(delta: float) -> void:
 
 	var was_at := global_position
 	move_and_slide()
+	_unstuck_tick(delta, dir * speed, global_position - was_at)
 	_drag_tick(delta)
 	_post_move(delta)
 	_track_moves(global_position - was_at, running)
@@ -1487,6 +1488,7 @@ func respawn() -> void:
 func teleport(pos: Vector3, yaw: float) -> void:
 	velocity = Vector3.ZERO
 	global_position = pos
+	_safe_spots.clear()
 	_visual.rotation.y = yaw
 	_pivot.rotation.y = yaw
 	_pivot.global_position = pos + Vector3(0, _cam_h, 0)
@@ -2164,16 +2166,144 @@ func _end_raid_action() -> void:
 	_action_slot = -1
 
 
-## Room for the body at `at` (nothing solid in the way).
+## Room for the body at `at` (nothing solid in the way). Same size as the
+## real collision capsule: a smaller probe let actions snap him half into a
+## stool or a pinball machine, and then he couldn't get out.
 func _clear_at(at: Vector3) -> bool:
+	return _fits_at(at)
+
+
+## Would the standing body fit at `pos` (feet)? `lift` raises the test a
+## little so the floor itself and small steps don't count.
+func _fits_at(pos: Vector3, lift := 0.06) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.28
-	cap.height = 1.5
+	cap.radius = (_shape.shape as CapsuleShape3D).radius - 0.03
+	cap.height = (_shape.shape as CapsuleShape3D).height - 0.08
 	q.shape = cap
-	q.transform = Transform3D(Basis(), at + Vector3(0, 0.95, 0))
+	q.transform = Transform3D(Basis(), pos + Vector3(0, cap.height * 0.5 + lift, 0))
 	q.collision_mask = Layers.WORLD
+	q.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+# --- never stuck --------------------------------------------------------------------
+## A safety net under every building, prop and scripted move: if he ends up
+## inside something solid, or boxed in so no direction gets him anywhere, he
+## is put back on the nearest free floor (or where he last stood safely).
+const SAFE_EVERY := 0.35          # s between remembered safe spots
+const EMBED_TIME := 0.25          # s inside geometry before we step in
+const BOXED_TIME := 1.0           # s pushing a stick and going nowhere, boxed in
+const FALL_LIMIT := 4.0           # s falling with no floor (through the world)
+var _safe_spots: Array[Vector3] = []
+var _safe_t := 0.0
+var _embed_t := 0.0
+var _boxed_t := 0.0
+var _fall_t := 0.0
+var unstuck_count := 0            # how often the net caught him (tests read it)
+
+
+func _unstuck_tick(delta: float, wanted: Vector3, moved: Vector3) -> void:
+	if dead or vehicle or bike or _transition or dragging:
+		_embed_t = 0.0
+		_boxed_t = 0.0
+		_fall_t = 0.0
+		return
+	var inside := not _fits_at(global_position)
+	_safe_t -= delta
+	if is_on_floor() and not inside and _safe_t <= 0.0:
+		_safe_t = SAFE_EVERY
+		if _safe_spots.is_empty() or _safe_spots[-1].distance_to(global_position) > 0.4:
+			_safe_spots.append(global_position)
+			if _safe_spots.size() > 12:
+				_safe_spots.pop_front()
+	_embed_t = _embed_t + delta if inside else 0.0
+	var trying := Vector2(wanted.x, wanted.z).length() > 0.5
+	var going := Vector2(moved.x, moved.z).length() / maxf(delta, 0.001)
+	if trying and going < 0.05:
+		_boxed_t += delta
+		if _boxed_t >= BOXED_TIME and not _boxed_in():
+			_boxed_t = 0.0                  # just a wall ahead, he can turn away
+	else:
+		_boxed_t = maxf(_boxed_t - delta * 2.0, 0.0)
+	_fall_t = _fall_t + delta if not is_on_floor() and velocity.y < -1.0 else 0.0
+	if _embed_t > EMBED_TIME or _boxed_t >= BOXED_TIME or _fall_t > FALL_LIMIT or global_position.y < -80.0:
+		_free_body()
+
+
+## No way out: every direction is blocked within a short step.
+func _boxed_in() -> bool:
+	var col := KinematicCollision3D.new()
+	for i in 8:
+		var a := TAU * i / 8.0
+		var step := Vector3(sin(a), 0.0, cos(a)) * 0.3
+		var from := global_transform.translated(Vector3(0, 0.05, 0))
+		if not test_move(from, step, col, 0.001) or col.get_travel().length() > 0.12:
+			return false
+		if absf(col.get_normal().y) > 0.7:
+			return false             # brushing a ceiling or floor: he slides along it
+	return true
+
+
+## Put him on the nearest free floor he could have walked to, else back where
+## he last stood safely, else where the game started.
+func _free_body() -> void:
+	var fell := _fall_t > FALL_LIMIT
+	_embed_t = 0.0
+	_boxed_t = 0.0
+	_fall_t = 0.0
+	var space := get_world_3d().direct_space_state
+	var here := global_position
+	var best := Vector3.INF
+	if not fell and here.y > -80.0:
+		for r: float in [0.25, 0.45, 0.7, 1.0, 1.4, 1.9]:
+			for i in 16:
+				var a := TAU * i / 16.0
+				var c := here + Vector3(sin(a), 0.0, cos(a)) * r
+				var floor_at := _floor_below(c + Vector3(0, 0.9, 0), 1.6)
+				if floor_at == Vector3.INF or not _fits_at(floor_at):
+					continue
+				# never through a wall: he must see the spot from where he is
+				var see := PhysicsRayQueryParameters3D.create(here + Vector3(0, 1.0, 0), floor_at + Vector3(0, 1.0, 0), Layers.WORLD, [get_rid()])
+				if not space.intersect_ray(see).is_empty():
+					continue
+				best = floor_at
+				break
+			if best != Vector3.INF:
+				break
+	if best == Vector3.INF:
+		for k in range(_safe_spots.size() - 1, -1, -1):
+			if _safe_spots[k].distance_to(here) > 0.6 and _fits_at(_safe_spots[k]):
+				best = _safe_spots[k]
+				break
+	if best == Vector3.INF and not fell and here.y > -80.0:
+		# nothing in sight: any free floor a little further out
+		for r: float in [2.5, 3.5, 5.0]:
+			for i in 24:
+				var a := TAU * i / 24.0
+				var floor_at := _floor_below(here + Vector3(sin(a), 0.0, cos(a)) * r + Vector3(0, 1.5, 0), 3.0)
+				if floor_at != Vector3.INF and _fits_at(floor_at):
+					best = floor_at
+					break
+			if best != Vector3.INF:
+				break
+	if best == Vector3.INF:
+		if not fell and here.y > -80.0:
+			return                          # leave him be rather than send him far away
+		best = _spawn
+	unstuck_count += 1
+	print_verbose("unstuck: ", here, " -> ", best)
+	velocity = Vector3.ZERO
+	global_position = best + Vector3(0, 0.03, 0)
+	_pivot.global_position = global_position + Vector3(0, _cam_h, 0)
+
+
+func _floor_below(from: Vector3, depth: float) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(from, from - Vector3(0, depth, 0), Layers.WORLD, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.7:
+		return Vector3.INF
+	return hit.position
 
 
 func _restore_on_foot() -> void:
