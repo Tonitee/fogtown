@@ -163,6 +163,7 @@ func _write_player(cfg: ConfigFile) -> void:
 	cfg.set_value("player", "health", p.health)
 	cfg.set_value("player", "fullness", p.fullness)
 	cfg.set_value("player", "cash", p.cash)
+	cfg.set_value("player", "suppressor", 2 if p.suppressed else (1 if p.has_suppressor else 0))
 	cfg.set_value("player", "current", p.current)
 	var slots := []
 	for s in p.weapons:
@@ -258,6 +259,10 @@ func _read_player() -> void:
 	if p == null or not _cfg.has_section("player"):
 		return
 	p.cash = maxi(int(_cfg.get_value("player", "cash", p.cash)), 0)
+	var sup := int(_cfg.get_value("player", "suppressor", 0))
+	p.has_suppressor = sup > 0
+	p.suppressed = sup > 1
+	p._apply_suppressor()
 	p.health = clampf(float(_cfg.get_value("player", "health", p.health)), 1.0, p.MAX_HEALTH)
 	p.fullness = clampf(float(_cfg.get_value("player", "fullness", p.fullness)), 0.0, p.MAX_FULLNESS)
 	var slots: Array = _cfg.get_value("player", "weapons", [])

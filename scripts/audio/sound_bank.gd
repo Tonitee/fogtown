@@ -70,4 +70,9 @@ const TAKES := {
 	"dog_bark": 6,
 	"dog_growl": 2,
 	"dog_snarl": 3,
+	"pistol_suppressed": 2,
+	"bottle_smash": 4,
+	"door_kick": 2,
+	"body_drag": 2,
+	"flashlight": 2,
 }

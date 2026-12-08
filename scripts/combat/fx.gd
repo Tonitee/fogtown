@@ -80,6 +80,7 @@ static func impact(from_node: Node, pos: Vector3, normal: Vector3, kind := "dust
 		"blood": Color(0.45, 0.04, 0.04),
 		"ecto": Color(0.55, 1.0, 0.85),
 		"spark": Color(1.0, 0.82, 0.45),
+		"glass": Color(0.45, 0.62, 0.4),
 	}[kind]
 	cube.material = _unshaded(col)
 	p.mesh = cube

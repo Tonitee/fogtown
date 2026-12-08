@@ -261,6 +261,27 @@ SOUNDS = {
     "step_gravel": [
         ("onsets", 505831, 0.0, 14.0, 8, 0.32),
     ],
+    # --- police tools (raids) -------------------------------------------------
+    "pistol_suppressed": [
+        (855656, 0.0, 0.6),            # suppressed handgun, one shot
+        (827945, 0.0, 0.6),            # 1911, suppressed
+    ],
+    "bottle_smash": [
+        (450780, 0.25, 2.4),           # beer bottle smashes on concrete
+        ("onsets", 607910, 2.6, 12.5, 3, 1.2),
+    ],
+    "door_kick": [
+        (452609, 0.0, 2.0),            # old wooden door kicked open
+        (160213, 0.0, 1.0),
+    ],
+    "body_drag": [
+        (481862, 2.9, 4.6),            # body dragged across a floor
+        (578493, 4.0, 5.8),
+    ],
+    "flashlight": [
+        (502506, 0.0, 0.12),
+        (187335, 0.0, 0.25),
+    ],
 }
 
 # Freesound pages, so the credits can name each recording and its author.

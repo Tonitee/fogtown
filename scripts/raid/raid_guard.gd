@@ -122,7 +122,12 @@ func _looks_at_player() -> bool:
 	var eye := global_position + Vector3(0, 1.55 if not _posed else 1.1, 0)
 	var to: Vector3 = player.global_position + Vector3(0, 1.2, 0) - eye
 	var dist := to.length()
-	if dist > hideout.sight_range():
+	var rng: float = hideout.sight_range()
+	if _beam and _beam.visible and dist < TORCH_SIGHT:
+		# his flashlight picks you out of the dark
+		if (-_beam.global_basis.z).dot(to.normalized()) > cos(deg_to_rad(_beam.spot_angle)):
+			rng = maxf(rng, TORCH_SIGHT)
+	if dist > rng:
 		return false
 	if dist > CLOSE:
 		var fwd: Vector3 = -_body.root.global_basis.z
@@ -246,6 +251,16 @@ func _posed_busy() -> bool:
 
 
 # =================================================================== reactions
+## Something smashed over there (a thrown bottle): look, then go and see.
+func distracted(pos: Vector3) -> void:
+	suspicion = maxf(suspicion, 1.0)
+	_noticed = pos
+	if mode == Mode.INVESTIGATE:
+		_goal_to(pos)
+	else:
+		_become_curious()
+
+
 func _become_curious() -> void:
 	mode = Mode.CURIOUS
 	_look_t = 1.4
@@ -339,6 +354,45 @@ func hunt(at: Vector3) -> void:
 	_lost_for = 0.0
 
 
+# =================================================================== flashlight
+## When the power is cut, armed men take out a flashlight: a beam ahead of
+## them that lets them see you further in the dark.
+const TORCH_SIGHT := 16.0          # m in the beam (guess; 12 m without)
+var _torch: Node3D
+var _beam: SpotLight3D
+
+func _tick_torch() -> void:
+	var want: bool = not hideout.power and armed and not dead \
+		and not (mode in [Mode.DOWN, Mode.CUFFED, Mode.SURRENDER, Mode.TAKEN, Mode.COWER]) \
+		and not (role == "sleep" and mode == Mode.ROUTINE)
+	if want == (_beam != null and _beam.visible):
+		return
+	if want and _beam == null:
+		_torch = Node3D.new()
+		(_body.hand_l as Node3D).add_child(_torch)
+		_torch.position = Vector3(0, 0.07, 0.03)
+		Humanoid._box(_torch, Vector3(0.034, 0.17, 0.034), Vector3.ZERO, Color(0.08, 0.08, 0.09))
+		Humanoid._box(_torch, Vector3(0.044, 0.04, 0.044), Vector3(0, 0.095, 0), Color(0.12, 0.12, 0.13))
+		var lens := Humanoid._box(_torch, Vector3(0.036, 0.004, 0.036), Vector3(0, 0.117, 0), Color(1.0, 0.95, 0.8))
+		var lm := StandardMaterial3D.new()
+		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lm.albedo_color = Color(1.0, 0.95, 0.8)
+		lens.material_override = lm
+		_beam = SpotLight3D.new()
+		_beam.spot_range = 11.0
+		_beam.spot_angle = 22.0
+		_beam.spot_attenuation = 0.8
+		_beam.light_energy = 3.0
+		_beam.light_color = Color(1.0, 0.93, 0.78)
+		_beam.shadow_enabled = false
+		(_body.root as Node3D).add_child(_beam)
+		_beam.position = Vector3(-0.15, 1.3, -0.35)
+		_beam.rotation.x = -0.12             # a little down, at the floor ahead
+	_torch.visible = want
+	_beam.visible = want
+	Sfx.play(self, "flashlight", null, -12.0)
+
+
 func lights_out() -> void:
 	if mode in [Mode.ROUTINE, Mode.CURIOUS] and not (role == "sleep"):
 		_noticed = global_position + (-_body.root.global_basis.z as Vector3) * 2.0
@@ -408,11 +462,21 @@ func _surrender() -> void:
 
 # =================================================================== police tools
 var _questioned := false          # a cuffed man talks once (Leads)
+var dragged := false              # the player is dragging him (police tools)
+
+## Where you take hold of him to drag him: the collar.
+func grab_point() -> Vector3:
+	return (_body.head as Node3D).global_position
 
 func interact_prompt(p: Node3D) -> String:
-	if civilian or dead or p.get("vehicle") != null:
+	if civilian or p.get("vehicle") != null or dragged:
 		return ""
 	var d := global_position.distance_to(p.global_position)
+	if d > 1.6 and grab_point().distance_to(p.global_position) > 1.4:
+		return ""
+	# a body (dead, or cuffed and done with) can be dragged out of sight
+	if dead or (mode == Mode.CUFFED and (_questioned or Leads.me == null)):
+		return "E  DRAG" if p.has_method("start_drag") else ""
 	if d > 1.6:
 		return ""
 	match mode:
@@ -444,6 +508,8 @@ func interact(p: Node3D) -> void:
 			_take_down(p)
 		"E  ARREST":
 			_arrest(p)
+		"E  DRAG":
+			p.start_drag(self)
 		"E  QUESTION":
 			_questioned = true
 			var said := Leads.me.question(hideout.hideout_id, display_name)
@@ -521,6 +587,7 @@ func _think(delta: float) -> void:
 		player = get_tree().get_first_node_in_group("player")
 		return
 	_sense(delta)
+	_tick_torch()
 	var move := Vector3.ZERO
 	var look := Vector3.ZERO
 	_speed = 0.0
@@ -849,6 +916,9 @@ func _on_hurt(info: Dictionary) -> void:
 
 
 func _on_death(info: Dictionary) -> void:
+	if _beam:
+		_beam.visible = false            # the torch goes out with him (guess)
+		_torch.visible = false
 	_posed = false
 	_body.root.position = Vector3.ZERO
 	if not armed:

@@ -330,7 +330,8 @@ func _draw() -> void:
 				["WASD", "MOVE"], ["SHIFT", "RUN"], ["SPACE", "JUMP / HANDBRAKE / BIKE BELL"], ["C / CTRL", "CROUCH"],
 				["RIGHT MOUSE", "AIM (HOLD OR TAP) / DROP FOOD"], ["LEFT MOUSE", "SHOOT / EAT FOOD"], ["R", "RELOAD"],
 				["Q", "WEAPON WHEEL (HOLD)"], ["1-4 / WHEEL", "GUN 1, GUN 2, MEDKIT, FISTS"],
-				["E", "TALK / ORDER / PICK UP / CAR / BIKE"], ["G", "DROP FOOD OR GUN"],
+				["E", "TALK / ORDER / PICK UP / CAR / BIKE"], ["G", "DROP FOOD OR GUN / THROW A BOTTLE (FISTS)"],
+				["V", "PISTOL SUPPRESSOR ON / OFF"], ["SHIFT + E", "KICK A DOOR IN (AT A RUN)"],
 				["ESC / TAB", "PAUSE / CITY MAP"], ["F3", "INPUT DEBUG"], ["F7", "MOVEMENT STYLE (A / B / C)"],
 			]
 			var per := ceili(lines.size() / 2.0)

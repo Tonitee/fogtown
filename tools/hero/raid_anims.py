@@ -437,6 +437,65 @@ def sit_cards(bh):
     return pose
 
 
+# ------------------------------------------------------------- police tools
+# Kicking a door in: a front push kick with the sole flat, the heel driving
+# through the lock side. The weight settles on the left leg, the arms come
+# up for balance, the right knee chambers high, the leg drives out with the
+# hips pushing behind it and the trunk leaning back to counter, then the foot
+# comes back down in front. About 0.9 s; contact at 0.48 of it.
+KICK_CONTACT = 0.48
+PITCH = 1.0     # foot pitch at contact: sole flat against the door, toes up
+
+
+def kick_door_keys(bh):
+    arms_up = {
+        "upper_arm.L": {"rot": (0.75, 0, 0.30)}, "forearm.L": {"rot": (1.25, 0, 0)},
+        "upper_arm.R": {"rot": (0.55, 0, -0.35)}, "forearm.R": {"rot": (1.10, 0, 0)},
+    }
+
+    def k(hips, lean, chest, ik, arms=arms_up, head=0.05):
+        out = {"hips": {"loc": hips, "rot": (lean, -0.12, 0)},
+               "spine": {"rot": (chest, -0.05, 0)}, "chest": {"rot": (chest, -0.05, 0)},
+               "neck": {"rot": (0.05, 0.08, 0)}, "head": {"rot": (head, 0.1, 0)}, "_ik": ik}
+        out.update(arms)
+        return out
+
+    stance = (0.11, 0.02, ANK)
+    return [
+        (0.0, _stand_ik(bh)),
+        # weight onto the left leg
+        (0.16, k((0.05, -0.04, 0.0), 0.04, 0.02, _ik(0.11, 0.02, -0.10, -0.04, rp=0.2))),
+        # knee up, chambered
+        (0.34, k((0.05, -0.03, -0.02), -0.10, -0.04, _ik(0.11, 0.02, -0.09, 0.30, ru=0.62, rp=PITCH * 0.3, ry=-0.15))),
+        # driven out, sole flat on the door: hips push in, trunk leans back
+        (KICK_CONTACT, k((0.04, -0.02, 0.10), -0.26, -0.10, _ik(0.11, 0.02, -0.07, 0.72, ru=0.72, rp=PITCH, ry=-0.2), head=0.18)),
+        (0.56, k((0.04, -0.02, 0.08), -0.22, -0.08, _ik(0.11, 0.02, -0.07, 0.68, ru=0.70, rp=PITCH * 0.95, ry=-0.2), head=0.15)),
+        # back to the chamber
+        (0.72, k((0.04, -0.03, 0.0), -0.08, -0.03, _ik(0.11, 0.02, -0.09, 0.30, ru=0.50, rp=PITCH * 0.2, ry=-0.12))),
+        # foot down in front, weight comes forward
+        (0.86, k((0.0, -0.04, 0.04), 0.06, 0.03, _ik(0.11, -0.02, -0.10, 0.18), head=0.08)),
+        (1.0, _stand_ik(bh)),
+    ]
+
+
+# Dragging a body: walking backwards, bent at the hips with the knees soft,
+# both hands low in front holding the man by the collar, short heavy steps.
+# A loop (one cycle = two steps, 1.3 s).
+def pose_drag(p):
+    s = math.sin(p)
+    c = math.cos(p)
+    lift_l = max(0.0, -s) * 0.06
+    lift_r = max(0.0, s) * 0.06
+    return {
+        "hips": {"loc": (0.02 * c, -0.16 + 0.015 * abs(s), -0.04), "rot": (0.55, 0.04 * c, 0)},
+        "spine": {"rot": (0.25, 0, 0)}, "chest": {"rot": (0.12, -0.03 * c, 0)},
+        "neck": {"rot": (-0.25, 0, 0)}, "head": {"rot": (-0.15, 0.05 * c, 0)},
+        "upper_arm.L": {"rot": (0.95, 0, 0.12)}, "forearm.L": {"rot": (0.55, 0, 0)}, "hand.L": {"rot": (0.6, 0, 0.2)},
+        "upper_arm.R": {"rot": (0.95, 0, -0.12)}, "forearm.R": {"rot": (0.55, 0, 0)}, "hand.R": {"rot": (0.6, 0, -0.2)},
+        "_ik": _ik(0.13, 0.10 + 0.16 * c, -0.13, 0.10 - 0.16 * c, lu=ANK + lift_l, ru=ANK + lift_r),
+    }
+
+
 def make(bh):
     def clip(keys):
         return lambda p: blend(bh, keys, p / (2 * math.pi))
@@ -454,6 +513,8 @@ def make(bh):
         ("smoke", pose_smoke, 8.0),
         ("counter", pose_counter, 2.0),
         ("sit_cards", sit_cards(bh), 6.0),
+        ("kick_door", clip(kick_door_keys(bh)), 0.9),
+        ("drag", pose_drag, 1.3),
     ]
 
 

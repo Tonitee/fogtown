@@ -32,6 +32,8 @@ const SUN_TOP := 50.0
 const MOON_TOP := 40.0
 ## Shadows never come from lower than this (long sliver shadows swim).
 const SHADOW_MIN_ELEVATION := 9.0
+## How much of the ambient light goes when a raid's power is cut around you.
+const BLACKOUT_DIM := 0.8
 
 ## How dark it is right now (0 day .. 1 night), the same value as night_glow.
 static var night := 0.0
@@ -79,7 +81,7 @@ func apply(h: float) -> void:
 	sun.light_color = k[1]
 	sun.light_energy = k[2] * smoothstep(0.0, 7.0, elev)
 	env.ambient_light_color = k[3]
-	env.ambient_light_energy = k[4]
+	env.ambient_light_energy = k[4] * (1.0 - BLACKOUT_DIM * Hideout.blackout)
 	env.fog_light_color = k[5]
 	env.fog_density = k[6]
 	sky_mat.set_shader_parameter("zenith", k[7])

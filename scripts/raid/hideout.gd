@@ -39,6 +39,7 @@ const ACTIVE_RANGE := 70.0
 ## Footstep noise radius by pace (m): crouch, walk, jog, sprint.
 const STEP_NOISE := [0.0, 3.0, 8.0, 14.0]
 const SHOT_NOISE := 40.0
+const SUPPRESSED_NOISE := 5.0      # design doc
 ## Game days after a clear before the gang retakes the place (guess).
 const RETAKE_DAYS := 3
 ## Loot kinds that never come back (story evidence).
@@ -284,11 +285,16 @@ func _physics_process(delta: float) -> void:
 		player = get_tree().get_first_node_in_group("player")
 		return
 	active = global_position.distance_to(player.global_position) < ACTIVE_RANGE
+	if active:
+		# power cut with the player inside: the rooms go dark (DayNight dims
+		# the ambient light), which is what the guards' flashlights are for
+		var dark := 1.0 if not power and player_inside() else 0.0
+		blackout = move_toward(blackout, dark, delta * 1.5)
 	if cleared and nav_ready and not active and WorldClock.day >= cleared_day + RETAKE_DAYS:
 		retake()
 	for g in guards + dogs:
 		if is_instance_valid(g):
-			g.set_physics_process(active or alert >= Alert.ALARM)
+			g.set_physics_process((active or alert >= Alert.ALARM) and not g.get("dragged"))
 	if _report_due and (not active or not player_inside()):
 		_report_due = false               # walked out: the police report
 		var rep := get_tree().get_first_node_in_group("raid_report")
@@ -323,11 +329,42 @@ func _player_noise(delta: float) -> void:
 
 func _on_player_fired() -> void:
 	if active and not cleared:
-		noise(player.global_position + Vector3(0, 1.4, 0), SHOT_NOISE, player, true)
+		if player.get("last_shot_quiet"):
+			noise(player.global_position + Vector3(0, 1.4, 0), SUPPRESSED_NOISE, player)   # heard only close by
+		else:
+			noise(player.global_position + Vector3(0, 1.4, 0), SHOT_NOISE, player, true)
 
 
 ## Tells every guard about a sound at `pos` heard up to `radius` m.
 ## loud: a gunshot (heard through floors, never ignored).
+## A distraction (a thrown bottle smashing): the nearest guard in earshot who
+## isn't busy comes to look at where it landed. Returns true if one did.
+func distraction(pos: Vector3, radius: float) -> bool:
+	if not active or cleared or alert >= Alert.ALARM:
+		return false
+	var best: RaidGuard = null
+	var best_d := radius
+	var space := get_world_3d().direct_space_state
+	for g in guards:
+		if not is_instance_valid(g) or g.dead or g.civilian or not g.armed:
+			continue                     # staff only glance up; a gunman goes to look
+		if not (g.mode in [RaidGuard.Mode.ROUTINE, RaidGuard.Mode.CURIOUS, RaidGuard.Mode.INVESTIGATE]):
+			continue
+		if g.role == "sleep" and g.mode == RaidGuard.Mode.ROUTINE:
+			continue
+		var d: float = g.global_position.distance_to(pos)
+		if absf(pos.y - g.global_position.y) > 1.8:
+			d /= 0.35                    # through a floor
+		elif not space.intersect_ray(PhysicsRayQueryParameters3D.create(g.global_position + Vector3(0, 1.5, 0), pos + Vector3(0, 0.3, 0), Layers.WORLD)).is_empty():
+			d *= 2.0                     # through a wall: half as far
+		if d < best_d:
+			best_d = d
+			best = g
+	if best:
+		best.distracted(pos)
+	return best != null
+
+
 func noise(pos: Vector3, radius: float, source: Node, loud := false) -> void:
 	for g in guards:
 		if is_instance_valid(g) and not g.dead:
@@ -599,6 +636,10 @@ func _send_wave() -> void:
 
 
 # --------------------------------------------------------------- power, phone
+## 0 lights on .. 1 the room the player is in has no power (DayNight reads it).
+static var blackout := 0.0
+
+
 func set_power(on: bool, by_player := true) -> void:
 	if on == power:
 		return
