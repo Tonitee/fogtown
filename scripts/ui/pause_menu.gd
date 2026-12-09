@@ -243,6 +243,8 @@ func _change(id: String, dir: int) -> void:
 			GameSettings.speed_kmh = not GameSettings.speed_kmh
 		"fps":
 			GameSettings.show_fps = not GameSettings.show_fps
+		"graphics":
+			Graphics.set_quality(Graphics.HIGH if GameSettings.graphics_low else Graphics.LOW)
 		"fullscreen":
 			GameSettings.fullscreen = not GameSettings.is_fullscreen()
 			GameSettings.set_fullscreen(GameSettings.fullscreen)
@@ -311,6 +313,7 @@ func _draw() -> void:
 				["ambience", "AMBIENCE", "%d%%" % roundi(GameSettings.ambience * 100)],
 				["units", "SPEED UNITS", "KM/H" if GameSettings.speed_kmh else "MPH"],
 				["fps", "SHOW FPS", "ON" if GameSettings.show_fps else "OFF"],
+				["graphics", "GRAPHICS", "LOW" if GameSettings.graphics_low else "HIGH"],
 				["movement", "MOVEMENT", GameSettings.MOVE_STYLES[GameSettings.movement]],
 			]
 			if GameSettings.fullscreen_available():

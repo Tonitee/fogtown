@@ -11,8 +11,13 @@ uniform vec4 flash = vec4(1.0, 1.0, 1.0, 0.0);
 // Size of the vertex snapping grid in screen pixels (1 = PS1-style whole-pixel
 // wobble). Bigger = chunkier.
 uniform float snap_pixels = 1.0;
+// Merged city chunks (scripts/world/static_batch.gd): each prop's tint
+// comes on its vertices (CUSTOM0) instead of `tint`.
+uniform bool batched = false;
+varying vec3 v_tint;
 
 void vertex() {
+	v_tint = batched ? CUSTOM0.rgb : tint;
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// Only snap for the camera. The sun's shadow pass uses an orthographic
 	// projection that follows the camera, and snapping there made shadows jump
@@ -30,7 +35,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 base = texture(albedo_texture, UV).rgb * tint;
+	vec3 base = texture(albedo_texture, UV).rgb * v_tint;
 	ALBEDO = mix(base, flash.rgb, flash.a);
 	EMISSION = flash.rgb * flash.a * 0.8;
 }

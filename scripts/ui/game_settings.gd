@@ -16,6 +16,7 @@ static var ambience := 0.8            # 0 to 1, city background bus
 static var speed_kmh := true          # speedometer in km/h (false: mph)
 static var show_fps := false          # frames per second in the top corner
 static var fullscreen := false        # whole screen instead of a window / browser tab
+static var graphics_low := false      # GRAPHICS LOW: lighter drawing for phones and weak laptops (Graphics)
 
 static var _loaded := false
 static var _fs_available := -1           # browser can go fullscreen: -1 not asked yet
@@ -37,6 +38,7 @@ static func load_settings() -> void:
 		speed_kmh = cfg.get_value("hud", "speed_kmh", true)
 		show_fps = cfg.get_value("hud", "show_fps", false)
 		fullscreen = cfg.get_value("display", "fullscreen", false)
+		graphics_low = cfg.get_value("display", "graphics_low", false)
 	apply()
 	# A desktop window can go fullscreen right away. A browser only allows it
 	# during a click or key press, so there start_fullscreen() does it on the
@@ -56,6 +58,7 @@ static func save() -> void:
 	cfg.set_value("hud", "speed_kmh", speed_kmh)
 	cfg.set_value("hud", "show_fps", show_fps)
 	cfg.set_value("display", "fullscreen", fullscreen)
+	cfg.set_value("display", "graphics_low", graphics_low)
 	cfg.save(PATH)
 
 

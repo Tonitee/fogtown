@@ -90,7 +90,7 @@ func _sync() -> void:
 	_cam.global_transform = src.global_transform
 	_cam.fov = src.fov
 	_cam.near = src.near
-	_cam.far = src.far
+	_cam.far = Graphics.far(src.far)   # GRAPHICS LOW draws less far
 	_cam.keep_aspect = src.keep_aspect
 	_cam.h_offset = src.h_offset
 	_cam.v_offset = src.v_offset

@@ -16,10 +16,18 @@ uniform vec3 tint : source_color = vec3(1.0);
 // wobble). Bigger = chunkier.
 uniform float snap_pixels = 1.0;
 
+// Merged city chunks (scripts/world/static_batch.gd): each slab's tile_size
+// and offset come on its vertices (CUSTOM0), tint and swap_axes in CUSTOM1.
+uniform bool batched = false;
+
 varying vec2 world_xz;
+varying vec4 v_lay;      // tile_size, offset
+varying vec4 v_tint;     // tint, swap_axes
 
 void vertex() {
 	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
+	v_lay = batched ? CUSTOM0 : vec4(tile_size, offset);
+	v_tint = batched ? CUSTOM1 : vec4(tint, swap_axes ? 1.0 : 0.0);
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// Same rules as psx.gdshader: no snapping in the shadow pass, and none for
 	// vertices far off-screen or behind the camera.
@@ -34,6 +42,6 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 p = swap_axes ? world_xz.yx : world_xz;
-	ALBEDO = texture(albedo_texture, p / tile_size + offset).rgb * tint;
+	vec2 p = v_tint.a > 0.5 ? world_xz.yx : world_xz;
+	ALBEDO = texture(albedo_texture, p / v_lay.xy + v_lay.zw).rgb * v_tint.rgb;
 }

@@ -49,6 +49,13 @@ static func indoors(pos: Vector3) -> bool:
 	return false
 
 
+## Reads the ground slabs now (StaticBatch merges them right after).
+static func build_now(root: Node) -> void:
+	if not _built:
+		_built = true
+		_collect(root)
+
+
 static func surface_at(tree: SceneTree, pos: Vector3) -> String:
 	for z in _zones:
 		var node: Node3D = z.node
