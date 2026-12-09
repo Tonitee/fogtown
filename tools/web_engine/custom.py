@@ -18,7 +18,7 @@ module_godot_physics_3d_enabled = "no"
 # text: simple text server is enough for our Latin-alphabet UI (drops HarfBuzz + ICU)
 module_text_server_adv_enabled = "no"
 module_text_server_fb_enabled = "yes"
-module_msdfgen_enabled = "no"
+module_msdfgen_enabled = "yes"   # UIKit draws its text with MSDF fonts
 # import-time only (models, textures, LODs, collision)
 module_gltf_enabled = "no"
 module_fbx_enabled = "no"
