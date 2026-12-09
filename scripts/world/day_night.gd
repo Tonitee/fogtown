@@ -82,7 +82,7 @@ func apply(h: float) -> void:
 	sun.rotation_degrees = Vector3(-maxf(elev, SHADOW_MIN_ELEVATION), yaw, 0.0)
 	sun.light_color = k[1]
 	sun.light_energy = k[2] * smoothstep(0.0, 7.0, elev)
-	sun.shadow_enabled = not indoors
+	sun.shadow_enabled = not indoors and Graphics.shadows()   # GRAPHICS LOW: none
 	env.ambient_light_color = k[3]
 	env.ambient_light_energy = k[4] * (1.0 - BLACKOUT_DIM * Hideout.blackout)
 	env.fog_light_color = k[5]

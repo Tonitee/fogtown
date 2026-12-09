@@ -16,6 +16,9 @@ concurrency:
 
 env:
   GODOT_VERSION: 4.5.1
+  # Emscripten version Godot's own web builds use for this Godot version
+  # (godotengine/godot .github/workflows/web_builds.yml, EM_VERSION).
+  EM_VERSION: 4.0.11
 
 jobs:
   build:
@@ -47,10 +50,46 @@ jobs:
           # Only the web templates are needed; keep the cache small.
           cp /tmp/tpl/templates/web_* /tmp/tpl/templates/version.txt "$TPL_DIR/"
 
+      # Slim web engine (tools/web_engine/custom.py): the official template
+      # minus unused engine parts, so the browser downloads less. Built once
+      # per Godot version + module list (~30-40 min), then cached. If the
+      # build ever fails, the export below falls back to the official template.
+      - name: Cache slim web engine
+        id: cache-slim
+        uses: actions/cache@v4
+        with:
+          path: ~/web_engine
+          key: web-engine-${{ env.GODOT_VERSION }}-${{ env.EM_VERSION }}-${{ hashFiles('tools/web_engine/custom.py') }}
+
+      - name: Set up Emscripten
+        if: steps.cache-slim.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EM_VERSION }}
+
+      - name: Build slim web engine
+        if: steps.cache-slim.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          pip install scons
+          git clone --depth 1 -b "${GODOT_VERSION}-stable" https://github.com/godotengine/godot.git ~/godot-src
+          cd ~/godot-src
+          scons platform=web target=template_release profile="$GITHUB_WORKSPACE/tools/web_engine/custom.py" -j"$(nproc)"
+          mkdir -p ~/web_engine
+          cp bin/godot.web.template_release.wasm32.nothreads.zip ~/web_engine/web_slim_release.zip
+
       - name: Export web build
         run: |
           set -euo pipefail
           GODOT=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          if [ -f ~/web_engine/web_slim_release.zip ]; then
+            echo "Using the slim web engine"
+            sed -i "s|^custom_template/release=.*|custom_template/release=\"$HOME/web_engine/web_slim_release.zip\"|" export_presets.cfg
+          else
+            echo "Slim web engine not available: using the official template"
+          fi
           mkdir -p build/web
           "$GODOT" --headless --import || true
           "$GODOT" --headless --export-release "Web" build/web/index.html

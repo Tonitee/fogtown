@@ -114,7 +114,7 @@ func _process(delta: float) -> void:
 		return a.global_position.distance_squared_to(from) < b.global_position.distance_squared_to(from))
 	for i in POOL:
 		var l := _pool[i]
-		if i >= near.size() or near[i].global_position.distance_to(from) > 60.0:
+		if i >= Graphics.lamp_lights() or i >= near.size() or near[i].global_position.distance_to(from) > 60.0:
 			l.visible = false
 			continue
 		l.visible = true

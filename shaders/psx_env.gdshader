@@ -19,6 +19,11 @@ uniform float snap_pixels = 1.0;
 // sun-faded and dusty, eaten through in patches of rust that stay put on the
 // body (blocky 7 cm cells in model space, the PS1 way), trim and glass dull.
 uniform float rust = 0.0;
+// Merged city chunks (scripts/world/static_batch.gd): each prop's tint and
+// paint come on its vertices (CUSTOM0, CUSTOM1) instead of these uniforms.
+uniform bool batched = false;
+varying vec3 v_tint;
+varying vec3 v_paint;
 varying vec3 local_pos;
 // Night windows (tools/env/make_glow.py): R = glass (140 sometimes lit, 255
 // always lit at night), G/B = offset to the window's centre in pixels + 128.
@@ -39,6 +44,8 @@ varying vec3 world_pos;
 
 void vertex() {
 	local_pos = VERTEX;
+	v_tint = batched ? CUSTOM0.rgb : tint;
+	v_paint = batched ? CUSTOM1.rgb : paint;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// Only snap for the camera. The sun's shadow pass uses an orthographic
@@ -66,7 +73,7 @@ void fragment() {
 	} else if (t.a < 0.5) {
 		// Paint pixels are neutral grey (150/255 = 0.588; the Compatibility renderer
 		// samples it unconverted), so dividing maps base grey to the paint colour.
-		c = t.rgb / 0.588 * paint;
+		c = t.rgb / 0.588 * v_paint;
 	}
 	if (rust > 0.0) {
 		vec3 cell = floor(local_pos / 0.07);
@@ -87,9 +94,9 @@ void fragment() {
 				c = mix(c, vec3(0.38, 0.19, 0.09), 0.6);
 			}
 		}
-		c = mix(t.a < 0.5 ? (t.rgb / 0.588 * paint) : t.rgb, c, rust);
+		c = mix(t.a < 0.5 ? (t.rgb / 0.588 * v_paint) : t.rgb, c, rust);
 	}
-	ALBEDO = c * tint;
+	ALBEDO = c * v_tint;
 
 	if (head_lamps + tail_lamps + reverse_lamps > 0.0) {
 		vec3 l = texture(lamp_texture, UV).rgb;

@@ -61,6 +61,8 @@ func _ready() -> void:
 	_add_pickups()
 	_add_map_spots()
 	CityMap.build(self)
+	StaticBatch.run.call_deferred(self)   # fixed scenery -> a few big meshes (far fewer draw calls)
+	Graphics.install.call_deferred(get_tree())   # draw distances + the GRAPHICS setting
 	_add_hud()
 	var saver := SaveGame.new()       # puts the rest back, then autosaves
 	saver.player = _player
