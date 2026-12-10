@@ -1,10 +1,10 @@
 class_name GameView
 extends Node
-## Keeps the 3D world at its low PS1 resolution while the UI is drawn sharp.
+## Renders the 3D world into a texture (used by the blurred menus too).
 ##
-## The window stretches 2D in "canvas_items" mode on a 480x270 base, so every
-## UI script still works in 480x270 units but text and lines are drawn at the
-## screen's real resolution. The root viewport no longer renders 3D: a
+## The window stretches in "viewport" mode on a 480x270 base (Antonio,
+## 2026-12-09): the HUD and menus are drawn on the same low-res PS1 picture as
+## the world and scaled up with it. The root viewport doesn't render 3D: a
 ## SubViewport the size of the base (480x270, wider on wide screens) renders
 ## the shared world through a camera that copies whichever camera is current
 ## (on foot, car or bike), and that picture is shown full screen with nearest

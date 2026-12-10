@@ -3,9 +3,10 @@ class_name UIKit
 ## white at about 80% with yellow only for what's active or selected, no
 ## boxes, thin line icons, soft dark gradients where text needs help.
 ##
-## UI scripts work in 480x270 units (the game's pixels). For sharp text and
-## hairlines, a _draw() calls UIKit.begin(self) and then draws in K times
-## finer units (1920x1080 on a 16:9 screen); begin() returns that size.
+## UI scripts work in 480x270 units (the game's pixels). A _draw() calls
+## UIKit.begin(self) and then draws in K times finer units (1920x1080 on a
+## 16:9 screen); begin() returns that size. Everything ends up on the low-res
+## 480x270 PS1 picture, so tiny text is raised to MIN_TEXT to stay readable.
 
 const K := 4.0
 
@@ -54,6 +55,7 @@ static func font(weight := 500, spacing := 0) -> Font:
 
 
 static func width(s: String, size: int, weight := 500, spacing := 0) -> float:
+	size = px(size)
 	return font(weight, spacing).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x - spacing
 
 
@@ -61,6 +63,7 @@ static func width(s: String, size: int, weight := 500, spacing := 0) -> float:
 ## Returns the width. Every text gets a crisp dark outline (Antonio's rule);
 ## shadow 0.0 turns it off (dark letters on a light key).
 static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color, align := -1, weight := 500, spacing := 0, shadow := 0.35) -> float:
+	size = px(size)
 	var f := font(weight, spacing)
 	var w := width(s, size, weight, spacing)
 	var p := pos
@@ -72,6 +75,15 @@ static func text(ci: CanvasItem, pos: Vector2, s: String, size: int, col: Color,
 		ci.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline_px(size), Color(0, 0, 0, 0.85 * col.a))
 	ci.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 	return w
+
+
+## The UI is drawn on the low-res PS1 picture (480x270): text smaller than
+## MIN_TEXT fine units (about 6.5 game pixels) turns to mush, so it is raised.
+const MIN_TEXT := 26
+const MIN_KEY := 30
+
+static func px(size: int) -> int:
+	return maxi(size, MIN_TEXT)
 
 
 ## Outline thickness for a text size (fine units, total width).
@@ -169,6 +181,7 @@ const KEY_INK := Color(0.07, 0.08, 0.09)
 
 
 static func keycap(ci: CanvasItem, pos: Vector2, key: String, size: int, col := Color(1, 1, 1, 0.86), h := 40.0) -> float:
+	size = maxi(size, MIN_KEY)       # dark letters on the low-res key need a little more size
 	var w := maxf(h, width(key, size, 600) + 22.0)
 	var a := 1.0 if col.a >= 0.5 else col.a * 1.5     # always solid unless greyed out
 	var lip := roundf(h * 0.12)
