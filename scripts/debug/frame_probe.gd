@@ -36,8 +36,11 @@ static func _mode() -> String:
 		q = v if v is String else ""
 	else:
 		q = " ".join(OS.get_cmdline_user_args())
+	Graphics.probe_no_shadows = q.contains("noshadow")
 	if q.contains("probe=walk"):
 		return "walk"
+	if q.contains("probe=split"):
+		return "split"
 	return "probe" if q.contains("probe") else ""
 
 
@@ -91,12 +94,22 @@ func _run() -> void:
 	_say("PROBE %s | %s | %s" % [OS.get_name(), RenderingServer.get_video_adapter_name(), Engine.get_version_info().string])
 	while ShaderWarmup.running:
 		await get_tree().process_frame
+	_say("PROBE sun shadows: %s" % Graphics.shadows())
 	_say("PROBE shader warm-up: %d material kinds, %d ms" % [ShaderWarmup.last_kinds, ShaderWarmup.last_ms])
 	if not _rows.is_empty():
 		var r0: Array = _rows[0]
 		_say("PROBE first frame (behind loading) %.0f ms = phys %.0f + scripts %.0f + render %.0f" % [r0[0], r0[1], r0[2], r0[3]])
 	await _wait(3.0)
 	var player: Node3D = get_tree().get_first_node_in_group("player")
+	var hud := get_tree().get_first_node_in_group("hud")
+	if hud and "show_start" in hud:
+		hud.show_start = false        # measure the in-play HUD, not the title screen
+	if _mode() == "split":
+		await _split(player)
+		_say("PROBE done")
+		if not OS.has_feature("web"):
+			get_tree().quit()
+		return
 	if _mode() == "walk":
 		await _walk(player)
 		_say("PROBE done")
@@ -210,6 +223,124 @@ func _walk(player: Node3D) -> void:
 		seen = _rows.size()
 	_say("PROBE walk hitches (>50 ms): %d in %.0f s" % [hitches, (Time.get_ticks_msec() - t0) / 1000.0])
 	_say(_summary("WALK", _rows))
+
+
+## What each kind of thing costs where it stands (?probe=split): at a few
+## spots, hides one kind at a time (render, draw calls) or stops it (physics +
+## scripts) and prints the difference.
+const SPLIT_SPOTS := [Vector3(34, 0.2, 42), Vector3(86, 0.2, 28), Vector3(58, 0.2, 48), Vector3(-17, 0.2, -101)]
+
+func _split(player: Node3D) -> void:
+	WorldClock.minutes = 13.0 * 60.0
+	var tree := get_tree()
+	var kinds := {
+		"people (bodies)": func() -> Array: return tree.current_scene.find_children("*", "Skeleton3D", true, false).filter(func(n): return not player.is_ancestor_of(n)),
+		"cars": func() -> Array: return tree.get_nodes_in_group("cars"),
+		"bikes": func() -> Array: return tree.get_nodes_in_group("bikes"),
+		"omni lights": func() -> Array: return tree.current_scene.find_children("*", "OmniLight3D", true, false),
+		"spot lights": func() -> Array: return tree.current_scene.find_children("*", "SpotLight3D", true, false),
+		"merged scenery": func() -> Array: return tree.current_scene.find_children("StaticBatch", "", true, false),
+		"guns on ground": func() -> Array: return tree.current_scene.find_children("*", "WeaponPickup", true, false) if false else tree.get_nodes_in_group("interactables").filter(func(n): return n is WeaponPickup),
+	}
+	var procs := {
+		"cars (all)": func() -> Array: return tree.get_nodes_in_group("cars"),
+		"enemies + guards": func() -> Array: return tree.get_nodes_in_group("enemies"),
+		"neighbours": func() -> Array: return tree.get_nodes_in_group("neighbours"),
+		"bikes": func() -> Array: return tree.get_nodes_in_group("bikes"),
+	}
+	# the fixed part of render: the whole 3D picture, then the 2D on top
+	player.teleport(SPLIT_SPOTS[3], 0.0)
+	await _wait(3.0)
+	var b0 := await _mean_rows(1.5)
+	GameView.hold()
+	var no3d := await _mean_rows(1.5)
+	GameView.release()
+	var layers := tree.root.find_children("*", "CanvasLayer", true, false).filter(func(l): return not is_ancestor_of(l) and l.layer != -100)
+	for l in layers:
+		l.visible = false
+	var no2d := await _mean_rows(1.5)
+	GameView.hold()
+	var none := await _mean_rows(1.5)
+	GameView.release()
+	for l in layers:
+		l.visible = true
+	_say("PROBE fixed render: all %.1f ms | no 3D %.1f | no 2D UI (%d layers) %.1f | neither %.1f" % [b0[3], no3d[3], layers.size(), no2d[3], none[3]])
+	for l in layers:
+		l.visible = false
+		var r := await _mean_rows(1.0)
+		l.visible = true
+		var r2 := await _mean_rows(1.0)
+		var names := []
+		for c in l.get_children():
+			var sc: Script = c.get_script()
+			names.append(sc.resource_path.get_file().get_basename() if sc else c.get_class())
+		_say("PROBE    UI layer %d %s: render -%.1f ms" % [l.layer, names, r2[3] - r[3]])
+		if r2[3] - r[3] > 0.8:
+			for c in l.get_children():
+				if not c is CanvasItem or not c.visible:
+					continue
+				for sub in [c] + c.get_children().filter(func(x): return x is CanvasItem and x.visible):
+					sub.visible = false
+					var a := await _mean_rows(1.0)
+					sub.visible = true
+					var b := await _mean_rows(1.0)
+					var sc: Script = sub.get_script()
+					_say("PROBE       %s %s: -%.1f ms" % [sub.name, sc.resource_path.get_file() if sc else sub.get_class(), b[3] - a[3]])
+	var canvas := 0
+	for c in tree.root.find_children("*", "CanvasItem", true, false):
+		if (c as CanvasItem).is_visible_in_tree():
+			canvas += 1
+	_say("PROBE visible canvas items: %d, window %s, game view %s" % [canvas, DisplayServer.window_get_size(), GameView.vp.size])
+	for sp in SPLIT_SPOTS:
+		player.teleport(sp, 0.0)
+		await _wait(3.0)
+		var base := await _mean_rows(1.5)
+		_say("PROBE split (%.0f, %.0f): work %.1f = phys %.1f + scripts %.1f + render %.1f, draws %.0f" % [sp.x, sp.z, base[0], base[1], base[2], base[3], base[6]])
+		for k in kinds:
+			var nodes: Array = (kinds[k] as Callable).call()
+			var was := []
+			for n in nodes:
+				was.append(n.visible)
+				n.visible = false
+			var r := await _mean_rows(1.0)
+			for j in nodes.size():
+				if is_instance_valid(nodes[j]):
+					nodes[j].visible = was[j]
+			var b2 := await _mean_rows(1.0)
+			_say("PROBE    hide %-16s x%-4d render -%4.1f ms  draws -%4.0f" % [k, nodes.size(), b2[3] - r[3], b2[6] - r[6]])
+		var sa := []
+		for rep in 3:
+			Graphics.probe_no_shadows = true
+			var off := await _mean_rows(1.0)
+			Graphics.probe_no_shadows = false
+			var on := await _mean_rows(1.0)
+			sa.append([on[3] - off[3], on[6] - off[6], on[1] - off[1]])
+		_say("PROBE    sun shadows cost (3 A/B): render %s ms, draws %s, phys %s" % [sa.map(func(x): return "%.1f" % x[0]), sa.map(func(x): return "%.0f" % x[1]), sa.map(func(x): return "%.1f" % x[2])])
+		for k in procs:
+			var nodes: Array = (procs[k] as Callable).call()
+			var modes := []
+			for n in nodes:
+				modes.append(n.process_mode)
+				n.process_mode = Node.PROCESS_MODE_DISABLED
+			var r := await _mean_rows(1.0)
+			for j in nodes.size():
+				if is_instance_valid(nodes[j]):
+					nodes[j].process_mode = modes[j]
+			var b2 := await _mean_rows(1.0)
+			_say("PROBE    stop %-16s x%-4d phys -%4.1f  scripts -%4.1f  render -%4.1f ms" % [k, nodes.size(), b2[1] - r[1], b2[2] - r[2], b2[3] - r[3]])
+
+
+func _mean_rows(secs: float) -> Array:
+	await _wait(0.2)
+	_rows.clear()
+	await _wait(secs)
+	var m := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+	for r in _rows:
+		for i in [0, 1, 2, 3, 4, 6, 7]:
+			m[i] += r[i]
+	for i in m.size():
+		m[i] /= maxf(_rows.size(), 1)
+	return m
 
 
 func _summary(label: String, rows: Array) -> String:

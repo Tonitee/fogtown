@@ -663,8 +663,8 @@ func _think(delta: float) -> void:
 		velocity.z = 0.0
 	if mode in [Mode.TAKEN, Mode.DOWN, Mode.CUFFED]:
 		collision_layer = 0
-	elif not _posed:
-		move_and_slide()
+	elif not _posed and not (is_on_floor() and velocity == Vector3.ZERO):
+		move_and_slide()                  # standing still on the floor: nothing to move (most of a calm crew)
 	_aim_and_face(look, move, delta)
 
 

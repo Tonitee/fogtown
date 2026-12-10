@@ -48,6 +48,12 @@ const SHOW_INSIDE := 15.0
 ## they hold where they are. (Was the 70 m ACTIVE_RANGE from the building's
 ## origin: Aurora's guards ran their physics all over downtown.)
 const GUARDS_AWAKE := 35.0
+## Even near, only who's on the player's floor is drawn (within this height of
+## his feet), plus anyone this close to the camera and anyone in the open air
+## (open_air(): Aurora's roof): the floors in between hide the rest. Aurora's
+## 32 guards were ~230 draw calls and ~8 ms a frame in Chrome from the street.
+const FLOOR_SHOW := 2.2
+const CLOSE_SHOW := 6.0
 ## Footstep noise radius by pace (m): crouch, walk, jog, sprint.
 const STEP_NOISE := [0.0, 3.0, 8.0, 14.0]
 const SHOT_NOISE := 40.0
@@ -341,12 +347,24 @@ func _show_inside() -> void:
 	var near := alert > Alert.CALM
 	if not near:
 		near = wall_distance(cam.global_position) < SHOW_INSIDE
+	var all_floors := alert > Alert.CALM
+	var feet_y: float = player.global_position.y if player and is_instance_valid(player) else cam.global_position.y
 	for n in get_children():
 		if not (n is Enemy or n is RaidLoot):
 			continue
-		var show: bool = near or not _inside(to_local((n as Node3D).global_position), building)
+		var at := (n as Node3D).global_position
+		var local := to_local(at)
+		var show := not _inside(local, building)
+		if not show and near:
+			show = all_floors or open_air(local) or absf(at.y - feet_y) < FLOOR_SHOW \
+					or at.distance_to(cam.global_position) < CLOSE_SHOW
 		if (n as Node3D).visible != show:
 			(n as Node3D).visible = show
+
+
+## In the hideout but out in the open (seen from outside whatever the floor).
+func open_air(_local: Vector3) -> bool:
+	return false
 
 
 ## Footsteps: a noise every quarter second while moving, by pace.
