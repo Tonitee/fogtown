@@ -70,9 +70,15 @@ static func set_indoors(amount: float) -> void:
 	var i := AudioServer.get_bus_index(OUTSIDE)
 	if i < 0 or AudioServer.get_bus_effect_count(i) == 0:
 		return
+	if amount == _indoors_was:
+		return                       # most frames: nothing changed, leave the buses alone
+	_indoors_was = amount
 	var lp := AudioServer.get_bus_effect(i, 0) as AudioEffectLowPassFilter
 	lp.cutoff_hz = lerpf(20000.0, 700.0, pow(amount, 0.5))
 	AudioServer.set_bus_volume_db(i, -10.0 * amount)
+
+
+static var _indoors_was := -1.0
 
 
 ## A room's reverb: a box (centre and size in `node`'s space, turned by yaw).
