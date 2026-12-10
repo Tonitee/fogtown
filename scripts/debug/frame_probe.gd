@@ -25,10 +25,20 @@ var _label: Label
 
 
 static func wanted() -> bool:
+	return _mode() != ""
+
+
+## "" (off), "probe" (full report) or "walk" (only the walk: ?probe=walk, -- --probe=walk).
+static func _mode() -> String:
+	var q := ""
 	if OS.has_feature("web"):
-		var q: Variant = JavaScriptBridge.eval("window.location.search", true)
-		return q is String and (q as String).contains("probe")
-	return "--probe" in OS.get_cmdline_user_args()
+		var v: Variant = JavaScriptBridge.eval("window.location.search", true)
+		q = v if v is String else ""
+	else:
+		q = " ".join(OS.get_cmdline_user_args())
+	if q.contains("probe=walk"):
+		return "walk"
+	return "probe" if q.contains("probe") else ""
 
 
 func _ready() -> void:
@@ -79,8 +89,20 @@ func _on_post_draw() -> void:
 
 func _run() -> void:
 	_say("PROBE %s | %s | %s" % [OS.get_name(), RenderingServer.get_video_adapter_name(), Engine.get_version_info().string])
+	while ShaderWarmup.running:
+		await get_tree().process_frame
+	_say("PROBE shader warm-up: %d material kinds, %d ms" % [ShaderWarmup.last_kinds, ShaderWarmup.last_ms])
+	if not _rows.is_empty():
+		var r0: Array = _rows[0]
+		_say("PROBE first frame (behind loading) %.0f ms = phys %.0f + scripts %.0f + render %.0f" % [r0[0], r0[1], r0[2], r0[3]])
 	await _wait(3.0)
 	var player: Node3D = get_tree().get_first_node_in_group("player")
+	if _mode() == "walk":
+		await _walk(player)
+		_say("PROBE done")
+		if not OS.has_feature("web"):
+			get_tree().quit()
+		return
 	WorldClock.minutes = 13.0 * 60.0
 	_rows.clear()
 	player.teleport(SPOT, 0.0)
@@ -132,9 +154,62 @@ func _run() -> void:
 		all.append_array(_rows)
 		_say(_summary("spot %d" % i, _rows))
 	_say(_summary("TOUR", all))
+	await _walk(player)
 	_say("PROBE done")
 	if not OS.has_feature("web"):
 		get_tree().quit()
+
+
+## Walks (6 m/s, like jogging) from lamp to nearest lamp across the city for
+## WALK_SECS, as a player would see it, and logs every hitch on the way.
+const WALK_SECS := 75.0
+const WALK_SPEED := 6.0
+
+func _walk(player: Node3D) -> void:
+	var lamps: Array = get_tree().get_nodes_in_group("street_lamp")
+	var route: Array[Vector3] = [SPOT]
+	var left := lamps.map(func(l: Node3D) -> Vector3: return l.global_position + Vector3(1.2, 0.0, 1.2))
+	while route.size() < 80 and not left.is_empty():
+		var last: Vector3 = route[-1]
+		var bi := 0
+		for i in left.size():
+			if last.distance_squared_to(left[i]) < last.distance_squared_to(left[bi]):
+				bi = i
+		route.append(left[bi])
+		left.remove_at(bi)
+	WorldClock.minutes = 13.0 * 60.0
+	_rows.clear()
+	var seg := 0
+	var at: Vector3 = route[0]
+	var t0 := Time.get_ticks_msec()
+	var hitches := 0
+	var seen := 0
+	while Time.get_ticks_msec() - t0 < WALK_SECS * 1000.0 and seg < route.size() - 1:
+		await get_tree().process_frame
+		var step := WALK_SPEED * minf(get_process_delta_time(), 0.1)
+		while step > 0.0 and seg < route.size() - 1:
+			var to: Vector3 = route[seg + 1]
+			var d := Vector2(at.x, at.z).distance_to(Vector2(to.x, to.z))
+			if d <= step:
+				step -= d
+				at = to
+				seg += 1
+			else:
+				var dir := Vector2(to.x - at.x, to.z - at.z).normalized()
+				at += Vector3(dir.x, 0, dir.y) * step
+				step = 0.0
+		var nxt: Vector3 = route[mini(seg + 1, route.size() - 1)]
+		player.teleport(at + Vector3(0, 0.2, 0), atan2(at.x - nxt.x, at.z - nxt.z))
+		for i in range(seen, _rows.size()):
+			var r: Array = _rows[i]
+			if r[0] > 50.0 or r[4] > 80.0:
+				hitches += 1
+				if hitches <= 25:
+					_say("PROBE walk hitch %3.0f ms (phys %.0f scripts %.0f render %.0f, draws %d) at (%.0f, %.0f) %.0fs spawned %s" % [
+						maxf(r[0], r[4]), r[1], r[2], r[3], r[6], at.x, at.z, (Time.get_ticks_msec() - t0) / 1000.0, r[5]])
+		seen = _rows.size()
+	_say("PROBE walk hitches (>50 ms): %d in %.0f s" % [hitches, (Time.get_ticks_msec() - t0) / 1000.0])
+	_say(_summary("WALK", _rows))
 
 
 func _summary(label: String, rows: Array) -> String:
