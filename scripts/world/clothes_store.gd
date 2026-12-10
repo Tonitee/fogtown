@@ -72,8 +72,16 @@ var camera: Camera3D
 func _ready() -> void:
 	add_to_group("clothes_store")
 	_build_shell()
+	var shell := get_child_count()
 	_build_displays()
 	_build_mannequins()
+	# everything on show inside is drawn only with the camera near the shop
+	var inside := InsideCull.new()
+	inside.name = "Inside"
+	inside.box = AABB(Vector3(-5, 0, -5), Vector3(10, 4, 10))
+	add_child(inside)
+	for c in get_children().slice(shell, get_child_count() - 1):
+		c.reparent(inside, false)
 	camera = Camera3D.new()
 	camera.fov = 46.0
 	camera.near = 0.1

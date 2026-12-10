@@ -37,9 +37,17 @@ const SIGHT_LIT := 25.0
 const SIGHT_DARK := 12.0
 const ACTIVE_RANGE := 70.0
 ## Who's inside (guards, dogs, loot) is only drawn while the camera is
-## within this of the building, inside it, or once the gang is on alert:
-## from further out the walls hide them anyway, but they were still drawn.
-const SHOW_INSIDE := 25.0
+## within this of the building's walls (true distance, through a window from
+## across the street), inside it, or once the gang is on alert: from further
+## out the walls hide them anyway, but they were still drawn. (Was 25 m on
+## each axis of the box: ~45 m at the corners, so Aurora's 32 guards, ~360
+## draw calls, were drawn from most of downtown. Measured 2026-12-10.)
+const SHOW_INSIDE := 15.0
+## Guards and dogs think and move only with the player within this of the
+## building's walls (sight is 25 m at most) or the gang on alert; further out
+## they hold where they are. (Was the 70 m ACTIVE_RANGE from the building's
+## origin: Aurora's guards ran their physics all over downtown.)
+const GUARDS_AWAKE := 35.0
 ## Footstep noise radius by pace (m): crouch, walk, jog, sprint.
 const STEP_NOISE := [0.0, 3.0, 8.0, 14.0]
 const SHOT_NOISE := 40.0
@@ -297,9 +305,10 @@ func _physics_process(delta: float) -> void:
 		blackout = move_toward(blackout, dark, delta * 1.5)
 	if cleared and nav_ready and not active and WorldClock.day >= cleared_day + RETAKE_DAYS:
 		retake()
+	var awake := alert > Alert.CALM or (active and wall_distance(player.global_position) < GUARDS_AWAKE)
 	for g in guards + dogs:
 		if is_instance_valid(g):
-			g.set_physics_process((active or alert >= Alert.ALARM) and not g.get("dragged"))
+			g.set_physics_process(awake and not g.get("dragged"))
 	_show_t -= delta
 	if _show_t <= 0.0:
 		_show_t = 0.25
@@ -331,11 +340,7 @@ func _show_inside() -> void:
 		return
 	var near := alert > Alert.CALM
 	if not near:
-		var c := to_local(cam.global_position)
-		for b in building:
-			if b.grow(SHOW_INSIDE).has_point(c):
-				near = true
-				break
+		near = wall_distance(cam.global_position) < SHOW_INSIDE
 	for n in get_children():
 		if not (n is Enemy or n is RaidLoot):
 			continue
@@ -505,6 +510,16 @@ func trespassing() -> bool:
 
 func player_inside() -> bool:
 	return _inside(to_local(player.global_position), building)
+
+
+## Metres from a world point to the nearest wall of the building (0 inside).
+func wall_distance(world: Vector3) -> float:
+	var c := to_local(world)
+	var best := INF
+	for b in building:
+		var q := c.clamp(b.position, b.end)
+		best = minf(best, c.distance_to(q))
+	return best
 
 
 func _inside(local: Vector3, boxes: Array[AABB]) -> bool:

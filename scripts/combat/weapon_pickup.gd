@@ -10,6 +10,7 @@ extends Area3D
 
 const MAX_ON_GROUND := 24
 const REACH := 1.6
+const DRAW_RANGE := 25.0
 
 static var _all: Array[WeaponPickup] = []
 
@@ -54,6 +55,10 @@ func _ready() -> void:
 	holder.position.y = 0.05 if gun_id != "sniper" else 0.06
 	add_child(holder)
 	Humanoid.add_gun(holder, gun_id)
+	# a gun on the ground is a few pixels past this; each was ~5 draw calls
+	# wherever it lay in view (24 of them ~120, measured 2026-12-10)
+	for mi in holder.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).visibility_range_end = DRAW_RANGE
 	body_entered.connect(_on_body_entered)
 
 	_all.append(self)

@@ -68,6 +68,8 @@ func _ready() -> void:
 	var saver := SaveGame.new()       # puts the rest back, then autosaves
 	saver.player = _player
 	add_child(saver)
+	if FrameProbe.wanted():           # frame-time report: `-- --probe` or `?probe` in the browser
+		add_child(FrameProbe.new())
 
 
 func _process(delta: float) -> void:
