@@ -41,6 +41,8 @@ static func _mode() -> String:
 		return "walk"
 	if q.contains("probe=split"):
 		return "split"
+	if q.contains("probe=stand"):
+		return "stand"
 	return "probe" if q.contains("probe") else ""
 
 
@@ -104,6 +106,9 @@ func _run() -> void:
 	var hud := get_tree().get_first_node_in_group("hud")
 	if hud and "show_start" in hud:
 		hud.show_start = false        # measure the in-play HUD, not the title screen
+	if _mode() == "stand":
+		await _stand(player)
+		return
 	if _mode() == "split":
 		await _split(player)
 		_say("PROBE done")
@@ -328,6 +333,28 @@ func _split(player: Node3D) -> void:
 					nodes[j].process_mode = modes[j]
 			var b2 := await _mean_rows(1.0)
 			_say("PROBE    stop %-16s x%-4d phys -%4.1f  scripts -%4.1f  render -%4.1f ms" % [k, nodes.size(), b2[1] - r[1], b2[2] - r[2], b2[3] - r[3]])
+
+
+## Stands at a spot (?probe=stand&at=34,42) and keeps reporting, for a browser
+## profiler to record the steady frame. window.fogProbeReady turns true once settled.
+func _stand(player: Node3D) -> void:
+	var q := ""
+	if OS.has_feature("web"):
+		q = str(JavaScriptBridge.eval("window.location.search", true))
+	else:
+		q = " ".join(OS.get_cmdline_user_args())
+	var at := SPOT
+	var m := RegEx.create_from_string("at=(-?[0-9.]+),(-?[0-9.]+)").search(q)
+	if m:
+		at = Vector3(float(m.get_string(1)), 0.2, float(m.get_string(2)))
+	WorldClock.minutes = 13.0 * 60.0
+	player.teleport(at, 0.0)
+	await _wait(4.0)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.fogProbeReady = true;", true)
+	while true:
+		var r := await _mean_rows(3.0)
+		_say("PROBE stand (%.0f, %.0f): work %.1f = phys %.1f + scripts %.1f + render %.1f, draws %.0f" % [at.x, at.z, r[0], r[1], r[2], r[3], r[6]])
 
 
 func _mean_rows(secs: float) -> Array:
