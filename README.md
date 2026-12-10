@@ -94,6 +94,15 @@ One-time setup:
 3. Add a repository variable named `ITCH_USER` with your itch.io username (**Settings > Secrets and variables > Actions > Variables**).
 4. Run the workflow once, then on the itch project's edit page tick **This file will be played in the browser** on the `html5` upload.
 
+### Windows build
+
+`.github/workflows/build-windows.yml` exports the **Windows Desktop** preset into one file, `Fogtown.exe` (game data embedded, 64-bit, ~100 MB, no installer):
+
+- every push to `main` and **Actions > Build Windows > Run workflow**: download the zip from the run page, under **Artifacts** (kept 30 days);
+- a tag starting with `v` (e.g. `v0.1.0`): also a **GitHub Release** with `Fogtown-windows-v0.1.0.zip`, and the itch.io channel `windows` when the itch secret and variable above exist. Ticking **Also publish to itch.io** on a manual run does the same itch push. On the itch edit page, mark that upload as **Windows**.
+
+The exe isn't code-signed, so Windows SmartScreen shows "Windows protected your PC" the first time: **More info > Run anyway**. On desktop the pause menu has **QUIT GAME** (it saves first). Steam will want the same export, uploaded as a depot with SteamPipe.
+
 ## Rebuilding the protagonist
 
 The protagonist is generated from code, not hand-modelled, so tweaks are edits to numbers:
