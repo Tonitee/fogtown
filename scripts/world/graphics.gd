@@ -29,8 +29,11 @@ static func low() -> bool:
 	return GameSettings.graphics_low
 
 
+## FrameProbe ?probe=walk&noshadow: sun shadows off to measure what they cost.
+static var probe_no_shadows := false
+
 static func shadows() -> bool:
-	return not GameSettings.graphics_low
+	return not GameSettings.graphics_low and not probe_no_shadows
 
 
 ## How many street lamps near the camera cast real light (StreetLights).

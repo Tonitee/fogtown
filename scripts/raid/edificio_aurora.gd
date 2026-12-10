@@ -27,6 +27,11 @@ var _shutter: Node3D
 var _shutter_body: StaticBody3D
 
 
+## The roof: the marksman and the beer break are seen from the street.
+func open_air(local: Vector3) -> bool:
+	return local.y > ROOF - 1.0
+
+
 func _build_place() -> void:
 	hideout_id = "edificio_aurora"
 	display_name = "EDIFICIO AURORA"
