@@ -1,0 +1,128 @@
+name: Publish to itch.io
+
+# Runs only when Antonio chooses to publish: press "Run workflow" on the
+# Actions tab, or push a tag like v0.1.0. GitHub Pages keeps the daily builds.
+#
+# One-time setup (see README "Publishing on itch.io"):
+#   - repo secret   BUTLER_API_KEY = itch.io API key (itch.io > Settings > API keys)
+#   - repo variable ITCH_USER      = itch.io username (the part before .itch.io)
+#   - itch project page with the URL slug "fogtown", Kind of project: HTML
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version shown on itch.io (empty = date + commit)"
+        required: false
+        default: ""
+      threads:
+        description: "Threaded build (needs itch's SharedArrayBuffer option; won't run on iPhone/iPad or Safari)"
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: itch
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: 4.5.1
+  EM_VERSION: 4.0.11
+  ITCH_GAME: fogtown
+  ITCH_CHANNEL: html5
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check itch.io settings
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: ${{ vars.ITCH_USER }}
+        run: |
+          missing=0
+          if [ -z "$BUTLER_API_KEY" ]; then echo "::error::Add the repo secret BUTLER_API_KEY (itch.io > Settings > API keys)"; missing=1; fi
+          if [ -z "$ITCH_USER" ]; then echo "::error::Add the repo variable ITCH_USER (your itch.io username)"; missing=1; fi
+          exit $missing
+
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot and export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot and export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          curl -fsSL -o /tmp/templates.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          TPL_DIR=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$TPL_DIR"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl
+          cp /tmp/tpl/templates/web_* /tmp/tpl/templates/version.txt "$TPL_DIR/"
+
+      # The slim engine is built by the Pages workflow on main and shared
+      # through the Actions cache (same key). Only the single-threaded build
+      # uses it; the threaded build uses Godot's official threaded template.
+      - name: Restore slim web engine
+        if: ${{ !inputs.threads }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/web_engine
+          key: web-engine-${{ env.GODOT_VERSION }}-${{ env.EM_VERSION }}-${{ hashFiles('tools/web_engine/custom.py') }}
+
+      - name: Export web build
+        env:
+          THREADS: ${{ inputs.threads && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          GODOT=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          if [ "$THREADS" = "true" ]; then
+            echo "Threaded build (official template)"
+            sed -i 's|^variant/thread_support=.*|variant/thread_support=true|' export_presets.cfg
+            sed -i 's|^custom_template/release=.*|custom_template/release=""|' export_presets.cfg
+          elif [ -f ~/web_engine/web_slim_release.zip ]; then
+            echo "Single-threaded build, slim web engine"
+            sed -i "s|^custom_template/release=.*|custom_template/release=\"$HOME/web_engine/web_slim_release.zip\"|" export_presets.cfg
+          else
+            echo "::warning::Slim web engine not in the cache yet (it is built by the Pages deploy on main): using the official template"
+          fi
+          mkdir -p build/itch
+          "$GODOT" --headless --import || true
+          "$GODOT" --headless --export-release "Web" build/itch/index.html
+          test -f build/itch/index.html
+          ls -la build/itch
+
+      - name: Install butler
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          mkdir -p ~/butler && unzip -q /tmp/butler.zip -d ~/butler && chmod +x ~/butler/butler
+          ~/butler/butler -V
+
+      - name: Push to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: ${{ vars.ITCH_USER }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_VERSION:-}" ]; then VERSION="$INPUT_VERSION"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then VERSION="$GITHUB_REF_NAME"
+          else VERSION="$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"; fi
+          echo "Publishing $VERSION to $ITCH_USER/$ITCH_GAME:$ITCH_CHANNEL"
+          ~/butler/butler push build/itch "$ITCH_USER/$ITCH_GAME:$ITCH_CHANNEL" --userversion "$VERSION"
+          echo "### Published $VERSION to https://$ITCH_USER.itch.io/$ITCH_GAME" >> "$GITHUB_STEP_SUMMARY"

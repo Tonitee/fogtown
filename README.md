@@ -65,7 +65,7 @@ models/spirits/      Spirit enemies: yurei.glb (no skeleton, parts animated in c
 tools/env/           Python scripts that paint the prop atlases and build the props in Blender
 tools/spirits/       Python scripts for the spirit enemies (yurei atlas + model, concept blockouts)
 export_presets.cfg   Web export preset
-.github/workflows/   CI that exports the web build and deploys it to Pages
+.github/workflows/   CI: web build to Pages on every merge; itch.io publish on demand
 ```
 
 ## Running locally
@@ -77,6 +77,22 @@ export_presets.cfg   Web export preset
 ## Deploying
 
 Every push to `main` runs `.github/workflows/deploy-web.yml`, which exports the Web preset with Godot in headless mode and publishes it to GitHub Pages. In the repository settings, **Pages > Source** must be set to **GitHub Actions**.
+
+### Publishing on itch.io
+
+GitHub Pages keeps the daily builds. The itch.io page only changes when you choose to publish, with `.github/workflows/publish-itch.yml`:
+
+- **Actions > Publish to itch.io > Run workflow** (optionally type a version, e.g. `0.1.0`), or
+- push a tag starting with `v`, e.g. `git tag v0.1.0 && git push origin v0.1.0`.
+
+It exports the same single-threaded Web build (slim engine) and uploads it with [butler](https://itch.io/docs/butler/) to `<ITCH_USER>/fogtown`, channel `html5`. Tick **Threaded build** only together with itch's *SharedArrayBuffer support* option; threaded builds don't run on iPhone/iPad or in Safari.
+
+One-time setup:
+
+1. On itch.io, create a project with the URL `fogtown` and **Kind of project: HTML** (save it as a draft).
+2. Copy an API key from **itch.io > Settings > API keys** into a repository secret named `BUTLER_API_KEY` (**Settings > Secrets and variables > Actions > Secrets**).
+3. Add a repository variable named `ITCH_USER` with your itch.io username (**Settings > Secrets and variables > Actions > Variables**).
+4. Run the workflow once, then on the itch project's edit page tick **This file will be played in the browser** on the `html5` upload.
 
 ## Rebuilding the protagonist
 
