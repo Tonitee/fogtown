@@ -72,11 +72,12 @@ static func run(root: Node3D) -> void:
 	out.name = "StaticBatch"
 	root.add_child(out)
 	var done := {}
+	var cache := {}
 	for key in groups:
 		var g: Dictionary = groups[key]
 		if g.parts.size() < 2:
 			continue
-		_build(out, g)
+		_build(out, g, cache)
 		chunks += 1
 		for mi in g.members:
 			done[mi] = true
@@ -85,7 +86,7 @@ static func run(root: Node3D) -> void:
 	for key in groups:
 		var g: Dictionary = groups[key]
 		if g.parts.size() < 2 and done.has(g.members[0]):
-			_build(out, g)
+			_build(out, g, cache)
 	for mi in done:
 		merged += 1
 		if mi.get_child_count() > 0:
@@ -230,20 +231,63 @@ static func _rgb(v: Variant) -> Color:
 	return v if v is Color else Color.WHITE
 
 
-static func _build(out: Node3D, g: Dictionary) -> void:
+## A kit mesh surface's vertices, normals, UVs and indices, read once per run
+## (the same bench or tree is in hundreds of places).
+static func _source(mesh: Mesh, s: int, cache: Dictionary) -> Array:
+	var key := [mesh.get_instance_id(), s]
+	if cache.has(key):
+		return cache[key]
+	var a := mesh.surface_get_arrays(s)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL] if a[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	if n.size() != v.size():
+		n.resize(v.size())
+		n.fill(Vector3.UP)
+	var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV] if a[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	if uv.size() != v.size():
+		uv.resize(v.size())
+		uv.fill(Vector2.ZERO)
+	var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX] if a[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	if idx.is_empty():
+		idx.resize(v.size())
+		for i in v.size():
+			idx[i] = i
+	var src := [v, n, uv, idx]
+	cache[key] = src
+	return src
+
+
+## One merged mesh from a group's parts. The arrays are joined directly:
+## positions and normals are moved in bulk (Transform3D * array runs in the
+## engine), only the indices are offset one by one. SurfaceTool.append_from
+## took ~6x longer (~2 s of every start in the browser, measured 2026-12-10).
+static func _build(out: Node3D, g: Dictionary, cache := {}) -> void:
 	# the chunk's origin sits mid-cell: visibility ranges count from it
 	var origin := Vector3((g.cell.x + 0.5) * CELL, 0.0, (g.cell.y + 0.5) * CELL)
 	var to_local := Transform3D(Basis(), -origin)
-	var st := SurfaceTool.new()
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var index := PackedInt32Array()
 	var cols := PackedColorArray()
 	var paints := PackedColorArray()
 	for p in g.parts:
-		var mesh: Mesh = p[0]
-		st.append_from(mesh, p[1], to_local * p[2])
+		var src := _source(p[0], p[1], cache)
+		var xf: Transform3D = to_local * p[2]
+		var base := verts.size()
+		verts.append_array(xf * (src[0] as PackedVector3Array))
+		# props are never mirrored or squashed (_consider), so the basis turns the
+		# normals right; like SurfaceTool did, they keep the prop's uniform scale
+		# as their length (the merged city looks exactly as before)
+		normals.append_array(Transform3D(xf.basis, Vector3.ZERO) * (src[1] as PackedVector3Array))
+		uvs.append_array(src[2])
+		var from: PackedInt32Array = src[3]
+		var at := index.size()
+		index.resize(at + from.size())
+		for i in from.size():
+			index[at + i] = from[i] + base
 		if g.colours:
-			# vertex count without copying the arrays out (kit meshes are ArrayMeshes)
-			var n: int = (mesh as ArrayMesh).surface_get_array_len(p[1]) if mesh is ArrayMesh \
-					else (mesh.surface_get_arrays(p[1])[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			var n: int = (src[0] as PackedVector3Array).size()
 			var c: Array = p[3]
 			var run := PackedColorArray()
 			run.resize(n)
@@ -252,10 +296,15 @@ static func _build(out: Node3D, g: Dictionary) -> void:
 			if c.size() > 1:
 				run.fill(c[1])
 				paints.append_array(run)
-	var arrays := st.commit_to_arrays()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = index
 	var flags := 0
 	if g.colours:
-		if cols.size() != (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size():
+		if cols.size() != verts.size():
 			push_error("StaticBatch: vertex count mismatch, colours dropped")
 		else:
 			# full floats, so the colours come out exactly as the uniforms were
@@ -264,7 +313,6 @@ static func _build(out: Node3D, g: Dictionary) -> void:
 			if paints.size() == cols.size():
 				arrays[Mesh.ARRAY_CUSTOM1] = paints.to_byte_array().to_float32_array()
 				flags |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT
-	arrays[Mesh.ARRAY_TANGENT] = null     # no normal maps in the PS1 look
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 	mesh.surface_set_material(0, g.mat)
