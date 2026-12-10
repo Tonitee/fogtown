@@ -19,6 +19,14 @@ const DEFAULT := "concrete"
 
 static var _slabs: Array = []    # {inv: Transform3D, half: Vector2, top: float, surface: String}
 static var _decks: Array = []    # same, for pier boardwalks: only where no ground slab is
+## The same slabs and decks filed by GRID-metre square of the map, so a
+## lookup only reads the few under that spot: it runs for every audible
+## car each physics tick and every footstep, and the city has thousands of
+## slabs (reading them all cost ~0.7 ms a tick per car, measured 2026-12-10).
+## Each square keeps the slabs in their original order: same answers.
+const GRID := 16.0
+static var _slab_grid := {}      # Vector2i -> Array of slabs
+static var _deck_grid := {}
 static var _zones: Array = []    # {node: Node3D, xf: Transform3D, half: Vector3, surface: String}
 static var _built := false
 
@@ -26,6 +34,8 @@ static var _built := false
 static func reset() -> void:
 	_slabs.clear()
 	_decks.clear()
+	_slab_grid.clear()
+	_deck_grid.clear()
 	_zones.clear()
 	_built = false
 
@@ -68,9 +78,10 @@ static func surface_at(tree: SceneTree, pos: Vector3) -> String:
 	if not _built and tree.current_scene:
 		_built = true
 		_collect(tree.current_scene)
-	var best := _highest(_slabs, pos)
+	var cell := Vector2i(floori(pos.x / GRID), floori(pos.z / GRID))
+	var best := _highest(_slab_grid.get(cell, []), pos)
 	if best == "":
-		best = _highest(_decks, pos)
+		best = _highest(_deck_grid.get(cell, []), pos)
 	return best if best != "" else DEFAULT
 
 
@@ -125,7 +136,7 @@ static func _from_mesh(mi: MeshInstance3D) -> void:
 		top = mi.global_position.y
 	else:
 		return
-	_slabs.append({"inv": mi.global_transform.affine_inverse(), "half": half, "top": top, "surface": surface})
+	_file(_slabs, _slab_grid, {"inv": mi.global_transform.affine_inverse(), "half": half, "top": top, "surface": surface})
 
 
 ## Flat boxes at the waterline are the piers' boardwalks (as in CityMap),
@@ -140,8 +151,28 @@ static func _from_body(body: StaticBody3D) -> void:
 		var s: Vector3 = cs.shape.size * xf.basis.get_scale()
 		var top := xf.origin.y + s.y * 0.5
 		if top <= 0.05 and top > -0.6 and s.y < 1.0 and minf(s.x, s.z) >= 0.7:
-			_decks.append({"inv": xf.orthonormalized().affine_inverse(), "half": Vector2(s.x, s.z) * 0.5,
+			_file(_decks, _deck_grid, {"inv": xf.orthonormalized().affine_inverse(), "half": Vector2(s.x, s.z) * 0.5,
 					"top": top, "surface": "wood"})
+
+
+## Adds a slab to the list and to every grid square its footprint touches
+## (with a metre to spare).
+static func _file(list: Array, grid: Dictionary, s: Dictionary) -> void:
+	list.append(s)
+	var xf: Transform3D = (s.inv as Transform3D).affine_inverse()
+	var h: Vector2 = s.half
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for c in [Vector3(-h.x, 0, -h.y), Vector3(h.x, 0, -h.y), Vector3(-h.x, 0, h.y), Vector3(h.x, 0, h.y)]:
+		var w: Vector3 = xf * c
+		lo = Vector2(minf(lo.x, w.x), minf(lo.y, w.z))
+		hi = Vector2(maxf(hi.x, w.x), maxf(hi.y, w.z))
+	for x in range(floori((lo.x - 1.0) / GRID), floori((hi.x + 1.0) / GRID) + 1):
+		for z in range(floori((lo.y - 1.0) / GRID), floori((hi.y + 1.0) / GRID) + 1):
+			var k := Vector2i(x, z)
+			if not grid.has(k):
+				grid[k] = []
+			grid[k].append(s)
 
 
 ## One footstep at `pos`. `speed` in m/s sets how hard the foot comes down.

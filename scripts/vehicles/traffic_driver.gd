@@ -347,21 +347,26 @@ func _scan() -> Vector3:
 	var shift := 0.0
 	var person := 0.0
 	var passing_static := INF            # distance to the parked car it's passing
-	var samples := _samples()
+	# The lane samples are only worked out once something is near enough to
+	# be on the lane: most ticks nothing is, and they were most of the cost
+	# of a traffic car (measured 2026-12-10).
+	var samples := []
+	var here := car.global_position
 	# people: the player (on foot), gangsters, anyone else walking
 	var bodies: Array = []
 	var pl := traffic.get_tree().get_first_node_in_group("player") as Node3D
 	if pl and pl.get("vehicle") == null:
 		bodies.append(pl)
 	for e in traffic.get_tree().get_nodes_in_group("enemies"):
-		if not e.get("dead"):
+		if here.distance_squared_to(e.global_position) <= NEAR_ONLY * NEAR_ONLY and not e.get("dead"):
 			bodies.append(e)
 	for e in traffic.get_tree().get_nodes_in_group("pedestrians"):
 		bodies.append(e)
-	var here := car.global_position
 	for b in bodies:
 		if here.distance_squared_to(b.global_position) > NEAR_ONLY * NEAR_ONLY:
 			continue                       # nowhere near the lane ahead (cheap skip)
+		if samples.is_empty():
+			samples = _samples()
 		var f: Variant = _on_path(samples, b.global_position)
 		if f == null or f.x > LOOK_AHEAD or f.x < 0.0:
 			continue
@@ -393,6 +398,8 @@ func _scan() -> Vector3:
 		var other := c as Car
 		if here.distance_squared_to(other.global_position) > NEAR_ONLY * NEAR_ONLY:
 			continue
+		if samples.is_empty():
+			samples = _samples()
 		var f: Variant = _on_path(samples, other.global_position)
 		if f == null:
 			continue
