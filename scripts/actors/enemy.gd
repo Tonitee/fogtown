@@ -22,6 +22,10 @@ var head_height := 1.75      # where the HUD health bar floats
 var _spawn := Transform3D()
 var _flash := 0.0
 var _flash_color := Color(1, 1, 1)
+var _flash_shown := -1.0
+## Call _set_flash every tick even with no hit flash (the yurei fades its
+## opacity through it). Others only touch their materials while flashing.
+var flash_every_tick := false
 
 
 func _ready() -> void:
@@ -36,7 +40,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_flash = maxf(_flash - delta * 6.0, 0.0)
 	hurt_timer = maxf(hurt_timer - delta, 0.0)
-	_set_flash(Color(_flash_color, _flash))
+	if flash_every_tick or _flash > 0.0 or _flash_shown != 0.0:
+		_set_flash(Color(_flash_color, _flash))
+		_flash_shown = _flash
 	if dead:
 		return
 	_think(delta)

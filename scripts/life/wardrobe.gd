@@ -327,12 +327,27 @@ static func dress(body: Dictionary, outfit := {}, mannequin := false, base := "h
 		var id: String = o[slot]
 		var c := cut(id)
 		cuts[c] = true
-		if c != "" and not is_atlas_piece(id) and body.cloth_surface.has(c):
+		if c != "" and not is_atlas_piece(id) and body.cloth_surface.has(c) and body.wear.has(c):
 			var cm: ShaderMaterial = body.cloth[slot]
 			cm.set_shader_parameter("albedo_texture", piece_texture(id))
 			(body.wear[c] as MeshInstance3D).set_surface_override_material(body.cloth_surface[c], cm)
 	for c in body.wear:
 		(body.wear[c] as MeshInstance3D).visible = cuts.has(c)
+
+
+## Frees the clothing cuts a body isn't wearing (every hero-based body
+## carries all ~25 of them, hidden): people who never change clothes keep
+## only what they have on. Humanoid.build calls it at the end of the frame
+## the body was made in, after it was dressed.
+static func trim(body: Dictionary) -> void:
+	if not body.has("wear"):
+		return
+	for c in body.wear.keys():
+		var m: MeshInstance3D = body.wear[c]
+		if is_instance_valid(m) and not m.visible:
+			body.wear.erase(c)
+			m.get_parent().remove_child(m)
+			m.queue_free()
 
 
 ## The hero's atlas wearing `outfit`, made once per combination. Only the
@@ -393,9 +408,11 @@ static func ghost(parent: Node3D, id: String) -> Node3D:
 	mat.set_shader_parameter("albedo_texture", piece_texture(id))
 	for mi in hero.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
-		m.visible = String(m.name) == "wear_" + c
-		if not m.visible:
+		if String(m.name) != "wear_" + c:
+			m.get_parent().remove_child(m)     # only the piece itself hangs there
+			m.queue_free()
 			continue
+		m.visible = true
 		m.visibility_range_end = EnvProps.VIEW_DISTANCE
 		for i in m.mesh.get_surface_count():
 			var sm := m.mesh.surface_get_material(i)
@@ -405,6 +422,7 @@ static func ghost(parent: Node3D, id: String) -> Node3D:
 	anim.play("hang")
 	anim.seek(0.0, true)
 	anim.pause()
+	AnimLod.freeze(hero)              # hangs still: posed once, never again
 	return hero
 
 

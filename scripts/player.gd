@@ -240,7 +240,7 @@ func _ready() -> void:
 
 	_visual = Node3D.new()
 	add_child(_visual)
-	_body = Humanoid.build(_visual, HERO_ATLAS)
+	_body = Humanoid.build(_visual, HERO_ATLAS, Humanoid.HERO_SCENE, true)
 	Wardrobe.dress(_body)       # the clothes you bought (scripts/life/wardrobe.gd)
 	_anim = _body.anim
 	# on a bike: the whole body by IK, after the arm modifiers, before hit flinches

@@ -63,6 +63,7 @@ func _ready() -> void:
 	CityMap.build(self)
 	StaticBatch.run.call_deferred(self)   # fixed scenery -> a few big meshes (far fewer draw calls)
 	Graphics.install.call_deferred(get_tree())   # draw distances + the GRAPHICS setting
+	add_child(AnimLod.new())          # people out of sight stop being animated
 	_add_hud()
 	var saver := SaveGame.new()       # puts the rest back, then autosaves
 	saver.player = _player

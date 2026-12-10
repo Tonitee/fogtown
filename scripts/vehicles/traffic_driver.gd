@@ -23,6 +23,9 @@ const TURN_SPEED := 4.5
 const COMFORT_DECEL := 4.0       # m/s^2 planned braking
 const GAP := 3.0                 # metres kept to the car ahead when stopped
 const LOOK_AHEAD := 30.0         # obstacle scan distance
+## Anything further than this from the car can't be on the lane it scans
+## (samples reach LOOK_AHEAD + 4 m, _on_path takes 6 m either side).
+const NEAR_ONLY := LOOK_AHEAD + 4.0 + 6.0 + 5.0
 const HALF_W := 0.88
 const SIDE_CLEAR := 0.45         # spare room passing things
 const MAX_PASS := 2.6            # most it will shift left to pass (m)
@@ -355,7 +358,10 @@ func _scan() -> Vector3:
 			bodies.append(e)
 	for e in traffic.get_tree().get_nodes_in_group("pedestrians"):
 		bodies.append(e)
+	var here := car.global_position
 	for b in bodies:
+		if here.distance_squared_to(b.global_position) > NEAR_ONLY * NEAR_ONLY:
+			continue                       # nowhere near the lane ahead (cheap skip)
 		var f: Variant = _on_path(samples, b.global_position)
 		if f == null or f.x > LOOK_AHEAD or f.x < 0.0:
 			continue
@@ -385,6 +391,8 @@ func _scan() -> Vector3:
 		if c == car:
 			continue
 		var other := c as Car
+		if here.distance_squared_to(other.global_position) > NEAR_ONLY * NEAR_ONLY:
+			continue
 		var f: Variant = _on_path(samples, other.global_position)
 		if f == null:
 			continue

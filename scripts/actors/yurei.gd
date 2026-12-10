@@ -53,6 +53,7 @@ var _flames: Array[Dictionary] = []
 
 func _build() -> void:
 	display_name = "YUREI"
+	flash_every_tick = true          # her fade rides on _set_flash
 	# coins from the offering she was buried with, now and then (guess)
 	cash_chance = 0.35
 	cash_range = Vector2i(5, 15)

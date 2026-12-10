@@ -241,7 +241,9 @@ static func _build(out: Node3D, g: Dictionary) -> void:
 		var mesh: Mesh = p[0]
 		st.append_from(mesh, p[1], to_local * p[2])
 		if g.colours:
-			var n: int = (mesh.surface_get_arrays(p[1])[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+			# vertex count without copying the arrays out (kit meshes are ArrayMeshes)
+			var n: int = (mesh as ArrayMesh).surface_get_array_len(p[1]) if mesh is ArrayMesh \
+					else (mesh.surface_get_arrays(p[1])[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 			var c: Array = p[3]
 			var run := PackedColorArray()
 			run.resize(n)

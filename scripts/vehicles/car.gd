@@ -695,7 +695,26 @@ func _loop_player(sound: String, at := Vector3(0, 0.6, 1.5)) -> AudioStreamPlaye
 
 
 # --- driving ------------------------------------------------------------------------
+## Traffic deep in the fog, past where it's drawn: simulated every
+## FAR_STEP physics ticks with that much time at once (Antonio 2026-12-10,
+## "park far-away cars"). Same route and speeds, a third of the cost.
+const FAR_AWAY := 85.0
+const FAR_STEP := 3
+var _far_n := 0
+var _far_k := 1.0                  # ticks this step stands for
+
+
 func _physics_process(delta: float) -> void:
+	_far_k = 1.0
+	if driver == null and autopilot is TrafficDriver:     # racers always run in full
+		var cam := get_viewport().get_camera_3d()
+		if cam and cam.global_position.distance_squared_to(global_position) > FAR_AWAY * FAR_AWAY:
+			_far_n += 1
+			if _far_n < FAR_STEP:
+				return
+			_far_k = float(_far_n)
+			delta *= _far_k
+		_far_n = 0
 	_crash_cool = maxf(_crash_cool - delta, 0.0)
 	if driver == null and autopilot == null and velocity.length_squared() < 0.0001:
 		return                                   # parked: costs nothing
@@ -780,7 +799,7 @@ func _physics_process(delta: float) -> void:
 	fwd = global_basis.z
 	side = global_basis.x
 	var before := fwd * v_f + side * v_s
-	velocity = before
+	velocity = before * _far_k              # a far step covers _far_k ticks
 	move_and_slide()
 	_after_move(before, delta)
 
@@ -790,7 +809,8 @@ func _physics_process(delta: float) -> void:
 	_stick_to_ground(delta)
 	_update_body(delta, v_s)
 	_update_wheels(delta)
-	_update_marks(input.y, handbrake, v_f, v_s)
+	if _far_k == 1.0:
+		_update_marks(input.y, handbrake, v_f, v_s)   # nobody sees tyre marks in the fog
 	_update_sound(delta, input.y, absf(v_s))
 
 
@@ -822,7 +842,7 @@ func _after_move(before: Vector3, delta: float) -> void:
 				"position": c.get_position(), "normal": n, "direction": before.normalized(),
 				"source": driver, "kind": "car",
 			})
-	velocity = get_real_velocity()          # what's left after the walls
+	velocity = get_real_velocity() / _far_k   # what's left after the walls
 	velocity.y = 0.0
 	if impact > 2.5 and _crash_cool <= 0.0:
 		_crash_cool = 0.4
