@@ -74,7 +74,17 @@ func _process(delta: float) -> void:
 	for bed in BEDS:
 		_weight[bed] = move_toward(_weight[bed], target[bed], delta * 0.5)
 		var w: float = _weight[bed]
-		(_players[bed] as AudioStreamPlayer).volume_db = LEVEL[bed] + linear_to_db(maxf(w, 0.0001)) if w > 0.002 else -80.0
+		var p: AudioStreamPlayer = _players[bed]
+		var db: float = LEVEL[bed] + linear_to_db(maxf(w, 0.0001)) if w > 0.002 else -80.0
+		# only touch the player when the level really moved, and let silent
+		# beds rest: each change is a call into the page's audio on the web
+		if absf(p.volume_db - db) > 0.1:
+			p.volume_db = db
+		if p.playing != (w > 0.002):
+			if w > 0.002:
+				p.play(randf() * maxf(p.stream.get_length() - 1.0, 0.0))
+			else:
+				p.stop()
 	_one_shots(delta, at, harbor, night)
 
 

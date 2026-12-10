@@ -144,6 +144,7 @@ var _marking := false
 var _tyre_smoke: CPUParticles3D
 var _engine_load: AudioStreamPlayer3D
 var _road: AudioStreamPlayer3D
+var _audible := false                    # engine loops running (camera close enough to hear)
 var _rpm := 0.0
 var _gear := 0
 var _lean := Vector2.ZERO
@@ -667,9 +668,10 @@ func _set_engine(on: bool) -> void:
 		_road = _loop_player("road_noise", Vector3(0, 0.3, 0))
 		_skid = _loop_player("skid", Vector3(0, 0.2, 0))
 	if _engine:
+		_audible = on
 		for a in [_engine, _engine_load, _road, _skid]:
-			(a as AudioStreamPlayer3D).playing = on
 			(a as AudioStreamPlayer3D).volume_db = -60.0
+			(a as AudioStreamPlayer3D).playing = on and (a == _engine or a == _engine_load)
 
 
 ## A looping sound on the car: engine at the front, tyres at the wheels.
@@ -953,6 +955,20 @@ func _smoke_tyres(k: float) -> void:
 func _update_sound(delta: float, throttle: float, slide: float) -> void:
 	if _engine == null or not engine_on:
 		return
+	# Every playing sound costs work each physics tick (in the browser each
+	# one is a call into the page's audio, the main cost of a web frame with
+	# traffic about). So the loops only play while the camera is close enough
+	# to hear them, the tyre loops only while there is something to hear.
+	var cam := get_viewport().get_camera_3d()
+	var near := cam == null or cam.global_position.distance_squared_to(global_position) < HEAR_FROM * HEAR_FROM
+	if near != _audible:
+		_audible = near
+		_engine.playing = near
+		_engine_load.playing = near
+	if not near:
+		_road.playing = false
+		_skid.playing = false
+		return
 	var v := absf(speed)
 	var gears: Array[float] = [0.0, 7.0, 14.0, 22.0, top_speed + 1.0]
 	_gear = 0
@@ -971,25 +987,51 @@ func _update_sound(delta: float, throttle: float, slide: float) -> void:
 	# revs; a gear change drops the revs and the note falls with them.
 	var load := clampf((_rpm - 0.1) / 0.5, 0.0, 1.0)
 	var push := 3.0 if throttle > 0.0 else 0.0
-	_engine.pitch_scale = 0.9 + _rpm * 0.6
-	_engine_load.pitch_scale = 0.62 + _rpm * 0.62
-	_engine.volume_db = -8.0 + linear_to_db(maxf(1.0 - load, 0.0001))
-	_engine_load.volume_db = -9.0 + push + linear_to_db(maxf(load, 0.0001))
+	var e_pitch := 0.9 + _rpm * 0.6
+	var l_pitch := 0.62 + _rpm * 0.62
+	var e_db := -8.0 + linear_to_db(maxf(1.0 - load, 0.0001))
+	var l_db := -9.0 + push + linear_to_db(maxf(load, 0.0001))
 	if _sputter > 0.0:
-		_engine.pitch_scale *= 0.7
-		_engine_load.pitch_scale *= 0.7
-		_engine.volume_db -= 9.0
-		_engine_load.volume_db -= 9.0
+		e_pitch *= 0.7
+		l_pitch *= 0.7
+		e_db -= 9.0
+		l_db -= 9.0
+	_tune(_engine, e_db, e_pitch)
+	_tune(_engine_load, l_db, l_pitch)
 	# Tyres on the road: louder with speed, a deep rumble on the old setts.
 	var ground := Footsteps.surface_at(get_tree(), global_position)
 	var roll := clampf(v / 18.0, 0.0, 1.0)
 	var setts := ground == "stone" or ground == "gravel"
-	_road.pitch_scale = (0.7 if setts else 0.85) + roll * 0.4
-	_road.volume_db = (-60.0 if v < 0.5 else -20.0 + roll * 12.0 + (5.0 if setts else 0.0))
-	_road.attenuation_filter_cutoff_hz = 1800.0 if setts else 9000.0
+	_loop_on(_road, v >= 0.5)
+	if v >= 0.5:
+		_tune(_road, -20.0 + roll * 12.0 + (5.0 if setts else 0.0), (0.7 if setts else 0.85) + roll * 0.4)
+		var cut := 1800.0 if setts else 9000.0
+		if _road.attenuation_filter_cutoff_hz != cut:
+			_road.attenuation_filter_cutoff_hz = cut
 	var skid := clampf((slide - 2.0) / 6.0, 0.0, 1.0)
-	_skid.volume_db = lerpf(-30.0, -4.0, skid) if skid > 0.0 else -60.0
-	_skid.pitch_scale = 0.9 + skid * 0.2
+	_loop_on(_skid, skid > 0.0)
+	if skid > 0.0:
+		_tune(_skid, lerpf(-30.0, -4.0, skid), 0.9 + skid * 0.2)
+
+
+const HEAR_FROM := 95.0                  # m: the loops' max_distance is 90, silent past it
+
+
+## Start/stop a loop only when it changes (a restart would jump the sound).
+func _loop_on(a: AudioStreamPlayer3D, on: bool) -> void:
+	if a.playing != on:
+		if on:
+			a.volume_db = -60.0
+		a.playing = on
+
+
+## Set a loop's level and pitch only when they really moved: each change is
+## sent on to the audio (in the browser, a call into the page every time).
+func _tune(a: AudioStreamPlayer3D, db: float, pitch: float) -> void:
+	if absf(a.volume_db - db) > 0.25:
+		a.volume_db = db
+	if absf(a.pitch_scale - pitch) > 0.004:
+		a.pitch_scale = pitch
 
 
 # --- fuel -------------------------------------------------------------------------
