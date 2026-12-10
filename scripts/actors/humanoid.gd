@@ -11,7 +11,10 @@ const PSX := preload("res://shaders/psx.gdshader")
 ## Returns {root, anim, skeleton, carry, holster, arms, reload_arms, flinch, material, hand_r, hand_l, head}.
 ## `scene` swaps in another body built on the same skeleton and animations
 ## (e.g. models/gangster/gangster.glb from tools/hero/build_gangster.py).
-static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SCENE) -> Dictionary:
+## `keep_wardrobe`: keep every clothing cut on the body so it can change
+## clothes later (you and your character screen). Everyone else keeps only
+## what they wear once they're dressed (Wardrobe.trim, end of this frame).
+static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SCENE, keep_wardrobe := false) -> Dictionary:
 	var root := Node3D.new()
 	parent.add_child(root)
 	var hero := scene.instantiate()
@@ -67,6 +70,8 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 
 	var body := {"root": root, "anim": anim, "skeleton": sk, "arms": arms, "carry": carry, "holster": holster, "reload_arms": reload_arms, "flinch": flinch, "material": mat, "hand_r": hand, "hand_l": hand_l, "head": head}
 	body.merge(wear)
+	if not keep_wardrobe:
+		Wardrobe.trim.call_deferred(body)
 	return body
 
 

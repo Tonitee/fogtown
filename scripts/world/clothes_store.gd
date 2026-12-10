@@ -289,6 +289,7 @@ func _build_mannequins() -> void:
 		anim.play("idle")
 		anim.seek(0.4, true)
 		anim.pause()
+		AnimLod.freeze(holder)           # stands still: posed once, never again
 
 
 ## Where the try-on camera goes for someone standing at `at` (global): in

@@ -69,7 +69,7 @@ func _ready() -> void:
 
 	_turntable = Node3D.new()
 	_vp.add_child(_turntable)
-	var body := Humanoid.build(_turntable, HERO_ATLAS)
+	var body := Humanoid.build(_turntable, HERO_ATLAS, Humanoid.HERO_SCENE, true)
 	_body = body
 	(body.anim as AnimationPlayer).play("idle")
 	_pose(body)

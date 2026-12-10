@@ -36,6 +36,10 @@ const ARREST_BONUS := 150          # $ per arrest when the place is cleared (gue
 const SIGHT_LIT := 25.0
 const SIGHT_DARK := 12.0
 const ACTIVE_RANGE := 70.0
+## Who's inside (guards, dogs, loot) is only drawn while the camera is
+## within this of the building, inside it, or once the gang is on alert:
+## from further out the walls hide them anyway, but they were still drawn.
+const SHOW_INSIDE := 25.0
 ## Footstep noise radius by pace (m): crouch, walk, jog, sprint.
 const STEP_NOISE := [0.0, 3.0, 8.0, 14.0]
 const SHOT_NOISE := 40.0
@@ -101,6 +105,7 @@ var _bell_player: AudioStreamPlayer3D
 var _ringing := 0.0
 var _aim_check := 0.0
 var _colliders: Node3D             # what the navmesh is baked from
+var _show_t := 0.0
 
 
 func _ready() -> void:
@@ -295,6 +300,10 @@ func _physics_process(delta: float) -> void:
 	for g in guards + dogs:
 		if is_instance_valid(g):
 			g.set_physics_process((active or alert >= Alert.ALARM) and not g.get("dragged"))
+	_show_t -= delta
+	if _show_t <= 0.0:
+		_show_t = 0.25
+		_show_inside()
 	if _report_due and (not active or not player_inside()):
 		_report_due = false               # walked out: the police report
 		var rep := get_tree().get_first_node_in_group("raid_report")
@@ -311,6 +320,28 @@ func _physics_process(delta: float) -> void:
 	_check_aim(delta)
 	_tick_alert(delta)
 	_tick_bell(delta)
+
+
+## Draws the people and loot inside only when they could be seen: the camera
+## near or in the building, or the gang on alert (they may come out). Anyone
+## standing outside the building stays drawn.
+func _show_inside() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var near := alert > Alert.CALM
+	if not near:
+		var c := to_local(cam.global_position)
+		for b in building:
+			if b.grow(SHOW_INSIDE).has_point(c):
+				near = true
+				break
+	for n in get_children():
+		if not (n is Enemy or n is RaidLoot):
+			continue
+		var show: bool = near or not _inside(to_local((n as Node3D).global_position), building)
+		if (n as Node3D).visible != show:
+			(n as Node3D).visible = show
 
 
 ## Footsteps: a noise every quarter second while moving, by pace.
