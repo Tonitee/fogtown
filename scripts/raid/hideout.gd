@@ -509,6 +509,8 @@ func trespassing() -> bool:
 
 
 func player_inside() -> bool:
+	if player == null or not is_instance_valid(player):
+		return false                      # first frames (LOADING): not met the player yet
 	return _inside(to_local(player.global_position), building)
 
 
