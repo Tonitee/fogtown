@@ -215,6 +215,9 @@ func _activate(id: String) -> void:
 			if not TouchControls.active:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			SaveGame.new_game(get_tree())
+		"quit":
+			get_tree().call_group("save_game", "save_now")
+			get_tree().quit()
 		"back":
 			_back()
 	queue_redraw()
@@ -289,7 +292,11 @@ func _draw() -> void:
 	var y := top + 110.0
 	match _page:
 		"main":
-			for item in [["resume", "RESUME"], ["settings", "SETTINGS"], ["controls", "CONTROLS"], ["new_game", "NEW GAME"]]:
+			var items := [["resume", "RESUME"], ["settings", "SETTINGS"], ["controls", "CONTROLS"], ["new_game", "NEW GAME"]]
+			# Desktop builds (Windows, Steam) need a way out; a browser tab just closes.
+			if OS.has_feature("pc"):
+				items.append(["quit", "QUIT GAME"])
+			for item in items:
 				_button(item[0], item[1], x, y)
 				y += 92.0
 			if _hint != "":

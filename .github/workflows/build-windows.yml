@@ -1,0 +1,138 @@
+name: Build Windows
+
+# Builds Fogtown.exe (one file, game data inside) and zips it.
+#   - every merge to main and every "Run workflow": the zip is attached to the
+#     run on the Actions tab (Artifacts, at the bottom of the run page).
+#   - a tag like v0.1.0: also a GitHub Release with the zip, and, when the
+#     itch.io secret/variable exist, the "windows" channel on itch.io.
+#   - "Run workflow" with "Also publish to itch.io" ticked: same itch push.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish_itch:
+        description: "Also publish to itch.io (windows channel)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # to create the GitHub Release on tags
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.5.1
+  ITCH_GAME: fogtown
+  ITCH_CHANNEL: windows
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Own cache key: the web workflows cache only the web templates.
+      - name: Cache Godot and Windows export templates
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-windows-${{ env.GODOT_VERSION }}
+
+      - name: Download Godot and Windows export templates
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot
+          curl -fsSL -o /tmp/godot.zip "$BASE/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          curl -fsSL -o /tmp/templates.tpz "$BASE/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          TPL_DIR=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$TPL_DIR"
+          unzip -q /tmp/templates.tpz 'templates/windows_*x86_64*' 'templates/version.txt' -d /tmp/tpl
+          cp /tmp/tpl/templates/* "$TPL_DIR/"
+          rm /tmp/templates.tpz
+
+      - name: Pick the version
+        id: version
+        env:
+          INPUT_REF_TYPE: ${{ github.ref_type }}
+          INPUT_REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$INPUT_REF_TYPE" = "tag" ]; then VERSION="$INPUT_REF_NAME"
+          else VERSION="$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"; fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          # Windows file properties want numbers only: v0.1.0 -> 0.1.0.0
+          if [[ "$VERSION" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            NUM="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.0"
+            sed -i "s|^application/file_version=.*|application/file_version=\"$NUM\"|" export_presets.cfg
+            sed -i "s|^application/product_version=.*|application/product_version=\"$NUM\"|" export_presets.cfg
+          fi
+
+      - name: Export Windows build
+        run: |
+          set -euo pipefail
+          GODOT=~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64
+          mkdir -p build/windows
+          "$GODOT" --headless --import || true
+          "$GODOT" --headless --export-release "Windows Desktop" build/windows/Fogtown.exe
+          test -f build/windows/Fogtown.exe
+          ls -la build/windows
+          cd build/windows && zip -9 -q "../Fogtown-windows-${{ steps.version.outputs.version }}.zip" ./*
+          ls -la ..
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fogtown-windows-${{ steps.version.outputs.version }}
+          path: build/windows
+          retention-days: 30
+
+      - name: GitHub Release (tags only)
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ZIP="build/Fogtown-windows-${TAG}.zip"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ZIP" --clobber
+          else
+            gh release create "$TAG" "$ZIP" --title "Fogtown $TAG" --notes "Windows build: unzip and run Fogtown.exe."
+          fi
+
+      - name: Check itch.io settings
+        id: itch
+        if: github.ref_type == 'tag' || inputs.publish_itch
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: ${{ vars.ITCH_USER }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ] || [ -z "$ITCH_USER" ]; then
+            echo "::warning::itch.io not set up (secret BUTLER_API_KEY / variable ITCH_USER): skipping the itch push"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push to itch.io
+        if: steps.itch.outputs.ok == 'true'
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_USER: ${{ vars.ITCH_USER }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          mkdir -p ~/butler && unzip -q /tmp/butler.zip -d ~/butler && chmod +x ~/butler/butler
+          ~/butler/butler push build/windows "$ITCH_USER/$ITCH_GAME:$ITCH_CHANNEL" --userversion "$VERSION"
+          echo "### Windows $VERSION on https://$ITCH_USER.itch.io/$ITCH_GAME" >> "$GITHUB_STEP_SUMMARY"
