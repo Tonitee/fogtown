@@ -55,3 +55,4 @@ world_fog={
 [physics]
 
 3d/physics_engine="Jolt Physics"
+common/max_physics_steps_per_frame=2
