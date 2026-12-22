@@ -78,6 +78,8 @@ static func build(parent: Node3D, atlas: Texture2D, scene: PackedScene = HERO_SC
 ## Hit flash on the body and whatever cloth it wears.
 static func set_flash(body: Dictionary, c: Color) -> void:
 	(body.material as ShaderMaterial).set_shader_parameter("flash", c)
+	if body.get("skin_material") != null:
+		(body.skin_material as ShaderMaterial).set_shader_parameter("flash", c)
 	for slot in body.get("cloth", {}):
 		(body.cloth[slot] as ShaderMaterial).set_shader_parameter("flash", c)
 

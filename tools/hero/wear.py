@@ -696,7 +696,7 @@ def _fit_crown(z0, z1, rings, cy=0.004, margin=1.05):
     """Grows a hat's crown rings so the hair locks (built before the clothes,
     in the body part) stay inside it: the hat sits on the hair instead of the
     hair poking through. Rings are (t, rx, ry) along z0 -> z1."""
-    hair = [v for v, b in zip(H.PARTS["body"][0], H.PARTS["body"][1]) if b == "head" and v.z > z0 - 0.005]
+    hair = [v for v, b in zip(*H.PARTS["body"][:2]) if b == "head" and v.z > z0 - 0.005]
     top = max(v.z for v in hair)
     out = []
     for r in rings:
