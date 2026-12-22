@@ -60,10 +60,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var mobile := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
-	if OS.get_environment("FOG_TOUCH") == "1":
-		mobile = true
-	active = mobile and (DisplayServer.is_touchscreen_available() or OS.get_environment("FOG_TOUCH") == "1")
+	active = GameSettings.on_phone() and (DisplayServer.is_touchscreen_available() or OS.get_environment("FOG_TOUCH") == "1")
 
 
 func _process(_delta: float) -> void:

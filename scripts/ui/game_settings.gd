@@ -17,6 +17,7 @@ static var speed_kmh := true          # speedometer in km/h (false: mph)
 static var show_fps := false          # frames per second in the top corner
 static var fullscreen := false        # whole screen instead of a window / browser tab
 static var graphics_low := false      # GRAPHICS LOW: lighter drawing for phones and weak laptops (Graphics)
+static var graphics_picked := false   # the player chose GRAPHICS himself; until then phones get LOW, the rest HIGH
 
 static var _loaded := false
 static var _fs_available := -1           # browser can go fullscreen: -1 not asked yet
@@ -38,13 +39,24 @@ static func load_settings() -> void:
 		speed_kmh = cfg.get_value("hud", "speed_kmh", true)
 		show_fps = cfg.get_value("hud", "show_fps", false)
 		fullscreen = cfg.get_value("display", "fullscreen", false)
+		# Older saves wrote graphics_low = false even when nobody had touched it,
+		# so without graphics_picked only a true counts as a choice.
 		graphics_low = cfg.get_value("display", "graphics_low", false)
+		graphics_picked = cfg.get_value("display", "graphics_picked", graphics_low)
+	if not graphics_picked:
+		graphics_low = on_phone()
 	apply()
 	# A desktop window can go fullscreen right away. A browser only allows it
 	# during a click or key press, so there start_fullscreen() does it on the
 	# first click of the game.
 	if not OS.has_feature("web"):
 		start_fullscreen()
+
+
+## A phone or tablet, in the browser or as an app (FOG_TOUCH=1 pretends, for tests).
+static func on_phone() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") \
+			or OS.get_environment("FOG_TOUCH") == "1"
 
 
 static func save() -> void:
@@ -59,6 +71,7 @@ static func save() -> void:
 	cfg.set_value("hud", "show_fps", show_fps)
 	cfg.set_value("display", "fullscreen", fullscreen)
 	cfg.set_value("display", "graphics_low", graphics_low)
+	cfg.set_value("display", "graphics_picked", graphics_picked)
 	cfg.save(PATH)
 
 
