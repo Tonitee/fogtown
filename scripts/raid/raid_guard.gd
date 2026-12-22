@@ -95,7 +95,7 @@ func _ready() -> void:
 # =================================================================== senses
 func _sense(delta: float) -> void:
 	_sense_t -= delta
-	if _sense_t <= 0.0:
+	if _sense_t <= 0.001:
 		_sense_t = 0.15
 		_sees_player = _looks_at_player()
 		_check_bodies()
@@ -578,6 +578,56 @@ func _arrest(p: Node3D) -> void:
 
 
 # =================================================================== think
+## A calm guard thinks every CALM_STEP ticks (20 times a second) with the time
+## added up, while he stands, sits or sleeps, or walks his patrol where nobody
+## sees him (hidden by the hideout; walking is by far the dearest part).
+## Anything that wakes him (seen, heard, hurt, a shout, the alarm) or shows him
+## walking puts him back on every tick.
+const CALM_STEP := 3
+var _calm_turn := randi() % CALM_STEP   # his tick: spread over the crew, so no tick carries everyone
+var _calm_dt := 0.0
+var _turn_dt := 0.0                # this tick's own time: turning stays smooth in between
+var _dt := 0.0                     # time this think covers (several ticks when calm)
+var _doors_t := 0.0
+
+func _physics_process(delta: float) -> void:
+	_turn_dt = delta
+	_calm_dt += delta
+	if Engine.get_physics_frames() % CALM_STEP != _calm_turn and _is_calm():
+		if not _posed:
+			_turn_idle()
+		return
+	var dt := _calm_dt
+	_calm_dt = 0.0
+	_dt = dt
+	super._physics_process(dt)
+
+
+func _is_calm() -> bool:
+	return mode == Mode.ROUTINE and suspicion <= 0.0 and not dead \
+			and hurt_timer <= 0.0 and _flash <= 0.0 and _flash_shown == 0.0 \
+			and (_posed or is_on_floor()) \
+			and (velocity == Vector3.ZERO or not is_visible_in_tree()) \
+			and hideout.alert == Hideout.Alert.CALM
+
+
+## move_and_slide steps one tick; unseen on patrol he covers the skipped ones too.
+func _slide() -> void:
+	if _dt > _turn_dt * 1.5 and not is_visible_in_tree():
+		var k := _dt / _turn_dt
+		velocity *= k
+		move_and_slide()
+		velocity /= k
+	else:
+		move_and_slide()
+
+
+## Standing: ease round to the way he wants to face.
+func _turn_idle() -> void:
+	if not is_nan(_turn_to):
+		_body.root.rotation.y = lerp_angle(_body.root.rotation.y, _turn_to, 3.0 * _turn_dt)
+
+
 func _think(delta: float) -> void:
 	if not is_on_floor() and not _posed:
 		velocity.y -= gravity * delta
@@ -664,7 +714,7 @@ func _think(delta: float) -> void:
 	if mode in [Mode.TAKEN, Mode.DOWN, Mode.CUFFED]:
 		collision_layer = 0
 	elif not _posed and not (is_on_floor() and velocity == Vector3.ZERO):
-		move_and_slide()                  # standing still on the floor: nothing to move (most of a calm crew)
+		_slide()                          # standing still on the floor: nothing to move (most of a calm crew)
 	_aim_and_face(look, move, delta)
 
 
@@ -776,13 +826,13 @@ func _goal_to(at: Vector3) -> void:
 func _follow(speed: float) -> Vector3:
 	if _path.is_empty():
 		return Vector3.ZERO
-	_repath -= get_physics_process_delta_time()
+	_repath -= _dt
 	if _repath <= 0.0 and _goal != Vector3.INF:
 		_path = hideout.path(global_position, _goal)
 		_path_i = 0
 		_repath = 1.5
 	# stuck on something for a second and a half: skip to the next point
-	_stuck_t += get_physics_process_delta_time()
+	_stuck_t += _dt
 	if _stuck_t > 1.5:
 		if global_position.distance_to(_stuck_at) < 0.15:
 			_path_i += 1
@@ -804,8 +854,10 @@ func _look_around(delta: float) -> void:
 
 
 func _open_doors(move: Vector3) -> void:
-	if move.length() < 0.2:
+	_doors_t -= _dt
+	if move.length() < 0.2 or _doors_t > 0.0:
 		return
+	_doors_t = 0.1                    # doors never block him, so ten looks a second do
 	var ahead := global_position + Vector3(move.x, 0, move.z).normalized() * 0.6
 	for d in get_tree().get_nodes_in_group("raid_doors"):
 		if not d.is_open and (d.centre() - Vector3(0, 1.0, 0)).distance_to(ahead) < 1.1:
@@ -855,8 +907,8 @@ func _aim_and_face(look: Vector3, move: Vector3, delta: float) -> void:
 		_face(look, _body.root, delta, 6.0)
 	elif move != Vector3.ZERO:
 		_face(move, _body.root, delta, 7.0)
-	elif not is_nan(_turn_to):
-		_body.root.rotation.y = lerp_angle(_body.root.rotation.y, _turn_to, 3.0 * delta)
+	else:
+		_turn_idle()
 	if mode in [Mode.SURRENDER, Mode.COWER]:
 		return
 	var speed := Vector2(velocity.x, velocity.z).length()

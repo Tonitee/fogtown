@@ -73,8 +73,11 @@ func centre() -> Vector3:
 	return global_transform * Vector3(width * 0.5, 1.0, 0)
 
 
+## Only runs while a guard holds the door (guard_pass).
 func _physics_process(delta: float) -> void:
-	if _guard_hold > 0.0:
+	if _guard_hold <= 0.0:
+		set_physics_process(false)
+	else:
 		_guard_hold -= delta
 		if _guard_hold <= 0.0 and is_open and not _someone_in_doorway():
 			_swing(false, null)
@@ -96,6 +99,7 @@ func guard_pass() -> void:
 	if not is_open:
 		_swing(true, null)
 	_guard_hold = 2.0
+	set_physics_process(true)
 
 
 func interact_prompt(player: Node3D) -> String:
