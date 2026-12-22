@@ -45,6 +45,10 @@ const ATLASES := {
 	"crew_e": preload("res://models/hero/crew_e_atlas.png"),
 	"crew_f": preload("res://models/hero/crew_f_atlas.png"),
 }
+## The protagonist's own face, hair, hands and watch (mesh "hero_skin",
+## tools/hero/hero_v2.py). Everyone else on this rig wears "hero_body".
+const OWN_MESHES := ["hero_skin", "hero_hair", "hero_hair_hat"]
+const HERO_SKIN := preload("res://models/hero/hero_skin.png")
 const CLOTH_DIR := "res://models/hero/clothes/"
 
 ## Pieces. "atlas" = a hero-atlas piece (cut from ATLAS_CUTS); otherwise
@@ -52,8 +56,8 @@ const CLOTH_DIR := "res://models/hero/clothes/"
 ## piece that comes along (a suit's trousers). cut "" = nothing in that slot.
 const CATALOG := {
 	# tops
-	"tech_jacket": {"name": "TECH JACKET", "slot": "top", "price": 90, "atlas": "hero",
-		"detail": "Charcoal and slate, orange piping"},
+	"tech_jacket": {"name": "TECH JACKET", "slot": "top", "price": 90, "cut": "shell",
+		"detail": "Loose technical shell, charcoal and slate, orange pulls"},
 	"wool_jacket": {"name": "WOOL JACKET", "slot": "top", "price": 80, "atlas": "motorist_b",
 		"detail": "Burgundy wool, grey trim"},
 	"car_coat": {"name": "CAR COAT", "slot": "top", "price": 85, "atlas": "motorist_a",
@@ -109,8 +113,8 @@ const CATALOG := {
 	"cardigan_brown": {"name": "CARDIGAN", "slot": "top", "price": 50, "cut": "sweat",
 		"detail": "Brown knit over a shirt and tie"},
 	# legs
-	"blue_jeans": {"name": "BLUE JEANS", "slot": "legs", "price": 45, "atlas": "hero",
-		"detail": "Straight leg, mid blue"},
+	"blue_jeans": {"name": "BLUE JEANS", "slot": "legs", "price": 45, "cut": "denim",
+		"detail": "Loose straight leg, mid blue, worn in"},
 	"black_trousers": {"name": "BLACK TROUSERS", "slot": "legs", "price": 50, "atlas": "motorist_b",
 		"detail": "Wool blend"},
 	"grey_slacks": {"name": "GREY SLACKS", "slot": "legs", "price": 50, "atlas": "motorist_a",
@@ -132,8 +136,8 @@ const CATALOG := {
 	"trackpants_navy": {"name": "TRACK PANTS", "slot": "legs", "price": 40, "cut": "trousers",
 		"detail": "Navy, white side stripes"},
 	# feet
-	"black_sneakers": {"name": "BLACK SNEAKERS", "slot": "feet", "price": 55, "atlas": "hero",
-		"detail": "Chunky sole"},
+	"black_sneakers": {"name": "BLACK SNEAKERS", "slot": "feet", "price": 55, "cut": "hitop",
+		"detail": "Black mesh and leather, sculpted sole"},
 	"brown_shoes": {"name": "BROWN LEATHER SHOES", "slot": "feet", "price": 60, "atlas": "motorist_a",
 		"detail": "Dark sole"},
 	"tan_boots": {"name": "TAN WORK BOOTS", "slot": "feet", "price": 65, "atlas": "contractor",
@@ -291,10 +295,23 @@ static func prepare(hero: Node, mat: ShaderMaterial) -> Dictionary:
 	var wear := {}
 	var surf := {}
 	var cloth := {}
+	var skin: ShaderMaterial = null
+	var own := {}                         # the protagonist's body: {mesh name: node}
+	var shared: MeshInstance3D = null     # everyone else's
 	for mi in hero.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
+		if String(m.name) in OWN_MESHES:
+			if skin == null:
+				skin = ShaderMaterial.new()
+				skin.shader = Humanoid.PSX_TEXTURED
+				skin.set_shader_parameter("albedo_texture", HERO_SKIN)
+			m.material_override = skin
+			m.visible = false
+			own[String(m.name)] = m
+			continue
 		if not String(m.name).begins_with("wear_"):
 			m.material_override = mat
+			shared = m
 			continue
 		var c := String(m.name).trim_prefix("wear_")
 		wear[c] = m
@@ -309,7 +326,8 @@ static func prepare(hero: Node, mat: ShaderMaterial) -> Dictionary:
 		var cm := ShaderMaterial.new()
 		cm.shader = Humanoid.PSX_TEXTURED
 		cloth[slot] = cm
-	return {"wear": wear, "cloth_surface": surf, "cloth": cloth}
+	return {"wear": wear, "cloth_surface": surf, "cloth": cloth, "skin_material": skin,
+		"own_body": own, "shared_body": shared}
 
 
 ## Puts an outfit ({slot: id}; missing slots = what you wear, or the
@@ -322,6 +340,12 @@ static func dress(body: Dictionary, outfit := {}, mannequin := false, base := "h
 	(body.material as ShaderMaterial).set_shader_parameter("albedo_texture", texture(o, mannequin, base))
 	if not body.has("wear"):
 		return
+	if not body.own_body.is_empty() and body.shared_body != null:
+		var is_hero := base == "hero" and not mannequin
+		var hat := cut(o.head) != ""
+		for n in body.own_body:
+			(body.own_body[n] as MeshInstance3D).visible = is_hero and (n == "hero_skin" or (n == "hero_hair_hat") == hat)
+		(body.shared_body as MeshInstance3D).visible = not is_hero
 	var cuts := {}
 	for slot in SLOTS:
 		var id: String = o[slot]
@@ -342,6 +366,12 @@ static func dress(body: Dictionary, outfit := {}, mannequin := false, base := "h
 static func trim(body: Dictionary) -> void:
 	if not body.has("wear"):
 		return
+	for n in body.own_body.keys():
+		var b: MeshInstance3D = body.own_body[n]
+		if is_instance_valid(b) and not b.visible:
+			body.own_body.erase(n)
+			b.get_parent().remove_child(b)
+			b.queue_free()
 	for c in body.wear.keys():
 		var m: MeshInstance3D = body.wear[c]
 		if is_instance_valid(m) and not m.visible:
@@ -356,18 +386,18 @@ static func texture(outfit: Dictionary, mannequin := false, base := "hero") -> T
 	var ids := []
 	for slot in SLOT_MATERIALS:
 		var id: String = outfit[slot]
-		ids.append(id if is_atlas_piece(id) else START[slot])
+		ids.append(id if is_atlas_piece(id) else "")
 	var key := "%s|%s|%s" % [mannequin, base, "|".join(ids)]
 	if _textures.has(key):
 		return _textures[key]
 	var tex: Texture2D
-	if not mannequin and base == "hero" and ids == [START.top, START.legs, START.feet]:
+	if not mannequin and base == "hero" and ids == ["", "", ""]:
 		tex = ATLASES.hero
 	else:
 		var img: Image = (_mannequin_image() if mannequin else _image(base)).duplicate()
 		var i := 0
 		for slot in SLOT_MATERIALS:
-			var src := _image(CATALOG[ids[i]].atlas)
+			var src := _image(CATALOG[ids[i]].atlas if ids[i] != "" else "hero")
 			i += 1
 			for m in SLOT_MATERIALS[slot]:
 				_copy_material(img, src, m)

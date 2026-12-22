@@ -59,7 +59,7 @@ PARTS = {}
 # (hems, lips, collars) are kept sharp by angle in make_mesh.
 SOFT_PARTS = {"wear_tee", "wear_tank", "wear_sweat", "wear_hoodie", "wear_shirt", "wear_suit",
               "wear_jeans", "wear_shorts", "wear_trousers", "wear_jacket", "wear_cap", "wear_beanie", "wear_bucket",
-              "wear_waistcoat", "wear_plate", "wear_coat", "wear_apron", "wear_flatcap"}
+              "wear_shell", "wear_denim", "wear_hitop", "wear_waistcoat", "wear_plate", "wear_coat", "wear_apron", "wear_flatcap"}
 _PART = "body"
 
 
@@ -335,6 +335,9 @@ def build_body():
     build_arms_body()
     if os.environ.get("HERO_WEAR", "1") == "1":
         import wear
+        wear.H = sys.modules[__name__]
+        import hero_v2
+        hero_v2.build_all(sys.modules[__name__], wear)
         wear.build_all(sys.modules[__name__])
     part("wear_jacket")
     loft("chest", (0, 0.005, 1.43), (0, 0.005, 1.545), [
@@ -498,12 +501,19 @@ def make_mesh(atlas_path=None, char="hero", cloth_path=None):
         me.update()
         uvl = me.uv_layers.new(name="UVMap")
         me.materials.append(mat)
-        if any(pfmat):
+        if 1 in pfmat:
             if cmat is None:
                 # the piece's own texture; the game swaps in each colourway
                 cmat = bpy.data.materials.new("cloth_mat")
                 _image_material(cmat, cloth_path or os.path.join(ROOT, "models", "hero", "clothes", "team_shirt.png"))
             me.materials.append(cmat)
+        if 2 in pfmat:
+            # the protagonist's own skin, hair and watch (tools/hero/paint_hero.py)
+            skin = bpy.data.materials.new("skin_mat")
+            _image_material(skin, os.path.join(ROOT, "models", "hero", "hero_skin.png"))
+            me.materials.clear()
+            me.materials.append(skin)
+            pfmat = [0] * len(pfmat)
         for poly, uvs, sm, mi in zip(me.polygons, pfuv, pfsmooth, pfmat):
             poly.use_smooth = sm
             poly.material_index = mi

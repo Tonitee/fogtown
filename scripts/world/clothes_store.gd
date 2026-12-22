@@ -134,7 +134,10 @@ func _build_displays() -> void:
 	var tops := _display("top", Vector3(-3.45, 0, 1.7), Vector2(-4.3, -3.2), Vector2(0.55, 3.5), Vector3(-4.5, 2.35, 1.7))
 	for i in Wardrobe.ORDER.top.size():
 		var id: String = Wardrobe.ORDER.top[i]
-		_garment(tops, "display_jacket", id, Vector3(HOOK.x, HOOK.y, HOOK_ZS[i]), PI / 2)
+		if Wardrobe.is_atlas_piece(id):
+			_garment(tops, "display_jacket", id, Vector3(HOOK.x, HOOK.y, HOOK_ZS[i]), PI / 2)
+		else:
+			_hung(tops, id, Vector3(HOOK.x, 0, HOOK_ZS[i]), PI / 2)
 	var tees := _display("top", Vector3(-0.9, 0, 0.5), Vector2(-1.3, -0.35), Vector2(-0.95, 1.95), Vector3(-1.45, 2.35, 0.52),
 			"T-SHIRTS", TEES)
 	var sweats := _display("top", Vector3(-2.6, 0, 0.5), Vector2(-3.2, -2.2), Vector2(-0.95, 1.95), Vector3(-2.05, 2.35, 0.52),
@@ -161,7 +164,10 @@ func _build_displays() -> void:
 	var pants := _display("legs", Vector3(2.0, 0, 0.0), Vector2(0.5, 3.5), Vector2(-0.8, 0.4), Vector3(2.0, 1.25, STACK_Z))
 	for i in Wardrobe.ORDER.legs.size():
 		var id: String = Wardrobe.ORDER.legs[i]
-		_garment(pants, "display_pants", id, Vector3(STACKS[i], 0.78, STACK_Z), 0.0)
+		if Wardrobe.is_atlas_piece(id):
+			_garment(pants, "display_pants", id, Vector3(STACKS[i], 0.78, STACK_Z), 0.0)
+		else:
+			_folded(pants, id, Vector3(STACKS[i], 0.78, STACK_Z), PI)
 	var shorts := _display("legs", Vector3(2.0, 0, -1.6), Vector2(0.5, 3.5), Vector2(-2.0, -0.8), Vector3(2.0, 1.25, STACK_Z2),
 			"SHORTS & SUIT TROUSERS", SHORTS)
 	for i in SHORTS.size():
@@ -170,7 +176,10 @@ func _build_displays() -> void:
 			"", Wardrobe.ORDER.feet + NEW_SHOES)
 	for i in Wardrobe.ORDER.feet.size():
 		var id: String = Wardrobe.ORDER.feet[i]
-		_garment(shoes, "display_shoes", id, Vector3(4.6, 1.0, SHOE_ZS[i]), -PI / 2)
+		if Wardrobe.is_atlas_piece(id):
+			_garment(shoes, "display_shoes", id, Vector3(4.6, 1.0, SHOE_ZS[i]), -PI / 2)
+		else:
+			_ghost(shoes, id, Vector3(4.62, 1.0, SHOE_ZS[i]), -PI / 2)
 	for i in NEW_SHOES.size():
 		_ghost(shoes, NEW_SHOES[i], Vector3(4.62, 1.45, SHOE_ZS2[i]), -PI / 2)
 	var hats := _display("head", Vector3(-0.6, 0, -3.4), Vector2(-1.5, 0.45), Vector2(-3.5, -3.0), Vector3(-0.55, 1.6, -3.95),
